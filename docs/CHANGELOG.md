@@ -21,6 +21,12 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Nút «Tạo nhân sự» cho Kế toán chi kiêm role trưởng (28/11)
+
+#### Fixed
+
+- **Web:** người vừa Kế toán chi (`accountant_expense`) vừa là role trưởng (Trưởng ban Đào tạo / Trưởng phòng Sale & CSKH / Trưởng ban Chuyên môn) mở `/staff/staffs` được đưa vào `AdminStaffPage` (ưu tiên Kế toán chi) — trang này không có **Tạo nhân sự** nên không tạo được tài khoản gia sư. `AdminStaffPage` nay hiện nút khi người xem là Admin hoặc có role trưởng (`STAFF_CREATOR_HEAD_ROLES` trong `lib/staff.constants.ts`). Backend không đổi (`POST /users/staff`).
+
 ### Phương án trắc nghiệm rich text (26/11)
 
 #### Added
