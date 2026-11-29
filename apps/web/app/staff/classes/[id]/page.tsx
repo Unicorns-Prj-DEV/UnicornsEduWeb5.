@@ -21,7 +21,6 @@ import {
   EditClassSchedulePopup,
   MakeupScheduleCard,
   MissedTeachingAlertsCard,
-  PastMakeupEventsPopup,
   ScheduleTimeCard,
   SessionHistoryTableSkeleton,
   TutorCard,
@@ -364,7 +363,6 @@ export default function StaffClassDetailPage() {
   const [schedulePopupOpen, setSchedulePopupOpen] = useState(false);
   const [basicInfoPopupOpen, setBasicInfoPopupOpen] = useState(false);
   const [addSessionPopupOpen, setAddSessionPopupOpen] = useState(false);
-  const [pastMakeupPopupOpen, setPastMakeupPopupOpen] = useState(false);
   const [monthPopupOpen, setMonthPopupOpen] = useState(false);
   const [addSurveyPopupOpen, setAddSurveyPopupOpen] = useState(false);
   const [managedTeachersPopupOpen, setManagedTeachersPopupOpen] = useState(false);
@@ -1349,7 +1347,7 @@ export default function StaffClassDetailPage() {
             canWorkOnAllClassSessions ||
             (Boolean(actorStaffId) && event.teacherId === actorStaffId)
           }
-          onOpenPastEvents={() => setPastMakeupPopupOpen(true)}
+          showPastEvents
           disabledCreateMessage={makeupScheduleDisabledMessage}
           month={selectedMonth}
           missedTeachingAlerts={missedTeachingAlerts}
@@ -1368,14 +1366,6 @@ export default function StaffClassDetailPage() {
               invalidateCalendarScopedQueries(queryClient),
             ]);
           }}
-        />
-
-        <PastMakeupEventsPopup
-          open={pastMakeupPopupOpen}
-          onClose={() => setPastMakeupPopupOpen(false)}
-          classId={id}
-          queryKeyPrefix={["staff-ops", "class", "detail", id]}
-          listFn={staffOpsApi.getClassMakeupEvents}
         />
 
         <MissedTeachingAlertsCard
