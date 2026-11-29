@@ -21,6 +21,16 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Dời buổi bù đã qua mà chưa dạy (29/11)
+
+#### Added
+
+- **Web:** popup **Buổi bù đã qua** (trang lớp admin + staff) cho sửa ngày, giờ, gia sư, ghi chú hoặc xoá các **buổi bù chưa dạy** (`linkedSessionId = null`, chưa có nhận xét buổi học), cùng quyền với buổi bù sắp tới. Buổi đã dạy chỉ xem với mọi role. Badge **Chưa dạy** / **Đã dạy** trên từng dòng, badge `n chưa dạy` trên nút mở popup.
+
+#### Changed
+
+- **Web:** `PastMakeupEventsPopup` chuyển sang `ResponsiveDialog`, render bên trong `MakeupScheduleCard` (prop `showPastEvents` thay `onOpenPastEvents`; 2 page bỏ popup riêng). Dialog buổi bù mở read-only cho buổi người xem không có quyền sửa (trước đây chỉ dựa vào `canEdit` chung). Khi dialog buổi bù mở, popup tạm ẩn (tránh 2 `aria-modal` + focus trap giành nhau), lưu/huỷ xong popup hiện lại. Backend không đổi.
+
 ### Nút «Tạo nhân sự» cho Kế toán chi kiêm role trưởng (28/11)
 
 #### Fixed

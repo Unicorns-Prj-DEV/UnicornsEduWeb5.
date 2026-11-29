@@ -35,7 +35,6 @@ import {
   EditClassTeachersPopup,
   MakeupScheduleCard,
   MissedTeachingAlertsCard,
-  PastMakeupEventsPopup,
   ScheduleTimeCard,
   SessionHistoryTableSkeleton,
   TutorCard,
@@ -195,7 +194,6 @@ export default function AdminClassDetailPage() {
   const [addSessionPopupOpen, setAddSessionPopupOpen] = useState(false);
   const [addSurveyPopupOpen, setAddSurveyPopupOpen] = useState(false);
   const [activeTab, selectTab] = useClassDetailTab();
-  const [pastMakeupPopupOpen, setPastMakeupPopupOpen] = useState(false);
   const [stopTeachingPendingTeacherId, setStopTeachingPendingTeacherId] = useState<string | null>(null);
   const [stopTeachingTarget, setStopTeachingTarget] = useState<{
     teacherId: string;
@@ -1507,7 +1505,7 @@ export default function AdminClassDetailPage() {
           canViewEventDetails={usesStaffOpsClassOperations}
           canDelete={canManageMakeupSchedule}
           canResync={canManageMakeupSchedule}
-          onOpenPastEvents={() => setPastMakeupPopupOpen(true)}
+          showPastEvents
           disabledCreateMessage={makeupScheduleDisabledMessage}
           month={selectedMonth}
           missedTeachingAlerts={missedTeachingAlerts}
@@ -1520,14 +1518,6 @@ export default function AdminClassDetailPage() {
           saveExplanationFn={sessionApi.createMissedTeachingExplanation}
           updateExplanationFn={sessionApi.updateMissedTeachingExplanation}
           onChanged={handleMakeupScheduleChanged}
-        />
-
-        <PastMakeupEventsPopup
-          open={pastMakeupPopupOpen}
-          onClose={() => setPastMakeupPopupOpen(false)}
-          classId={id}
-          queryKeyPrefix={classDetailQueryKey}
-          listFn={classApi.getClassMakeupEvents}
         />
 
         {canViewClassSurveysAndAlerts ? (
