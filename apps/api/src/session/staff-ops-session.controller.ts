@@ -246,6 +246,7 @@ export class StaffOpsSessionController {
         lessonContent: dto.lessonContent,
         homework: dto.homework,
         tutorial: dto.tutorial,
+        recordingUrl: dto.recordingUrl,
         ...pickSessionReviewInput(dto),
         coefficient: dto.coefficient,
         attendance: dto.attendance?.map((a) => ({
