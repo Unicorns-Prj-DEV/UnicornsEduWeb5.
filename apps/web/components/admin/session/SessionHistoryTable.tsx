@@ -3552,10 +3552,17 @@ export default function SessionHistoryTable({
                         placeholder="https://youtube.com/watch?v=..."
                         className="min-h-11 rounded-lg border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:opacity-60"
                       />
-                      <ProtectedVideoSyncStatus
-                        savedUrl={editingSession?.recordingUrl}
-                        currentUrl={editRecordingUrl}
-                      />
+                      {/* Khoá tắt «Ghi hình buổi học»: link chỉ lưu ở buổi, không đồng bộ kho video. */}
+                      {editingSession?.recordingEnabled ? (
+                        <ProtectedVideoSyncStatus
+                          savedUrl={editingSession.recordingUrl}
+                          currentUrl={editRecordingUrl}
+                        />
+                      ) : editRecordingUrl.trim() ? (
+                        <p className="text-xs font-normal text-text-muted">
+                          Khoá này không bật ghi hình: link chỉ lưu ở buổi, không lưu vào kho video và học sinh không thấy recording.
+                        </p>
+                      ) : null}
                       {editRecordingUrl && (
                         <div className="mt-2">
                           <YouTubeEmbed

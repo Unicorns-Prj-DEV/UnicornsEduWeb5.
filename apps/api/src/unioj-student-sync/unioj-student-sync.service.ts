@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { LmsProfileService } from 'src/lms-profile/lms-profile.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {
@@ -14,6 +15,7 @@ import {
   UniojStudentSyncError,
 } from './unioj-student-sync.client';
 import {
+  isUniojStudentSyncSwitchOn,
   UNIOJ_EXTERNAL_ID_PATTERN,
   UNIOJ_USERNAME_PATTERN,
   UNIOJ_USERNAME_RULE,
@@ -77,10 +79,15 @@ export class UniojStudentSyncService {
     private readonly prisma: PrismaService,
     private readonly client: UniojStudentSyncClient,
     private readonly lmsProfile: LmsProfileService,
+    private readonly config: ConfigService,
   ) {}
 
+  /**
+   * Bật khi instance IT **và** `UNIOJ_STUDENT_SYNC_ENABLED=true` (công tắc ngắt tạm,
+   * mặc định tắt). Tắt → tạo học sinh không gọi UNIOJ, cron không gửi lệnh gỡ/bật role.
+   */
   get enabled(): boolean {
-    return this.lmsProfile.isIt;
+    return this.lmsProfile.isIt && isUniojStudentSyncSwitchOn(this.config);
   }
 
   /** Kiểm tra handle trước khi tạo (form gọi khi gõ). Không giữ chỗ username. */

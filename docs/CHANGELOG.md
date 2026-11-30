@@ -21,6 +21,25 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Cờ «Ghi hình buổi học» cấp khoá (30/11)
+
+#### Added
+
+- **DB:** cột `courses.record_sessions` (BOOLEAN NOT NULL default `false`), migration `20261130100000_course_record_sessions` bật cho khoá có tên chứa `THPT`, các khoá khác tắt.
+- **API:** `POST`/`PATCH /courses` nhận `record_sessions`; response có `recordSessions`. `ProtectedVideoService.trackSessionRecording(classId, url)` / `isSessionRecordingEnabled(classId)`. Danh sách buổi cho staff trả thêm `recordingEnabled`.
+- **Web:** Switch **Ghi hình buổi học** trong `CourseFormPopup`, badge **Ghi hình** ở danh sách / chi tiết khoá.
+
+#### Changed
+
+- **API:** tạo / sửa buổi chỉ gửi recording sang UNIOJ (worker R2) khi khoá của lớp bật ghi hình; khoá tắt vẫn lưu `recording_url` ở buổi. Học sinh ở khoá tắt nhận `hasRecording = false`, endpoint playback recording trả `state: 'none'` và không tự xếp hàng. Video tiết lý thuyết không đổi.
+- **Web:** form sửa buổi (`SessionHistoryTable`) chỉ hiện trạng thái đồng bộ / nút «Thử lại» khi `recordingEnabled`; khoá tắt hiện ghi chú link chỉ lưu ở buổi.
+
+### Gia sư tạo buổi học không lưu link video YouTube (30/11)
+
+#### Fixed
+
+- **API:** `POST /staff-ops/classes/:classId/sessions` bỏ sót `recordingUrl` khi map DTO sang `createSessionForStaff` → buổi do gia sư / Quản lý lớp tạo luôn lưu `recording_url = null` và không đưa video vào hàng đợi đồng bộ UniVideo. Controller nay chuyển `recordingUrl` xuống service. Luồng admin (`POST /sessions`) và sửa buổi (`PUT /staff-ops/sessions/:id`) không bị ảnh hưởng. Thêm `staff-ops-session.controller.spec.ts` chặn regression.
+
 ### Dời buổi bù đã qua mà chưa dạy (29/11)
 
 #### Added

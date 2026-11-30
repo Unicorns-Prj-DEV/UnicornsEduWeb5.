@@ -66,6 +66,7 @@ describe('CourseService – lesson_plan_head scope', () => {
         defaultDurationDays: null,
         sortOrder: 0,
         isOneTime: false,
+        recordSessions: false,
       },
     });
   });

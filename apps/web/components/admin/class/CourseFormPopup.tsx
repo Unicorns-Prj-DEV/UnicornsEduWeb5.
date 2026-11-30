@@ -18,6 +18,8 @@ export type CourseFormValues = {
   defaultDurationDays: number | null;
   /** Khoá bán một lần. Chỉ gửi lên khi người dùng được đổi chế độ bán. */
   isOneTime: boolean;
+  /** Ghi hình buổi học: gửi link recording sang worker lưu Video bảo vệ. */
+  recordSessions: boolean;
 };
 
 type Props = {
@@ -41,6 +43,7 @@ export default function CourseFormPopup({
   const [sortOrderInput, setSortOrderInput] = useState("0");
   const [durationInput, setDurationInput] = useState("");
   const [isOneTime, setIsOneTime] = useState(false);
+  const [recordSessions, setRecordSessions] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -51,6 +54,7 @@ export default function CourseFormPopup({
       course?.defaultDurationDays != null ? String(course.defaultDurationDays) : "",
     );
     setIsOneTime(course?.isOneTime ?? false);
+    setRecordSessions(course?.recordSessions ?? false);
   }, [open, course]);
 
   if (!open) return null;
@@ -85,6 +89,7 @@ export default function CourseFormPopup({
         sortOrder: Math.trunc(sortOrder),
         defaultDurationDays,
         isOneTime,
+        recordSessions,
       });
     } finally {
       setSubmitting(false);
@@ -173,6 +178,30 @@ export default function CourseFormPopup({
                   {isOneTime
                     ? "Mọi lớp của khoá chuyển sang bán một lần. Chỉ bật được khi chưa lớp nào thu học phí. Học sinh đang học chưa có gói riêng được chốt theo gói lớp hiện tại."
                     : "Mọi lớp của khoá trở về tính theo buổi. Khoản đã trừ giữ nguyên, không tính lại. Học phí riêng (gói đã chốt) của mọi học sinh trong khoá bị xoá — các buổi sau thu theo học phí lớp."}
+                </AlertDescription>
+              </Alert>
+            ) : null}
+          </div>
+
+          <div className="space-y-2 rounded-md border border-border-default p-3">
+            <label className="flex items-start justify-between gap-3 text-sm text-text-secondary">
+              <span className="min-w-0">
+                <span className="block font-medium text-text-primary">Ghi hình buổi học</span>
+                <span className="block text-xs text-text-muted">
+                  Bật: link YouTube recording của buổi được lưu vào kho Video bảo vệ và học sinh xem trong lớp.
+                  Tắt: link vẫn lưu ở buổi cho gia sư / gửi Zalo, nhưng không lưu vào kho và học sinh không thấy recording.
+                </span>
+              </span>
+              <Switch
+                checked={recordSessions}
+                onCheckedChange={setRecordSessions}
+                aria-label="Ghi hình buổi học"
+              />
+            </label>
+            {isEdit && recordSessions && !(course?.recordSessions ?? false) ? (
+              <Alert variant="warning">
+                <AlertDescription>
+                  Chỉ buổi lưu link sau khi bật mới được gửi vào kho. Buổi cũ đã có link cần lưu lại để đồng bộ.
                 </AlertDescription>
               </Alert>
             ) : null}
