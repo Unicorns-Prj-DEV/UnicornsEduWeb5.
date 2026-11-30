@@ -1,6 +1,7 @@
 import {
   enqueueUniojRoleEvent,
   enqueueUniojStatusChange,
+  isUniojStudentSyncSwitchOn,
 } from 'src/unioj-student-sync/unioj-student-sync.events';
 import { lockOneTimeStudentPackages } from 'src/common/one-time-package-lock';
 import { hasSaleCsHeadAccess } from 'src/common/sale-cs-head-access';
@@ -2645,7 +2646,10 @@ export class StudentService {
       if (dto.status !== undefined) {
         await this.applyStudentStatusSideEffects(tx, id, dto.status);
         // Instance IT: nghỉ học / học lại → gỡ / bật role UNIOJ (outbox, cron gửi).
-        await enqueueUniojStatusChange(tx, student, dto.status);
+        // Công tắc tắt (ngắt tạm) → không ghi lệnh.
+        if (isUniojStudentSyncSwitchOn(this.configService)) {
+          await enqueueUniojStatusChange(tx, student, dto.status);
+        }
       }
 
       await this.syncCustomerCareAssignment(tx, id, dto);
@@ -2714,7 +2718,9 @@ export class StudentService {
       });
 
       await this.applyStudentStatusSideEffects(tx, id, dto.status);
-      await enqueueUniojStatusChange(tx, student, dto.status);
+      if (isUniojStudentSyncSwitchOn(this.configService)) {
+        await enqueueUniojStatusChange(tx, student, dto.status);
+      }
 
       const nextStudent = await tx.studentInfo.findUnique({
         where: { id },
@@ -3043,7 +3049,9 @@ export class StudentService {
         },
       });
       // Xoá hồ sơ chỉ gỡ role UNIOJ, không xoá tài khoản UNIOJ.
-      await enqueueUniojRoleEvent(tx, deletedStudent, 'student_deleted');
+      if (isUniojStudentSyncSwitchOn(this.configService)) {
+        await enqueueUniojRoleEvent(tx, deletedStudent, 'student_deleted');
+      }
 
       if (auditActor) {
         await this.actionHistoryService.recordDelete(tx, {

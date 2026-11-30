@@ -8,7 +8,7 @@
 
 ## 0. Trạng thái triển khai phía LMS (26/11/2026)
 
-Code: `apps/api/src/unioj-student-sync/`. Chỉ chạy khi `LMS_PROFILE=it`. Dùng `UNIOJ_API_KEY` / `UNIOJ_BASE_URL` có sẵn (key phải có quyền **Manage partner students**; nên dùng key của tài khoản tích hợp `lms-bot`, không dùng key cá nhân).
+Code: `apps/api/src/unioj-student-sync/`. Chỉ chạy khi `LMS_PROFILE=it` **và** `UNIOJ_STUDENT_SYNC_ENABLED=true`. Dùng `UNIOJ_API_KEY` / `UNIOJ_BASE_URL` có sẵn (key phải có quyền **Manage partner students**; nên dùng key của tài khoản tích hợp `lms-bot`, không dùng key cá nhân).
 
 | Nghiệp vụ LMS | Gọi UNIOJ | Cách gọi |
 |---|---|---|
@@ -25,6 +25,8 @@ Hành vi đã chốt:
 - Không có lệnh xoá tài khoản UNIOJ. Xoá hồ sơ LMS chỉ gỡ role.
 - Hồ sơ tạo qua `POST /student` (gắn hồ sơ vào user có sẵn), hồ sơ tự sinh khi `PATCH /users` đổi role user có sẵn sang student (cả hai không có mật khẩu để gửi UNIOJ), và học sinh tạo trước ngày bật **không** có tài khoản UNIOJ, nên không sinh lệnh gỡ/bật role. Backfill vẫn ngoài phạm vi.
 - Nếu UNIOJ đã tạo tài khoản mà LMS ghi hồ sơ lỗi, API log `error` kèm `external_id` + username để đối soát thủ công.
+
+> **Ngắt tạm (30/11/2026):** flow đồng bộ đang lỗi nên tắt bằng công tắc `UNIOJ_STUDENT_SYNC_ENABLED` (mặc định tắt). Khi tắt: tạo học sinh không gọi UNIOJ (không tạo tài khoản OJ, không ghi `uniojUsername`, mã hồ sơ sinh bình thường), kiểm tra username trả `enabled: false` nên form không gợi ý UNIOJ, cron không gửi lệnh gỡ/bật role. Cho nghỉ / học lại / xoá hồ sơ cũng **không ghi** lệnh vào outbox `unioj_student_sync_events` (kể cả học sinh đã có tài khoản UNIOJ) — bật lại công tắc thì các thay đổi trạng thái trong lúc tắt không được gửi bù, cần đối soát tay với UNIOJ. Video-sync (`UNIOJ_API_KEY`) không bị ảnh hưởng.
 
 ## 1. Bối cảnh
 

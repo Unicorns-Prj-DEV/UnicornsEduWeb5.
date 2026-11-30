@@ -7,6 +7,19 @@ export const UNIOJ_USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,50}$/;
 export const UNIOJ_USERNAME_RULE =
   'Tên đăng nhập 3–50 ký tự, chỉ gồm chữ không dấu, số, dấu chấm (.), gạch dưới (_) hoặc gạch ngang (-).';
 
+/**
+ * Công tắc ngắt tạm đồng bộ học sinh UNIOJ: chỉ bật khi `UNIOJ_STUDENT_SYNC_ENABLED=true`.
+ * Tắt → không gọi UNIOJ khi tạo học sinh, không ghi lệnh gỡ/bật role vào outbox.
+ */
+export function isUniojStudentSyncSwitchOn(config: {
+  get(key: string): string | undefined;
+}): boolean {
+  return (
+    (config.get('UNIOJ_STUDENT_SYNC_ENABLED') ?? '').trim().toLowerCase() ===
+    'true'
+  );
+}
+
 export const UNIOJ_EXTERNAL_ID_PATTERN = /^UNIST-[0-9a-f]{10}$/;
 
 export type UniojRoleReason =

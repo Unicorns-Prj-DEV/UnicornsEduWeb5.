@@ -60,6 +60,9 @@ const mockCreateSignedStorageUrl =
 
 describe('StudentService', () => {
   const mockPrisma = {
+    uniojStudentSyncEvent: {
+      create: jest.fn(),
+    },
     user: {
       findMany: jest.fn(),
       findUnique: jest.fn(),
@@ -1784,6 +1787,38 @@ describe('StudentService', () => {
       });
       expect(result).toMatchObject({ dropOutReason: 'Chuyển trường' });
     });
+
+    it.each([
+      [undefined, 0],
+      ['false', 0],
+      ['true', 1],
+    ])(
+      'UNIOJ_STUDENT_SYNC_ENABLED=%s → ghi %i lệnh gỡ role UNIOJ vào outbox',
+      async (switchValue, expectedCreates) => {
+        configService.get.mockImplementation((key: string) =>
+          key === 'UNIOJ_STUDENT_SYNC_ENABLED' ? switchValue : undefined,
+        );
+        mockPrisma.studentInfo.findUnique.mockResolvedValueOnce({
+          id: 'student-1',
+          status: StudentStatus.active,
+          userId: 'user-1',
+          customerSource: 'acquaintance',
+          uniojUsername: 'minh',
+        });
+        mockPrisma.studentInfo.findUnique.mockResolvedValue(
+          buildStudentDetail(StudentStatus.inactive),
+        );
+
+        await service.updateStudentStatus('student-1', {
+          status: StudentStatus.inactive,
+          reason: 'Chuyển trường',
+        });
+
+        expect(mockPrisma.uniojStudentSyncEvent.create).toHaveBeenCalledTimes(
+          expectedCreates,
+        );
+      },
+    );
 
     it('rejects the profile form marking a student inactive without a reason', async () => {
       mockCurrentStudent(StudentStatus.active);

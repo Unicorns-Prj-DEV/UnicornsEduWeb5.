@@ -92,10 +92,15 @@ describe('UniojStudentSyncService', () => {
     setRole: jest.fn(),
   };
   const profile = { isIt: true };
+  const env: Record<string, string | undefined> = {
+    UNIOJ_STUDENT_SYNC_ENABLED: 'true',
+  };
+  const config = { get: (key: string) => env[key] };
   const service = new UniojStudentSyncService(
     prisma as never,
     client as never,
     profile as never,
+    config as never,
   );
   const event = (id: string) => ({
     id,
@@ -109,6 +114,19 @@ describe('UniojStudentSyncService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     profile.isIt = true;
+    env.UNIOJ_STUDENT_SYNC_ENABLED = 'true';
+  });
+
+  it('công tắc UNIOJ_STUDENT_SYNC_ENABLED tắt → không gọi UNIOJ dù là instance IT', async () => {
+    for (const value of [undefined, '', 'false']) {
+      env.UNIOJ_STUDENT_SYNC_ENABLED = value;
+      expect(service.enabled).toBe(false);
+      const res = await service.checkUsername('minh');
+      expect(res.enabled).toBe(false);
+      expect(await service.syncTick()).toEqual({ sent: 0, failed: 0 });
+    }
+    expect(client.checkUsername).not.toHaveBeenCalled();
+    expect(prisma.uniojStudentSyncEvent.findMany).not.toHaveBeenCalled();
   });
 
   it('checkUsername: sai luật UNIOJ thì không gọi UNIOJ', async () => {
