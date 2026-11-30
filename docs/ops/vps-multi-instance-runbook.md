@@ -138,6 +138,20 @@ Push `main` → build **một** web image → deploy tuần tự các instance `
 
 Migration: CD tự `prisma migrate deploy` trên từng instance (cần `DIRECT_URL` trong `.env` khi `DATABASE_URL` là pooler). Chạy tay khi bootstrap hoặc debug: `pnpm --filter api db:deploy` / `prisma migrate deploy` trong container.
 
+Thứ tự mỗi instance (`scripts/gha-deploy-instance-remote.sh`):
+
+1. Khoá `flock` `/tmp/unicorns-lms-deploy.lock` — lượt deploy LMS sau chờ lượt trước (tối đa 30 phút). Huỷ job CI **không** dừng script đang chạy trên VPS.
+2. `docker login ghcr.io` vào `DOCKER_CONFIG` riêng `~/.docker-unicorns-lms` (không dùng `/root/.docker/config.json`, vì deploy landing `ghcr.io/hanguy21` trên cùng VPS có thể logout giữa chừng → `unauthorized`).
+3. Pull **đủ** `api`, `web`, `nginx` trước khi đụng container nào; pull lỗi thì instance vẫn chạy bản cũ. Retry không prune (prune khi có pull khác đang chạy → `lease does not exist`), chỉ login lại.
+4. Migration → recreate `api` → `web` → mới dừng container giữ port và recreate `nginx`.
+5. Prune image/build cache một lần ở cuối.
+
+Sự cố 30/11/2026: bản script cũ dừng nginx IT **trước** khi pull; pull lỗi (credential GHCR bị deploy landing xoá) → `it.uniedu.vn` 502 cho tới khi bật tay lại:
+
+```bash
+cd /root/UnicornsEdu && docker compose -f docker-compose.prod.yml -p unicorns-it up -d --no-deps --pull never nginx
+```
+
 ---
 
 ## Phần E — Bootstrap instance `jp` (Tiếng Nhật)
