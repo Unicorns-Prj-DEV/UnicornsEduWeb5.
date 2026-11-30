@@ -15,6 +15,11 @@ export interface Course {
     isActive: boolean;
     /** Khoá bán một lần: mọi lớp của khoá trừ cả gói ở buổi học đầu. */
     isOneTime: boolean;
+    /**
+     * Ghi hình buổi học: bật thì link YouTube recording của buổi được gửi worker lưu
+     * Video bảo vệ (R2) và học sinh xem được. Tắt thì link chỉ lưu ở buổi.
+     */
+    recordSessions: boolean;
     createdAt?: string;
     updatedAt?: string;
     /**
@@ -82,6 +87,7 @@ export interface CreateCoursePayload {
     default_duration_days?: number | null;
     sort_order?: number;
     is_one_time?: boolean;
+    record_sessions?: boolean;
 }
 
 export interface UpdateCoursePayload {
@@ -90,6 +96,7 @@ export interface UpdateCoursePayload {
     sort_order?: number;
     is_active?: boolean;
     is_one_time?: boolean;
+    record_sessions?: boolean;
 }
 
 export interface AssignCourseLessonPlanMembersPayload {

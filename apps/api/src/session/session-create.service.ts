@@ -722,7 +722,11 @@ export class SessionCreateService {
         },
       );
 
-      this.protectedVideos?.track(createdSession.recordingUrl);
+      // Chỉ khoá bật «Ghi hình buổi học» mới gửi worker; link vẫn lưu ở buổi.
+      this.protectedVideos?.trackSessionRecording(
+        createdSession.classId,
+        createdSession.recordingUrl,
+      );
       return createdSession;
     } finally {
       this.activeSessionCreations.delete(lockKey);

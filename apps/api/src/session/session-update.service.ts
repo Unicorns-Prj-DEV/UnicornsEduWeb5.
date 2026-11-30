@@ -1834,7 +1834,11 @@ export class SessionUpdateService {
     );
 
     if (data.recordingUrl !== undefined) {
-      this.protectedVideos?.track(data.recordingUrl);
+      // Chỉ khoá bật «Ghi hình buổi học» mới gửi worker; link vẫn lưu ở buổi.
+      this.protectedVideos?.trackSessionRecording(
+        updatedSession.classId,
+        data.recordingUrl,
+      );
     }
     return updatedSession;
   }

@@ -10,6 +10,7 @@ import * as classApi from "@/lib/apis/class.api";
 import {
   CourseFormPopup,
   CourseOneTimeBadge,
+  CourseRecordingBadge,
   type CourseFormValues,
 } from "@/components/admin/class";
 import { Switch } from "@/components/ui/switch";
@@ -128,6 +129,7 @@ function CourseDetailWorkspaceInner({
           name: values.name,
           sort_order: values.sortOrder,
           default_duration_days: values.defaultDurationDays,
+          record_sessions: values.recordSessions,
           ...(capabilities.canChangeCourseSaleMode &&
           course &&
           values.isOneTime !== course.isOneTime
@@ -238,6 +240,7 @@ function CourseDetailWorkspaceInner({
                   <span className="rounded bg-error/10 px-1.5 py-0.5 text-xs text-error">Đã ẩn</span>
                 ) : null}
                 <CourseOneTimeBadge isOneTime={course.isOneTime} />
+                <CourseRecordingBadge recordSessions={course.recordSessions} />
               </div>
               <p className="mt-1 text-sm text-text-secondary">
                 Thời hạn mặc định:{" "}

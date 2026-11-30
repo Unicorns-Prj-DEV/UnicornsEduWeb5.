@@ -7,6 +7,7 @@ import * as classApi from "@/lib/apis/class.api";
 import {
   CourseFormPopup,
   CourseOneTimeBadge,
+  CourseRecordingBadge,
   type CourseFormValues,
 } from "@/components/admin/class";
 import { Switch } from "@/components/ui/switch";
@@ -110,6 +111,7 @@ export default function CourseListWorkspace({
             name: values.name,
             sort_order: values.sortOrder,
             default_duration_days: values.defaultDurationDays,
+            record_sessions: values.recordSessions,
             ...(capabilities.canChangeCourseSaleMode &&
             values.isOneTime !== editingCourse.isOneTime
               ? { is_one_time: values.isOneTime }
@@ -129,6 +131,7 @@ export default function CourseListWorkspace({
           name: values.name,
           sort_order: values.sortOrder,
           default_duration_days: values.defaultDurationDays,
+          record_sessions: values.recordSessions,
           ...(capabilities.canChangeCourseSaleMode && values.isOneTime
             ? { is_one_time: true }
             : {}),
@@ -242,6 +245,7 @@ export default function CourseListWorkspace({
                         </span>
                       ) : null}
                       <CourseOneTimeBadge isOneTime={course.isOneTime} />
+                      <CourseRecordingBadge recordSessions={course.recordSessions} />
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
                       <span>Thứ tự: {course.sortOrder}</span>

@@ -48,6 +48,15 @@ export class CreateCourseDto {
   @IsOptional()
   @IsBoolean()
   is_one_time?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Ghi hình buổi học: bật thì link YouTube recording của buổi thuộc khoá được gửi sang worker lưu Video bảo vệ (R2) và học sinh xem qua player bảo vệ. Tắt thì link vẫn lưu ở buổi nhưng không gửi worker, học sinh không thấy recording.',
+    example: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  record_sessions?: boolean;
 }
 
 export class UpdateCourseDto {
@@ -92,6 +101,15 @@ export class UpdateCourseDto {
   @IsOptional()
   @IsBoolean()
   is_one_time?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Ghi hình buổi học: bật thì link YouTube recording của buổi thuộc khoá được gửi sang worker lưu Video bảo vệ (R2) và học sinh xem qua player bảo vệ. Tắt thì link vẫn lưu ở buổi nhưng không gửi worker, học sinh không thấy recording.',
+    example: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  record_sessions?: boolean;
 }
 
 export class CreateCourseDifficultyLevelDto {

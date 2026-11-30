@@ -716,6 +716,7 @@ const OTHER_TEACHER_SESSION_VISIBLE_FIELDS = [
   'hasRetest',
   'retestContent',
   'recordingUrl',
+  'recordingEnabled',
   'createdAt',
   'updatedAt',
   'ordinal',

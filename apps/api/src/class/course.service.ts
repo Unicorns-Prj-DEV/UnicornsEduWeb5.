@@ -133,6 +133,7 @@ export class CourseService {
         defaultDurationDays: dto.default_duration_days ?? null,
         sortOrder: dto.sort_order ?? 0,
         isOneTime: dto.is_one_time ?? false,
+        recordSessions: dto.record_sessions ?? false,
         ...(creatorStaffId
           ? { lessonPlanMembers: { create: { staffId: creatorStaffId } } }
           : {}),
@@ -206,6 +207,9 @@ export class CourseService {
             : {}),
           ...(dto.is_active !== undefined ? { isActive: dto.is_active } : {}),
           ...(saleModeChanged ? { isOneTime: dto.is_one_time } : {}),
+          ...(dto.record_sessions !== undefined
+            ? { recordSessions: dto.record_sessions }
+            : {}),
         },
       });
 
