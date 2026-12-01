@@ -36,3 +36,70 @@ describe("questionFormToPayload — giới hạn ký tự tự luận", () => {
     expect("payload" in result && "essayMaxChars" in result.payload).toBe(false);
   });
 });
+
+const cloze = (patch: Partial<typeof emptyQuestionFormValue>) => ({
+  ...emptyQuestionFormValue,
+  moduleId: "m1",
+  difficultyLevelId: "d1",
+  type: QuestionTypeDto.fill_blank,
+  content: "<p>才能が[[___]]人は[[___]]。</p>",
+  ...patch,
+});
+
+describe("questionFormToPayload — điền ô trống dạng trắc nghiệm", () => {
+  it("bỏ phương án trống, đáp án là chữ phương án được tick", () => {
+    const result = questionFormToPayload(
+      cloze({
+        blankMode: "choice",
+        blankChoices: [
+          { options: ["ある", " ない ", "", "いる"], correct: 0 },
+          { options: ["目立つ", "立つ"], correct: 1 },
+        ],
+      }),
+    );
+    expect(result).toMatchObject({
+      payload: {
+        blankChoices: [
+          ["ある", "ない", "いる"],
+          ["目立つ", "立つ"],
+        ],
+        blankAnswerKey: [["ある"], ["立つ"]],
+      },
+    });
+  });
+
+  it("báo ô chưa tick đáp án / thiếu phương án / trùng", () => {
+    const ok = { options: ["a", "b"], correct: 0 };
+    expect(
+      questionFormToPayload(
+        cloze({
+          blankMode: "choice",
+          blankChoices: [ok, { options: ["a", "b"], correct: null }],
+        }),
+      ),
+    ).toEqual({ error: "Ô 2: tick chọn phương án đúng" });
+    expect(
+      questionFormToPayload(
+        cloze({
+          blankMode: "choice",
+          blankChoices: [{ options: ["a", ""], correct: 0 }, ok],
+        }),
+      ),
+    ).toEqual({ error: "Ô 1 cần 2–6 phương án" });
+    expect(
+      questionFormToPayload(
+        cloze({
+          blankMode: "choice",
+          blankChoices: [{ options: ["a", "a "], correct: 0 }, ok],
+        }),
+      ),
+    ).toEqual({ error: "Ô 1 có phương án trùng nhau" });
+  });
+
+  it("tự gõ: gửi blankChoices null để bỏ trắc nghiệm khi sửa câu", () => {
+    const result = questionFormToPayload(
+      cloze({ blankMode: "text", blankAnswerKey: [["ある"], ["目立つ"]] }),
+    );
+    expect(result).toMatchObject({ payload: { blankChoices: null } });
+  });
+});

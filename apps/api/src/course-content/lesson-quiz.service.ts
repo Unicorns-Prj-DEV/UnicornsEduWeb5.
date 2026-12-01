@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { LessonKind, QuestionType } from 'generated/enums';
-import { parseBlankAnswerKey } from '../attempt/fill-blank';
+import { parseBlankAnswerKey, parseBlankChoices } from '../attempt/fill-blank';
 import {
   groupByMaterial,
   seededRng,
@@ -260,6 +260,7 @@ export class LessonQuizService extends CourseContentSupportService {
             essayMaxChars: true,
             tfLabelStyle: true,
             blankAnswerKey: true,
+            blankChoices: true,
             audioId: true,
             sharedMaterialId: true,
             setPosition: true,
@@ -292,6 +293,7 @@ export class LessonQuizService extends CourseContentSupportService {
             essayMaxChars: true,
             tfLabelStyle: true,
             blankAnswerKey: true,
+            blankChoices: true,
             audioId: true,
             sharedMaterialId: true,
             setPosition: true,
@@ -324,6 +326,11 @@ export class LessonQuizService extends CourseContentSupportService {
           correctIndex: null,
           tfAnswerKey: [],
           blankAnswerKey: null,
+          // Phương án ô trắc nghiệm không lộ đáp án — học sinh cần để chọn.
+          blankChoices:
+            q.question.type === QuestionType.fill_blank
+              ? parseBlankChoices(q.question.blankChoices)
+              : null,
           blankCount:
             q.question.type === QuestionType.fill_blank
               ? parseBlankAnswerKey(q.question.blankAnswerKey).length
@@ -431,6 +438,7 @@ export class LessonQuizService extends CourseContentSupportService {
             essayMaxChars: true,
             tfLabelStyle: true,
             blankAnswerKey: true,
+            blankChoices: true,
             audioId: true,
             sharedMaterialId: true,
             setPosition: true,
@@ -462,6 +470,7 @@ export class LessonQuizService extends CourseContentSupportService {
             essayMaxChars: true,
             tfLabelStyle: true,
             blankAnswerKey: true,
+            blankChoices: true,
             audioId: true,
             sharedMaterialId: true,
             setPosition: true,

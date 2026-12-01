@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type ReactNode } from "react";
-import { Check, X } from "lucide-react";
+import { X } from "lucide-react";
 
 import ClassTabList from "@/components/class-timeline/ClassTabList";
 import QuestionPreview from "@/components/admin/question/QuestionPreview";
@@ -14,7 +14,12 @@ import EssayMaxCharsField from "@/components/admin/question/EssayMaxCharsField";
 import QuestionSkillPicker from "@/components/admin/question/QuestionSkillPicker";
 import OrderingCardFields from "@/components/admin/question/OrderingCardFields";
 import FillBlankAnswerFields from "@/components/admin/question/FillBlankAnswerFields";
-import { insertBlankAnswerSlot } from "@/lib/fill-blank";
+import {
+  type BlankChoiceSlot,
+  insertBlankAnswerSlot,
+  insertBlankChoiceSlot,
+} from "@/lib/fill-blank";
+import CorrectOptionToggle from "@/components/admin/question/CorrectOptionToggle";
 import {
   BLANK_MARKER,
   QUESTION_TYPE_LABELS,
@@ -52,6 +57,10 @@ export type QuestionFormValue = {
   tfLabelStyle: TrueFalseLabelStyleDto;
   /** Đáp án hợp lệ từng ô của câu điền vào ô trống (JP). */
   blankAnswerKey: string[][];
+  /** Câu điền vào ô trống: học sinh tự gõ (`text`) hay chọn phương án (`choice`, đọc hiểu đục lỗ). */
+  blankMode: "text" | "choice";
+  /** Phương án + đáp án từng ô khi `blankMode = choice` (giữ lại khi đổi qua lại chế độ). */
+  blankChoices: BlankChoiceSlot[];
   explanation: string;
   answerGuide: string;
   /** Kỹ năng (chỉ hồ sơ JP). */
@@ -75,6 +84,8 @@ export const emptyQuestionFormValue: QuestionFormValue = {
   tfAnswerKey: [true, true, true, true],
   tfLabelStyle: "maru_batsu",
   blankAnswerKey: [],
+  blankMode: "text",
+  blankChoices: [],
   explanation: "",
   answerGuide: "",
   skills: [],
@@ -118,12 +129,10 @@ export default function QuestionFormFields({
     const editor = contentEditorRef.current;
     if (!editor) return;
     const index = countBlanks(editor.textBeforeInsertPoint());
+    const count = countBlanks(value.content);
     onChange({
-      blankAnswerKey: insertBlankAnswerSlot(
-        value.blankAnswerKey,
-        countBlanks(value.content),
-        index,
-      ),
+      blankAnswerKey: insertBlankAnswerSlot(value.blankAnswerKey, count, index),
+      blankChoices: insertBlankChoiceSlot(value.blankChoices, count, index),
     });
     editor.insertTextAtCursor(BLANK_MARKER);
   };
@@ -395,6 +404,12 @@ export default function QuestionFormFields({
                 blankAnswerKey={value.blankAnswerKey}
                 onChange={(blankAnswerKey) => onChange({ blankAnswerKey })}
                 onInsertBlank={insertBlank}
+                choiceMode={{
+                  mode: value.blankMode,
+                  slots: value.blankChoices,
+                  onModeChange: (blankMode) => onChange({ blankMode }),
+                  onSlotsChange: (blankChoices) => onChange({ blankChoices }),
+                }}
               />
             )}
 
@@ -567,37 +582,5 @@ function TrueFalseSingleFields({
         />
       </div>
     </div>
-  );
-}
-
-/**
- * Ô tick chọn đáp án đúng của câu trắc nghiệm: xanh có dấu ✓ khi là đáp án,
- * viền xám khi chưa chọn. Nằm trong `role="radiogroup"` — chỉ một đáp án đúng.
- */
-function CorrectOptionToggle({
-  label,
-  checked,
-  onSelect,
-}: {
-  label: string;
-  checked: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={checked}
-      aria-label={`Chọn ${label} là đáp án đúng`}
-      title={checked ? "Đáp án đúng" : `Chọn ${label} là đáp án đúng`}
-      onClick={onSelect}
-      className={`inline-flex size-9 shrink-0 items-center justify-center rounded-md border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success/50 ${
-        checked
-          ? "border-success bg-success text-text-inverse"
-          : "border-border-default bg-bg-surface text-transparent hover:border-success hover:text-success/40"
-      }`}
-    >
-      <Check className="size-5" strokeWidth={3} aria-hidden />
-    </button>
   );
 }

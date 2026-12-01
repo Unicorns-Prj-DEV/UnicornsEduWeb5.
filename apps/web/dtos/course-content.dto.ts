@@ -103,6 +103,8 @@ export interface QuestionLinkQuestion {
   essayMaxChars?: number | null;
   tfLabelStyle?: TrueFalseLabelStyleDto | null;
   blankAnswerKey?: string[][] | null;
+  /** Phương án từng ô (câu điền ô trống dạng trắc nghiệm); null = tự gõ. */
+  blankChoices?: string[][] | null;
   /** Tư liệu dùng chung (JP); null = câu đứng riêng. */
   sharedMaterialId?: string | null;
   /** Vị trí trong bộ — trong tiết, câu của bộ theo thứ tự này. */
@@ -167,6 +169,8 @@ export interface LessonQuizQuestion {
     tfLabelStyle?: TrueFalseLabelStyleDto | null;
     /** Đáp án hợp lệ từng ô — học sinh làm bài nhận null. */
     blankAnswerKey?: string[][] | null;
+    /** Phương án từng ô (câu điền ô trống dạng trắc nghiệm); null = tự gõ. */
+    blankChoices?: string[][] | null;
     /** Số ô trống (câu điền vào ô trống). */
     blankCount?: number | null;
     /** Audio nhúng (JP): signed URL ngắn hạn. */
@@ -209,6 +213,8 @@ export interface LessonQuizAnswer {
     tfLabelStyle?: TrueFalseLabelStyleDto | null;
     /** Đáp án hợp lệ từng ô — học sinh làm bài nhận null. */
     blankAnswerKey?: string[][] | null;
+    /** Phương án từng ô (câu điền ô trống dạng trắc nghiệm); null = tự gõ. */
+    blankChoices?: string[][] | null;
     /** Số ô trống (câu điền vào ô trống). */
     blankCount?: number | null;
     /** Audio nhúng (JP): signed URL ngắn hạn. */

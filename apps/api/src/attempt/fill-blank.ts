@@ -12,6 +12,9 @@ const BLANK_MARKER_RE = /\[\[___\]\]/g;
 /** Số ô trống tối đa một câu; số đáp án hợp lệ tối đa một ô. */
 export const MAX_BLANKS = 10;
 export const MAX_ANSWERS_PER_BLANK = 10;
+/** Ô trắc nghiệm (đọc hiểu đục lỗ): 2–6 phương án mỗi ô. */
+export const MIN_CHOICES_PER_BLANK = 2;
+export const MAX_CHOICES_PER_BLANK = 6;
 
 export function countBlanks(content: string): number {
   return content.match(BLANK_MARKER_RE)?.length ?? 0;
@@ -39,6 +42,20 @@ export function parseBlankAnswerKey(raw: unknown): string[][] {
   return raw.map((answers) =>
     Array.isArray(answers)
       ? answers.filter((a): a is string => typeof a === 'string')
+      : [],
+  );
+}
+
+/**
+ * Đọc `blank_choices` (Json) thành phương án từng ô; null/sai dạng → null
+ * (câu tự gõ). Học sinh chọn một phương án = gửi đúng chữ của phương án đó,
+ * nên chấm vẫn dùng `gradeFillBlank` như ô tự gõ.
+ */
+export function parseBlankChoices(raw: unknown): string[][] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw.map((choices) =>
+    Array.isArray(choices)
+      ? choices.filter((c): c is string => typeof c === 'string')
       : [],
   );
 }
@@ -87,18 +104,24 @@ export function gradeFillBlank(
   };
 }
 
-/** Số ô + chữ đã gõ trả cho client; loại câu khác → null. */
+/** Số ô + chữ đã gõ + phương án từng ô trả cho client; loại câu khác → null. */
 export function blankFieldsOf(
   type: QuestionType,
   rawKey: unknown,
   rawAnswers: unknown,
-): { blankCount: number | null; blankAnswers: (string | null)[] | null } {
+  rawChoices?: unknown,
+): {
+  blankCount: number | null;
+  blankAnswers: (string | null)[] | null;
+  blankChoices: string[][] | null;
+} {
   if (type !== QuestionType.fill_blank) {
-    return { blankCount: null, blankAnswers: null };
+    return { blankCount: null, blankAnswers: null, blankChoices: null };
   }
   const blankCount = parseBlankAnswerKey(rawKey).length;
   return {
     blankCount,
     blankAnswers: normalizeBlankAnswers(rawAnswers, blankCount),
+    blankChoices: parseBlankChoices(rawChoices),
   };
 }

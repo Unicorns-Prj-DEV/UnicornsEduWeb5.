@@ -382,6 +382,12 @@ export function PracticeQuestionLinkItem({
                 <span className="font-semibold text-success">
                   {answers.join(" / ")}
                 </span>
+                {question.blankChoices?.[i]?.length ? (
+                  <span>
+                    {" "}
+                    · trắc nghiệm {question.blankChoices[i].length} phương án
+                  </span>
+                ) : null}
               </li>
             ))}
           </ol>

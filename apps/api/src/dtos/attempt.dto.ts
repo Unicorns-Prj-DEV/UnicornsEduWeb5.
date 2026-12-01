@@ -188,6 +188,8 @@ export interface AttemptQuestionDto {
   blankCount: number | null;
   /** Chữ học sinh gõ từng ô (độ dài = blankCount); null với loại khác. */
   blankAnswers: (string | null)[] | null;
+  /** Câu điền ô trống dạng trắc nghiệm: phương án từng ô (snapshot); null = tự gõ. */
+  blankChoices: string[][] | null;
   /** Đáp án hợp lệ từng ô — chỉ khi đã nộp. */
   blankAnswerKey?: string[][] | null;
   /** Câu sắp xếp: chữ thẻ theo thứ tự học sinh xếp; null với loại khác. */

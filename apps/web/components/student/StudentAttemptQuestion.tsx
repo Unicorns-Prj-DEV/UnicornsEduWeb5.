@@ -267,6 +267,7 @@ function AnswerArea({
         <FillBlankInputs
           name={`q-${question.questionId}`}
           count={question.blankCount ?? 0}
+          choices={question.blankChoices}
           answers={question.blankAnswers}
           answerKey={reveal ? question.blankAnswerKey : undefined}
           disabled={disabled}

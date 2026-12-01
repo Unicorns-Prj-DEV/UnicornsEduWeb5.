@@ -465,6 +465,8 @@ export interface QuestionLinkResponseDto {
     tfLabelStyle: 'maru_batsu' | 'dung_sai' | 'true_false' | null;
     /** Đáp án hợp lệ từng ô (câu điền vào ô trống, JP). */
     blankAnswerKey: string[][] | null;
+    /** Phương án từng ô (câu điền ô trống dạng trắc nghiệm); null = tự gõ. */
+    blankChoices: string[][] | null;
     sharedMaterialId: string | null;
     /** Audio nhúng (JP) — giữ khi sửa câu từ màn xếp đề. */
     audioId: string | null;
@@ -565,6 +567,8 @@ export interface LessonQuizResponseDto {
     tfLabelStyle: 'maru_batsu' | 'dung_sai' | 'true_false' | null;
     /** Đáp án hợp lệ từng ô — học sinh nhận null (chỉ biết `blankCount`). */
     blankAnswerKey: string[][] | null;
+    /** Phương án từng ô (câu điền ô trống dạng trắc nghiệm); null = tự gõ. */
+    blankChoices: string[][] | null;
     /** Số ô trống (câu điền vào ô trống); loại khác = null / không có. */
     blankCount?: number | null;
     /** Audio nhúng (JP): signed URL ngắn hạn; null = không có. */

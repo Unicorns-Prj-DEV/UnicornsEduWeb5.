@@ -21,6 +21,35 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Điền vào ô trống dạng trắc nghiệm — đọc hiểu đục lỗ (01/12)
+
+#### Added
+
+- **DB:** cột `questions.blank_choices`, `attempt_answers.blank_choices` (`JSONB?`, `string[][]`). Migration `20261201120000_fill_blank_choices`.
+- **API:** `blankChoices` trên `POST/PATCH /questions`, `/questions/bulk`; validate 2–6 phương án/ô, đáp án = đúng một phương án. Snapshot vào Bài làm lúc start, trả trong `AttemptQuestionDto`, ôn nhẹ, câu của tiết thực hành. Sửa phương án → cập nhật snapshot (chấm lại như sửa đáp án).
+- **Web (người soạn):** công tắc **Học sinh tự gõ / Chọn phương án** ở mục đáp án ô trống; mỗi ô 4 phương án mặc định (2–6), Enter nhảy phương án kế, tick ✓ đáp án, nhãn *Chưa chọn đáp án*; xem trước như học sinh.
+- **Web (học sinh):** ô trắc nghiệm hiện nhóm phương án đánh số 1–n (bấm chọn, bấm lại bỏ chọn); xem lại tô xanh đáp án, đỏ lựa chọn sai. Mobile 1 cột, ≥ sm 2 cột.
+
+### Dời báo cáo khảo sát + Báo cáo tiến độ giáo án (01/12)
+
+#### Added
+
+- **DB:** bảng `survey_deadline_extensions` (+ enum `SurveyDeadlineExtensionStatus`, partial unique một yêu cầu `pending` / (bài, lớp)); cột `lesson_task.report_milestone_date`; bảng `lesson_task_progress_reports`. Migration `20261201100000_survey_deadline_extension_and_lesson_task_report` (backfill mốc chỉ cho task còn mở có `due_date >= ngày deploy`).
+- **API:** `/survey-deadline-extensions` (gửi / danh sách duyệt / lịch sử lớp / bài lớp còn xin dời được `class/:classId/outstanding-surveys` / duyệt / từ chối / huỷ, chuông thông báo); `/lesson-task-progress-reports` (cảnh báo của tôi, trạng thái task, nộp báo cáo, danh sách cho Admin + Trưởng ban Chuyên môn; chỉ IT).
+- **Web:** dialog **Xin dời báo cáo**, trang **Yêu cầu dời báo cáo** (`/admin|staff/survey-deadline-extensions`), khối hạn khảo sát trên trang lớp; khối **Báo cáo tiến độ** trên trang task giáo án, trang `/admin|staff/lesson-task-progress-reports`.
+
+#### Changed
+
+- Hạn khảo sát ở mọi nơi (chặn tạo buổi, popup gia sư, cảnh báo kế toán) dùng **hạn áp** = max(`endDate`, hạn riêng đã duyệt). `GET /survey-warnings/my-warnings` trả thêm `surveyEndDate`, `extensionDate`, `pendingExtension`, `latestRejection`.
+- `SurveyReminderGate` gộp chặn khảo sát + chặn báo cáo tiến độ giáo án vào một popup.
+- Tạo / sửa `due_date` của task giáo án đặt lại mốc báo cáo.
+
+#### Fixed (test DevTools 01/12)
+
+- Popup gia sư hiện lại lý do từ chối cũ sau khi yêu cầu gửi lại đã được duyệt: `pendingExtension` / `latestRejection` giờ chỉ xét yêu cầu **mới nhất** của cặp (lớp, bài).
+- Khối «Hạn báo cáo khảo sát của lớp» hiện nút «Xin dời báo cáo» cho bài lớp đã báo cáo hoặc được loại trừ (bấm chỉ để nhận 400): nay chỉ liệt kê bài trong `outstanding-surveys`.
+- Khối **Báo cáo tiến độ** trên task đã hoàn thành / huỷ vẫn hiện «Mốc kế tiếp: …» (cột mốc còn giá trị cũ): nay hiện «Công việc đã đóng — không cần báo cáo thêm».
+
 ### Cờ «Ghi hình buổi học» cấp khoá (30/11)
 
 #### Added

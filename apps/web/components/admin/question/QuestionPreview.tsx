@@ -4,7 +4,7 @@ import StudentAttemptQuestion from "@/components/student/StudentAttemptQuestion"
 import type { AttemptQuestionDto } from "@/dtos/attempt.dto";
 import { QuestionTypeDto, countBlanks } from "@/dtos/question.dto";
 import { openAudio } from "@/lib/attempt-audio";
-import { resizeBlankKey } from "@/lib/fill-blank";
+import { resizeBlankChoices, resizeBlankKey } from "@/lib/fill-blank";
 import { assertNever } from "@/lib/assert-never";
 import { CONTENT_LIMITS } from "@/dtos/content-limits";
 import type { QuestionFormValue } from "@/components/admin/question/QuestionFormFields";
@@ -29,6 +29,7 @@ type AnswerFields = Pick<
   | "tfLabelStyle"
   | "blankCount"
   | "blankAnswerKey"
+  | "blankChoices"
   | "orderingKey"
   | "correctIndex"
 >;
@@ -39,6 +40,7 @@ const NO_ANSWER_FIELDS: AnswerFields = {
   tfLabelStyle: null,
   blankCount: null,
   blankAnswerKey: null,
+  blankChoices: null,
   orderingKey: null,
   correctIndex: null,
 };
@@ -57,6 +59,21 @@ function previewAnswerFields(value: QuestionFormValue): Partial<AnswerFields> {
       };
     case QuestionTypeDto.fill_blank: {
       const blankCount = countBlanks(value.content);
+      if (value.blankMode === "choice") {
+        // Xem trước như học sinh: phương án không trống, phương án đúng là đáp án.
+        const slots = resizeBlankChoices(value.blankChoices, blankCount);
+        return {
+          blankCount,
+          blankChoices: slots.map((s) =>
+            s.options.map((o) => o.trim()).filter(Boolean),
+          ),
+          blankAnswerKey: slots.map((s) => {
+            const correct =
+              s.correct === null ? "" : (s.options[s.correct] ?? "").trim();
+            return correct ? [correct] : [];
+          }),
+        };
+      }
       return {
         blankCount,
         blankAnswerKey: resizeBlankKey(value.blankAnswerKey, blankCount).map(

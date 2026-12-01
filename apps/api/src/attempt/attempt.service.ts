@@ -252,6 +252,10 @@ export class AttemptService {
                   link.question.blankAnswerKey === null
                     ? Prisma.JsonNull
                     : (link.question.blankAnswerKey as Prisma.InputJsonValue),
+                blankChoices:
+                  link.question.blankChoices === null
+                    ? Prisma.JsonNull
+                    : (link.question.blankChoices as Prisma.InputJsonValue),
                 difficultyLabel: link.question.difficultyLevel.name,
                 sharedMaterialId: link.question.sharedMaterialId,
                 sharedMaterialContent:
@@ -1142,7 +1146,12 @@ export class AttemptService {
         choiceIndex: ans.choiceIndex,
         tfChoices: tfChoicesOf(ans.type, ans.tfChoices),
         tfLabelStyle: ans.tfLabelStyle,
-        ...blankFieldsOf(ans.type, ans.blankAnswerKey, ans.blankAnswers),
+        ...blankFieldsOf(
+          ans.type,
+          ans.blankAnswerKey,
+          ans.blankAnswers,
+          ans.blankChoices,
+        ),
         orderAnswer:
           ans.type === QuestionType.ordering ? ans.orderAnswer : null,
         sharedMaterial:
