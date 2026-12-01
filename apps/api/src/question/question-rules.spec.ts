@@ -181,6 +181,63 @@ describe('Câu điền vào ô trống (fill_blank)', () => {
   });
 });
 
+describe('Câu điền ô trống dạng trắc nghiệm (blankChoices)', () => {
+  const ok = {
+    type: 'fill_blank',
+    content: '<p>才能が[[___]]人は[[___]]。</p>',
+    blankAnswerKey: [['ある'], ['目立つ']],
+    blankChoices: [
+      ['ある', 'ない', 'いる', 'する'],
+      ['目立つ', '立つ'],
+    ],
+  };
+  it('nhận 2–6 phương án mỗi ô, đáp án là một phương án', () => {
+    expect(questionShapeError(ok, JP)).toBeNull();
+    expect(questionShapeError({ ...ok, blankChoices: null }, JP)).toBeNull();
+  });
+  it('số ô phương án phải khớp số ô', () => {
+    expect(
+      questionShapeError({ ...ok, blankChoices: [['ある', 'ない']] }, JP),
+    ).toBe('Câu trắc nghiệm ô trống cần phương án cho đủ 2 ô.');
+  });
+  it('mỗi ô 2–6 phương án, không rỗng, không trùng', () => {
+    expect(
+      questionShapeError(
+        { ...ok, blankChoices: [['ある'], ['目立つ', '立つ']] },
+        JP,
+      ),
+    ).toBe('Ô 1 cần 2–6 phương án.');
+    expect(
+      questionShapeError(
+        { ...ok, blankChoices: [['ある', ' '], ['目立つ', '立つ']] },
+        JP,
+      ),
+    ).toBe('Ô 1 có phương án để trống.');
+    expect(
+      questionShapeError(
+        { ...ok, blankChoices: [['ある', ' ある'], ['目立つ', '立つ']] },
+        JP,
+      ),
+    ).toBe('Ô 1 có phương án trùng nhau.');
+  });
+  it('đáp án phải đúng một phương án của ô', () => {
+    expect(
+      questionShapeError({ ...ok, blankAnswerKey: [['ある'], ['x']] }, JP),
+    ).toBe('Ô 2 phải chọn đúng một phương án là đáp án.');
+    expect(
+      questionShapeError(
+        { ...ok, blankAnswerKey: [['ある', 'ない'], ['目立つ']] },
+        JP,
+      ),
+    ).toBe('Ô 1 phải chọn đúng một phương án là đáp án.');
+  });
+  it('loại khác không có phương án ô', () => {
+    expect(
+      questionShapeError({ type: 'essay', blankChoices: [['a', 'b']] }, JP),
+    ).toBe('Chỉ câu điền vào ô trống có phương án ô trống.');
+  });
+});
+
 describe('kiểu ô tự luận (essayInputSize)', () => {
   const ENG = lmsProfileConfig('eng');
   it.each(['short', 'long'] as const)('JP nhận tự luận ô %s', (size) => {

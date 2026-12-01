@@ -7,6 +7,8 @@ import type {
 import {
   MAX_ANSWERS_PER_BLANK,
   MAX_BLANKS,
+  MAX_CHOICES_PER_BLANK,
+  MIN_CHOICES_PER_BLANK,
   countBlanks,
   normalizeBlankAnswer,
 } from '../attempt/fill-blank';
@@ -28,6 +30,8 @@ export interface QuestionShape {
   content?: string;
   /** Câu điền vào ô trống (JP): đáp án hợp lệ từng ô. */
   blankAnswerKey?: unknown;
+  /** Câu điền vào ô trống dạng trắc nghiệm: phương án từng ô; null = tự gõ. */
+  blankChoices?: unknown;
 }
 
 const TYPE_LABEL: Record<LmsQuestionType, string> = {
@@ -67,6 +71,9 @@ export function questionShapeError(
   }
   if (shape.blankAnswerKey != null && type !== 'fill_blank') {
     return 'Chỉ câu điền vào ô trống có đáp án ô trống.';
+  }
+  if (shape.blankChoices != null && type !== 'fill_blank') {
+    return 'Chỉ câu điền vào ô trống có phương án ô trống.';
   }
   switch (type) {
     case 'single_choice': {
@@ -111,7 +118,10 @@ export function questionShapeError(
       if (shape.correctIndex !== undefined && shape.correctIndex !== null) {
         return 'Câu điền vào ô trống không dùng correctIndex.';
       }
-      return blankAnswerKeyError(shape.content ?? '', shape.blankAnswerKey);
+      return (
+        blankAnswerKeyError(shape.content ?? '', shape.blankAnswerKey) ??
+        blankChoicesError(shape.blankAnswerKey, shape.blankChoices)
+      );
     case 'ordering': {
       // Thẻ nằm ở `options` theo đúng thứ tự; thẻ trùng chữ hợp lệ.
       if (
@@ -179,6 +189,49 @@ function blankAnswerKeyError(content: string, rawKey: unknown): string | null {
     }
     if (!Array.isArray(answers) || answers.length > MAX_ANSWERS_PER_BLANK) {
       return `Ô ${i + 1} có tối đa ${MAX_ANSWERS_PER_BLANK} đáp án hợp lệ.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Ô trắc nghiệm (đọc hiểu đục lỗ): mỗi ô 2–6 phương án không rỗng, không trùng
+ * (sau chuẩn hoá); đáp án của ô đúng một phương án trong danh sách — học sinh
+ * gửi chữ của phương án đã chọn nên chấm như ô tự gõ. null = câu tự gõ.
+ */
+function blankChoicesError(
+  rawKey: unknown,
+  rawChoices: unknown,
+): string | null {
+  if (rawChoices == null) return null;
+  const key = rawKey as string[][];
+  if (!Array.isArray(rawChoices) || rawChoices.length !== key.length) {
+    return `Câu trắc nghiệm ô trống cần phương án cho đủ ${key.length} ô.`;
+  }
+  for (const [i, choices] of (rawChoices as unknown[]).entries()) {
+    const label = `Ô ${i + 1}`;
+    if (
+      !Array.isArray(choices) ||
+      choices.length < MIN_CHOICES_PER_BLANK ||
+      choices.length > MAX_CHOICES_PER_BLANK
+    ) {
+      return `${label} cần ${MIN_CHOICES_PER_BLANK}–${MAX_CHOICES_PER_BLANK} phương án.`;
+    }
+    const normalized = choices.map((c) =>
+      typeof c === 'string' ? normalizeBlankAnswer(c) : '',
+    );
+    if (normalized.some((c) => c === '')) {
+      return `${label} có phương án để trống.`;
+    }
+    if (new Set(normalized).size !== normalized.length) {
+      return `${label} có phương án trùng nhau.`;
+    }
+    const answers = key[i];
+    if (
+      answers.length !== 1 ||
+      !normalized.includes(normalizeBlankAnswer(answers[0]))
+    ) {
+      return `${label} phải chọn đúng một phương án là đáp án.`;
     }
   }
   return null;

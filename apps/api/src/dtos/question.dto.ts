@@ -41,6 +41,24 @@ class BlankAcceptedAnswersConstraint implements ValidatorConstraintInterface {
   }
 }
 
+/** Phương án của một ô trắc nghiệm: mảng chuỗi ≤ 200 ký tự, tối đa 6. */
+@ValidatorConstraint({ name: 'blankChoiceOptions' })
+class BlankChoiceOptionsConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    return (
+      Array.isArray(value) &&
+      value.length <= 6 &&
+      value.every(
+        (c) => typeof c === 'string' && c.length <= BLANK_ANSWER_MAX_LENGTH,
+      )
+    );
+  }
+
+  defaultMessage(): string {
+    return `Mỗi ô trắc nghiệm có tối đa 6 phương án, mỗi phương án ≤ ${BLANK_ANSWER_MAX_LENGTH} ký tự`;
+  }
+}
+
 export enum QuestionTypeDto {
   single_choice = 'single_choice',
   essay = 'essay',
@@ -103,6 +121,8 @@ export interface QuestionResponseDto {
   tfLabelStyle: TrueFalseLabelStyleDto | null;
   /** Câu điền vào ô trống (JP): đáp án hợp lệ từng ô; null với loại khác. */
   blankAnswerKey: string[][] | null;
+  /** Câu điền vào ô trống dạng trắc nghiệm: phương án từng ô; null = học sinh tự gõ. */
+  blankChoices: string[][] | null;
   /** Tư liệu dùng chung (JP); null = câu đứng riêng. */
   sharedMaterialId: string | null;
   /** Audio nhúng của câu (JP); null = không có. */
@@ -260,6 +280,20 @@ export class CreateQuestionDto {
 
   @ApiPropertyOptional({
     description:
+      'Câu điền vào ô trống dạng trắc nghiệm (đọc hiểu đục lỗ): phương án từng ô theo thứ tự ô. Mỗi ô 2–6 phương án; `blankAnswerKey[i]` phải là đúng một phương án của ô i. null = học sinh tự gõ (sửa câu: null để bỏ trắc nghiệm).',
+    type: 'array',
+    items: { type: 'array', items: { type: 'string' } },
+    nullable: true,
+    example: [['ある', 'ない', 'いる', 'する']],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @Validate(BlankChoiceOptionsConstraint, { each: true })
+  blankChoices?: string[][] | null;
+
+  @ApiPropertyOptional({
+    description:
       'Không dùng để gắn bộ: khác null → 400. Câu mới trong bộ qua POST /shared-materials/:id/questions.',
     nullable: true,
   })
@@ -399,6 +433,20 @@ export class UpdateQuestionDto {
 
   @ApiPropertyOptional({
     description:
+      'Câu điền vào ô trống dạng trắc nghiệm (đọc hiểu đục lỗ): phương án từng ô theo thứ tự ô. Mỗi ô 2–6 phương án; `blankAnswerKey[i]` phải là đúng một phương án của ô i. null = học sinh tự gõ (sửa câu: null để bỏ trắc nghiệm).',
+    type: 'array',
+    items: { type: 'array', items: { type: 'string' } },
+    nullable: true,
+    example: [['ある', 'ない', 'いる', 'する']],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @Validate(BlankChoiceOptionsConstraint, { each: true })
+  blankChoices?: string[][] | null;
+
+  @ApiPropertyOptional({
+    description:
       'Không dùng để đổi bộ: khác bộ hiện tại → 400. Đổi bộ qua POST / DELETE /shared-materials/:id/questions/:questionId.',
     nullable: true,
   })
@@ -532,6 +580,20 @@ export class BulkCreateQuestionItemDto {
   @ArrayMaxSize(10)
   @Validate(BlankAcceptedAnswersConstraint, { each: true })
   blankAnswerKey?: string[][];
+
+  @ApiPropertyOptional({
+    description:
+      'Câu điền vào ô trống dạng trắc nghiệm (đọc hiểu đục lỗ): phương án từng ô theo thứ tự ô. Mỗi ô 2–6 phương án; `blankAnswerKey[i]` phải là đúng một phương án của ô i. null = học sinh tự gõ (sửa câu: null để bỏ trắc nghiệm).',
+    type: 'array',
+    items: { type: 'array', items: { type: 'string' } },
+    nullable: true,
+    example: [['ある', 'ない', 'いる', 'する']],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @Validate(BlankChoiceOptionsConstraint, { each: true })
+  blankChoices?: string[][] | null;
 }
 
 export class BulkCreateQuestionDto {

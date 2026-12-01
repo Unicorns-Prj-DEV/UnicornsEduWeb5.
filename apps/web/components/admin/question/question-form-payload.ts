@@ -7,8 +7,14 @@ import {
   countBlanks,
   ORDERING_MAX_CARDS,
   ORDERING_MIN_CARDS,
+  MIN_CHOICES_PER_BLANK,
+  MAX_CHOICES_PER_BLANK,
 } from "@/dtos/question.dto";
-import { resizeBlankKey } from "@/lib/fill-blank";
+import {
+  blankChoiceSlotsOf,
+  resizeBlankChoices,
+  resizeBlankKey,
+} from "@/lib/fill-blank";
 import { CONTENT_LIMITS } from "@/dtos/content-limits";
 import { assertNever } from "@/lib/assert-never";
 import type { QuestionFormInitial } from "@/dtos/question.dto";
@@ -30,6 +36,8 @@ export type QuestionFormPayload = {
   essayMaxChars?: number | null;
   tfLabelStyle?: TrueFalseLabelStyleDto;
   blankAnswerKey?: string[][];
+  /** Câu điền ô trống: phương án từng ô; null = tự gõ (gửi null để bỏ trắc nghiệm khi sửa). */
+  blankChoices?: string[][] | null;
 };
 
 /**
@@ -167,6 +175,7 @@ function fillBlankPayload(
   if (count === 0) {
     return { error: "Chèn ít nhất một ô trống [[___]] vào đề" };
   }
+  if (form.blankMode === "choice") return blankChoicePayload(base, form, count);
   // Bỏ ô đáp án để trống; ô nào không còn đáp án thì báo.
   const blankAnswerKey = resizeBlankKey(form.blankAnswerKey, count).map(
     (answers) => answers.map((a) => a.trim()).filter(Boolean),
@@ -175,7 +184,47 @@ function fillBlankPayload(
   if (missing >= 0) {
     return { error: `Ô ${missing + 1} cần ít nhất một đáp án` };
   }
-  return { payload: { ...base, blankAnswerKey } };
+  return { payload: { ...base, blankAnswerKey, blankChoices: null } };
+}
+
+/**
+ * Ô trắc nghiệm: bỏ phương án để trống (ô 3 phương án cứ để trống ô thứ 4),
+ * mỗi ô 2–6 phương án không trùng, phải tick phương án đúng. Đáp án gửi API
+ * là chữ của phương án đúng.
+ */
+function blankChoicePayload(
+  base: PayloadBase,
+  form: QuestionFormValue,
+  count: number,
+): PayloadResult {
+  const blankChoices: string[][] = [];
+  const blankAnswerKey: string[][] = [];
+  for (const [i, slot] of resizeBlankChoices(
+    form.blankChoices,
+    count,
+  ).entries()) {
+    const label = `Ô ${i + 1}`;
+    const correct =
+      slot.correct === null ? "" : (slot.options[slot.correct] ?? "").trim();
+    const options = slot.options.map((o) => o.trim()).filter(Boolean);
+    if (
+      options.length < MIN_CHOICES_PER_BLANK ||
+      options.length > MAX_CHOICES_PER_BLANK
+    ) {
+      return {
+        error: `${label} cần ${MIN_CHOICES_PER_BLANK}–${MAX_CHOICES_PER_BLANK} phương án`,
+      };
+    }
+    if (new Set(options).size !== options.length) {
+      return { error: `${label} có phương án trùng nhau` };
+    }
+    if (!correct) {
+      return { error: `${label}: tick chọn phương án đúng` };
+    }
+    blankChoices.push(options);
+    blankAnswerKey.push([correct]);
+  }
+  return { payload: { ...base, blankAnswerKey, blankChoices } };
 }
 
 function orderingPayload(
@@ -206,6 +255,7 @@ export function questionToFormParts(
     | "tfAnswerKey"
     | "tfLabelStyle"
     | "blankAnswerKey"
+    | "blankChoices"
   > | null,
 ): Pick<
   QuestionFormValue,
@@ -215,6 +265,8 @@ export function questionToFormParts(
   | "tfAnswerKey"
   | "tfLabelStyle"
   | "blankAnswerKey"
+  | "blankMode"
+  | "blankChoices"
 > {
   const isTf = question?.type === QuestionTypeDto.true_false_group;
   const isSingleTf = question?.type === QuestionTypeDto.true_false;
@@ -233,6 +285,11 @@ export function questionToFormParts(
           : [true, true, true, true],
     tfLabelStyle: question?.tfLabelStyle ?? DEFAULT_TRUE_FALSE_LABEL_STYLE,
     blankAnswerKey: question?.blankAnswerKey?.map((a) => [...a]) ?? [],
+    blankMode: question?.blankChoices?.length ? "choice" : "text",
+    blankChoices: blankChoiceSlotsOf(
+      question?.blankChoices,
+      question?.blankAnswerKey,
+    ),
   };
 }
 

@@ -40,6 +40,8 @@ export interface AttemptQuestionDto {
   tfChoices: TrueFalseChoices | null;
   /** Câu điền vào ô trống: số ô + chữ đã gõ từng ô (null = bỏ trống). Loại khác = null. */
   blankCount?: number | null;
+  /** Câu điền ô trống dạng trắc nghiệm: phương án từng ô; null = tự gõ. */
+  blankChoices?: string[][] | null;
   blankAnswers?: BlankAnswers | null;
   /** Câu sắp xếp: chữ thẻ theo thứ tự học sinh xếp. Loại khác = null. */
   orderAnswer?: string[] | null;

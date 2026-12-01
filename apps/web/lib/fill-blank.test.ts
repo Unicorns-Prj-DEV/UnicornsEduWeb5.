@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { insertBlankAnswerSlot, offsetPastMarker } from "./fill-blank";
+import {
+  blankChoiceSlotsOf,
+  insertBlankAnswerSlot,
+  insertBlankChoiceSlot,
+  offsetPastMarker,
+} from "./fill-blank";
 
 describe("insertBlankAnswerSlot", () => {
   it("chèn giữa: ô sau dời theo, ô mới trống", () => {
@@ -48,5 +53,26 @@ describe("offsetPastMarker", () => {
 
   it("dấu trước đã đóng không ảnh hưởng", () => {
     expect(offsetPastMarker("[[___]] x [[___]]", 9)).toBe(9);
+  });
+});
+
+describe("ô trắc nghiệm", () => {
+  it("chèn ô giữa: phương án ô sau dời theo, ô mới 4 phương án trống", () => {
+    const a = { options: ["a", "b"], correct: 0 };
+    const b = { options: ["c", "d"], correct: 1 };
+    expect(insertBlankChoiceSlot([a, b], 2, 1)).toEqual([
+      a,
+      { options: ["", "", "", ""], correct: null },
+      b,
+    ]);
+  });
+
+  it("dựng từ câu đã lưu: phương án đúng theo đáp án (chuẩn hoá)", () => {
+    expect(
+      blankChoiceSlotsOf([["Ａ", "b"], ["c", "d"]], [["a"], ["x"]]),
+    ).toEqual([
+      { options: ["Ａ", "b"], correct: 0 },
+      { options: ["c", "d"], correct: null },
+    ]);
   });
 });

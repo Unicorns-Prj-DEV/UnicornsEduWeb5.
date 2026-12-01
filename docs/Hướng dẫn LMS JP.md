@@ -26,7 +26,7 @@ Mọi câu hỏi thuộc **một khoá**, gắn **một chuyên đề** và **m�
 |---|---|---|---|
 | **Trắc nghiệm** | Chọn 1 trong 2–6 phương án | Tự động | Đánh dấu phương án đúng |
 | **Đúng/Sai** | Chọn 1 trong 2 nhãn | Tự động | Chọn kiểu nhãn: `○ / ×` (mặc định), `Đúng / Sai`, `True / False` |
-| **Điền vào ô trống** | Gõ chữ vào từng ô 【1】【2】… | Tự động, **từng ô** (đúng 1/2 ô → được nửa điểm câu) | Mỗi ô có thể có **nhiều đáp án hợp lệ** (vd `で` / `では`) |
+| **Điền vào ô trống** | Gõ chữ vào từng ô 【1】【2】… — hoặc **bấm chọn phương án** 1/2/3/4 nếu người soạn bật “Chọn phương án” (đọc hiểu đục lỗ) | Tự động, **từng ô** (đúng 1/2 ô → được nửa điểm câu) | Mỗi ô có thể có **nhiều đáp án hợp lệ** (vd `で` / `では`) |
 | **Sắp xếp** | Chạm thẻ để xếp theo thứ tự (kéo để đổi chỗ) | Tự động, đúng cả câu mới có điểm | 2–12 thẻ, nhập **đúng thứ tự** — hệ thống tự xáo khi giao |
 | **Tự luận** | Gõ câu trả lời (có bộ đếm nếu gia sư đặt giới hạn ký tự) | **Gia sư chấm tay** | Tuỳ chọn **Giới hạn ký tự**; có ô **Hướng dẫn / barem** cho người chấm |
 
@@ -44,6 +44,7 @@ Mọi câu hỏi thuộc **một khoá**, gắn **một chuyên đề** và **m�
    - **Trắc nghiệm:** nhập phương án, tick phương án đúng.
    - **Đúng/Sai:** nội dung là *một nhận định*; chọn đáp án và **kiểu nhãn**.
    - **Điền vào ô trống:** đặt con trỏ tại chỗ cần trống → bấm **Chèn ô trống** (hoặc gõ `[[___]]`). Ô được chèn **đúng tại con trỏ**; chèn ô vào giữa thì đáp án các ô sau **tự dời theo**, không phải nhập lại. Mỗi ô xuất hiện một khung đáp án; bấm **+ Thêm đáp án hợp lệ** để thêm cách viết khác. So khớp bỏ khoảng trắng đầu/cuối.
+   - **Đọc hiểu đục lỗ (trắc nghiệm từng ô):** loại **Điền vào ô trống** → mục *Đáp án từng ô* chọn **Chọn phương án**. Mỗi ô có sẵn 4 ô phương án (2–6, phương án để trống tự bỏ qua), gõ xong nhấn **Enter** để sang phương án kế, tick ✓ phương án đúng; nhãn *Chưa chọn đáp án* nhắc ô còn thiếu. Đổi qua lại *Học sinh tự gõ* / *Chọn phương án* không mất dữ liệu đã nhập. Học sinh thấy dưới đề từng ô 【n】 với các phương án đánh số, bấm để chọn (bấm lại để bỏ chọn).
    - **Sắp xếp:** nhập từng thẻ theo **đúng thứ tự** (vd `わたしは` / `バスで` / `がっこうへ` / `いきます`).
    - **Tự luận:** (tuỳ chọn) nhập **Giới hạn ký tự** (1–5000; để trống = không giới hạn) — học sinh không gõ quá số này; nhập hướng dẫn chấm.
 4. (Tuỳ chọn) **Giải thích** — học sinh thấy sau khi nộp.

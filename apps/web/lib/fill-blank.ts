@@ -1,4 +1,4 @@
-import { BLANK_MARKER } from "@/dtos/question.dto";
+import { BLANK_MARKER, DEFAULT_CHOICES_PER_BLANK } from "@/dtos/question.dto";
 
 /** Nối thêm `text` vào cuối nội dung (trong đoạn cuối nếu là HTML). */
 export function appendInlineText(html: string, text: string): string {
@@ -46,6 +46,59 @@ export function insertBlankAnswerSlot(
   const next = resizeBlankKey(key, count);
   next.splice(Math.min(Math.max(index, 0), count), 0, [""]);
   return next;
+}
+
+/**
+ * Một ô trắc nghiệm (đọc hiểu đục lỗ) trong form soạn: phương án theo thứ tự
+ * hiển thị + vị trí phương án đúng (null = chưa chọn). Đáp án gửi API là chữ
+ * của phương án đúng — học sinh chọn cũng gửi chữ, chấm như ô tự gõ.
+ */
+export type BlankChoiceSlot = { options: string[]; correct: number | null };
+
+export function emptyBlankChoiceSlot(): BlankChoiceSlot {
+  return {
+    options: Array.from({ length: DEFAULT_CHOICES_PER_BLANK }, () => ""),
+    correct: null,
+  };
+}
+
+/** Cắt/đệm ô trắc nghiệm cho khớp số ô trong đề (ô mới: 4 phương án trống). */
+export function resizeBlankChoices(
+  slots: BlankChoiceSlot[],
+  count: number,
+): BlankChoiceSlot[] {
+  return Array.from(
+    { length: count },
+    (_, i) => slots[i] ?? emptyBlankChoiceSlot(),
+  );
+}
+
+/** Như `insertBlankAnswerSlot` nhưng cho phương án ô trắc nghiệm. */
+export function insertBlankChoiceSlot(
+  slots: BlankChoiceSlot[],
+  count: number,
+  index: number,
+): BlankChoiceSlot[] {
+  const next = resizeBlankChoices(slots, count);
+  next.splice(Math.min(Math.max(index, 0), count), 0, emptyBlankChoiceSlot());
+  return next;
+}
+
+/** Dựng ô trắc nghiệm từ câu đã lưu: phương án đúng = phương án trùng đáp án. */
+export function blankChoiceSlotsOf(
+  choices: string[][] | null | undefined,
+  key: string[][] | null | undefined,
+): BlankChoiceSlot[] {
+  return (choices ?? []).map((options, i) => {
+    const answer = key?.[i]?.[0];
+    const correct =
+      answer == null
+        ? -1
+        : options.findIndex(
+            (o) => normalizeBlankAnswer(o) === normalizeBlankAnswer(answer),
+          );
+    return { options: [...options], correct: correct >= 0 ? correct : null };
+  });
 }
 
 /**

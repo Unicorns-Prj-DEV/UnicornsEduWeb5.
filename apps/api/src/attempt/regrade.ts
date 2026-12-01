@@ -18,11 +18,13 @@ export async function regradeQuestionAnswerKey(
     correctIndex?: number | null;
     tfAnswerKey?: boolean[];
     blankAnswerKey?: string[][];
+    /** Câu điền ô trống dạng trắc nghiệm: phương án từng ô mới (null = bỏ trắc nghiệm). */
+    blankChoices?: string[][] | null;
     /** Câu sắp xếp: thẻ theo thứ tự đúng mới. */
     orderingKey?: string[];
   },
 ): Promise<number> {
-  const { blankAnswerKey, orderingKey, ...optionKey } = key;
+  const { blankAnswerKey, blankChoices, orderingKey, ...optionKey } = key;
   const data: Prisma.AttemptAnswerUpdateManyMutationInput = {};
   if (optionKey.correctIndex !== undefined) {
     data.correctIndex = optionKey.correctIndex;
@@ -33,6 +35,7 @@ export async function regradeQuestionAnswerKey(
   if (
     Object.keys(data).length === 0 &&
     blankAnswerKey === undefined &&
+    blankChoices === undefined &&
     orderingKey === undefined
   ) {
     return 0;
@@ -56,21 +59,29 @@ export async function regradeQuestionAnswerKey(
     }
   }
 
-  if (blankAnswerKey !== undefined) {
-    // Chỉ snapshot cùng số ô: thêm/bớt ô không làm bài cũ đổi.
+  if (blankAnswerKey !== undefined || blankChoices !== undefined) {
+    // Chỉ snapshot cùng số ô: thêm/bớt ô không làm bài cũ đổi. Phương án ô
+    // trắc nghiệm đi cùng đáp án (học sinh gửi chữ phương án đã chọn).
     const rows = await tx.attemptAnswer.findMany({
       where: { questionId, type: QuestionType.fill_blank },
       select: { id: true, blankAnswerKey: true },
     });
     for (const row of rows) {
+      const count = parseBlankAnswerKey(row.blankAnswerKey).length;
       if (
-        parseBlankAnswerKey(row.blankAnswerKey).length !== blankAnswerKey.length
+        (blankAnswerKey !== undefined && count !== blankAnswerKey.length) ||
+        (blankChoices != null && count !== blankChoices.length)
       ) {
         continue;
       }
       await tx.attemptAnswer.update({
         where: { id: row.id },
-        data: { blankAnswerKey },
+        data: {
+          ...(blankAnswerKey !== undefined ? { blankAnswerKey } : {}),
+          ...(blankChoices !== undefined
+            ? { blankChoices: blankChoices ?? Prisma.DbNull }
+            : {}),
+        },
       });
     }
   }

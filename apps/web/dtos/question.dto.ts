@@ -27,6 +27,10 @@ export const BLANK_MARKER = "[[___]]";
 export const MAX_BLANKS = 10;
 export const MAX_ANSWERS_PER_BLANK = 10;
 export const BLANK_ANSWER_MAX_LENGTH = 200;
+/** Ô trắc nghiệm (đọc hiểu đục lỗ): 2–6 phương án mỗi ô; mặc định 4 như JLPT. */
+export const MIN_CHOICES_PER_BLANK = 2;
+export const MAX_CHOICES_PER_BLANK = 6;
+export const DEFAULT_CHOICES_PER_BLANK = 4;
 
 export function countBlanks(content: string): number {
   return content.split(BLANK_MARKER).length - 1;
@@ -114,6 +118,11 @@ export interface Question {
   tfLabelStyle: TrueFalseLabelStyleDto | null;
   /** Đáp án hợp lệ từng ô (câu điền vào ô trống); null với loại khác. */
   blankAnswerKey: string[][] | null;
+  /**
+   * Câu điền vào ô trống dạng trắc nghiệm: phương án từng ô (null = học sinh
+   * tự gõ). Khi có, `blankAnswerKey[i]` = [phương án đúng của ô i].
+   */
+  blankChoices?: string[][] | null;
   /** Tư liệu dùng chung (JP); null = câu đứng riêng. */
   sharedMaterialId: string | null;
   /** Audio nhúng (JP); null = không có. */
@@ -149,6 +158,7 @@ export type QuestionFormInitial = Pick<
       | "essayMaxChars"
       | "tfLabelStyle"
       | "blankAnswerKey"
+      | "blankChoices"
       | "sharedMaterialId"
       | "audio"
     >
@@ -170,6 +180,8 @@ export interface CreateQuestionInput {
   essayMaxChars?: number | null;
   tfLabelStyle?: TrueFalseLabelStyleDto | null;
   blankAnswerKey?: string[][];
+  /** Câu điền ô trống dạng trắc nghiệm; null = tự gõ (sửa câu: bỏ trắc nghiệm). */
+  blankChoices?: string[][] | null;
 }
 
 export type UpdateQuestionInput = Partial<

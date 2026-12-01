@@ -542,6 +542,7 @@ function QuizAnswerField({
         <FillBlankInputs
           name={`quiz-${quiz.questionId}`}
           count={quiz.question.blankCount ?? 0}
+          choices={quiz.question.blankChoices}
           answers={value?.blankAnswers}
           disabled={false}
           reveal={false}
@@ -757,6 +758,7 @@ function QuizReviewAnswer({ ans }: { ans: LessonQuizAnswer }) {
           <FillBlankInputs
             name={`quiz-review-${ans.questionId}`}
             count={ans.question.blankAnswerKey?.length ?? 0}
+            choices={ans.question.blankChoices}
             answers={ans.blankAnswers}
             answerKey={ans.question.blankAnswerKey}
             disabled

@@ -21,6 +21,15 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Điền vào ô trống dạng trắc nghiệm — đọc hiểu đục lỗ (01/12)
+
+#### Added
+
+- **DB:** cột `questions.blank_choices`, `attempt_answers.blank_choices` (`JSONB?`, `string[][]`). Migration `20261201120000_fill_blank_choices`.
+- **API:** `blankChoices` trên `POST/PATCH /questions`, `/questions/bulk`; validate 2–6 phương án/ô, đáp án = đúng một phương án. Snapshot vào Bài làm lúc start, trả trong `AttemptQuestionDto`, ôn nhẹ, câu của tiết thực hành. Sửa phương án → cập nhật snapshot (chấm lại như sửa đáp án).
+- **Web (người soạn):** công tắc **Học sinh tự gõ / Chọn phương án** ở mục đáp án ô trống; mỗi ô 4 phương án mặc định (2–6), Enter nhảy phương án kế, tick ✓ đáp án, nhãn *Chưa chọn đáp án*; xem trước như học sinh.
+- **Web (học sinh):** ô trắc nghiệm hiện nhóm phương án đánh số 1–n (bấm chọn, bấm lại bỏ chọn); xem lại tô xanh đáp án, đỏ lựa chọn sai. Mobile 1 cột, ≥ sm 2 cột.
+
 ### Dời báo cáo khảo sát + Báo cáo tiến độ giáo án (01/12)
 
 #### Added

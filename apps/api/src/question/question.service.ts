@@ -150,6 +150,7 @@ export class QuestionService {
       const created = await tx.question.create({
         data: {
           ...dto,
+          blankChoices: dto.blankChoices ?? undefined,
           sharedMaterialId: setId,
           setPosition: setId ? await nextSetPosition(tx, setId) : null,
         },
@@ -200,6 +201,10 @@ export class QuestionService {
             : existing.tfLabelStyle,
         content: dto.content ?? existing.content,
         blankAnswerKey: dto.blankAnswerKey ?? existing.blankAnswerKey,
+        blankChoices:
+          dto.blankChoices !== undefined
+            ? dto.blankChoices
+            : existing.blankChoices,
       },
       this.lmsProfile.config,
     );
@@ -243,6 +248,7 @@ export class QuestionService {
       correctIndex?: number | null;
       tfAnswerKey?: boolean[];
       blankAnswerKey?: string[][];
+      blankChoices?: string[][] | null;
       orderingKey?: string[];
     } = {};
     if (
@@ -266,6 +272,13 @@ export class QuestionService {
       // Đổi đáp án hợp lệ của ô → chấm lại (regrade bỏ qua snapshot khác số ô).
       answerKeyChange.blankAnswerKey = dto.blankAnswerKey;
     }
+    if (
+      dto.blankChoices !== undefined &&
+      JSON.stringify(dto.blankChoices) !== JSON.stringify(existing.blankChoices)
+    ) {
+      // Đổi phương án ô trắc nghiệm → lượt đang làm thấy phương án mới.
+      answerKeyChange.blankChoices = dto.blankChoices;
+    }
 
     if (
       existing.type === QuestionType.ordering &&
@@ -280,7 +293,13 @@ export class QuestionService {
     const updated = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.question.update({
         where: { id },
-        data: { ...dto, sharedMaterialId: undefined },
+        data: {
+          ...dto,
+          // Json null phải ghi bằng DbNull (null trần Prisma từ chối).
+          blankChoices:
+            dto.blankChoices === null ? Prisma.DbNull : dto.blankChoices,
+          sharedMaterialId: undefined,
+        },
       });
       // Sửa đáp án → chấm lại mọi Bài làm chứa câu (ADR it-absolute-scoring).
       await regradeQuestionAnswerKey(tx, id, answerKeyChange);
@@ -377,6 +396,7 @@ export class QuestionService {
             essayMaxChars: item.essayMaxChars ?? undefined,
             tfLabelStyle: item.tfLabelStyle ?? undefined,
             blankAnswerKey: item.blankAnswerKey ?? undefined,
+            blankChoices: item.blankChoices ?? undefined,
           },
         });
         await this.actionHistory.recordCreate(tx, {
