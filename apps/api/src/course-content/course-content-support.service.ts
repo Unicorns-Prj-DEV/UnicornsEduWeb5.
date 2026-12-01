@@ -275,6 +275,8 @@ export class CourseContentSupportService {
   /**
    * Block course-level Module/Lesson deletes while any class still
    * references the lesson via ClassContentItem (including hidden items).
+   * Item đã gỡ khỏi lớp (`removedAt`) chỉ chặn khi còn bài làm — gỡ rồi mà chưa ai
+   * làm thì caller xoá cùng tiết, không giữ lại lịch sử nào.
    * Callers pass practice lesson ids only: theory items follow the lesson.
    */
   protected async assertLessonsNotUsedByClasses(
@@ -283,10 +285,14 @@ export class CourseContentSupportService {
   ): Promise<void> {
     if (lessonIds.length === 0) return;
     const used = await this.prisma.classContentItem.findMany({
-      where: { lessonId: { in: lessonIds } },
+      where: {
+        lessonId: { in: lessonIds },
+        OR: [{ removedAt: null }, { attempts: { some: {} } }],
+      },
       select: {
         classId: true,
         hiddenAt: true,
+        removedAt: true,
         class: { select: { name: true } },
       },
     });
@@ -294,15 +300,17 @@ export class CourseContentSupportService {
 
     const byClass = new Map<
       string,
-      { name: string; hidden: number; visible: number }
+      { name: string; hidden: number; visible: number; removed: number }
     >();
     for (const row of used) {
       const cur = byClass.get(row.classId) ?? {
         name: row.class.name,
         hidden: 0,
         visible: 0,
+        removed: 0,
       };
-      if (row.hiddenAt) cur.hidden += 1;
+      if (row.removedAt) cur.removed += 1;
+      else if (row.hiddenAt) cur.hidden += 1;
       else cur.visible += 1;
       byClass.set(row.classId, cur);
     }
@@ -310,6 +318,8 @@ export class CourseContentSupportService {
       const bits: string[] = [];
       if (cls.visible) bits.push(`${cls.visible} lần giao đang hiện`);
       if (cls.hidden) bits.push(`${cls.hidden} lần giao đang ẩn`);
+      if (cls.removed)
+        bits.push(`${cls.removed} lần giao đã gỡ nhưng còn bài làm`);
       return `${cls.name} (${bits.join(', ')})`;
     });
     throw new ConflictException(

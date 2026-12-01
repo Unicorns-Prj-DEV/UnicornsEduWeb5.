@@ -2415,6 +2415,60 @@ describe('CourseContentService — ClassContent methods', () => {
       expect(mockPrisma.module.delete).not.toHaveBeenCalled();
     });
 
+    it('ignores class items already removed without attempts when deleting a module', async () => {
+      mockPrisma.module.findUnique.mockResolvedValue({
+        id: 'ch-1',
+        courseId: 'course-1',
+      });
+      mockPrisma.module.delete = jest.fn();
+      mockPrisma.lesson.findMany.mockResolvedValue([
+        { id: 'topic-1', kind: 'practice' },
+      ]);
+      mockPrisma.classContentItem.findMany.mockResolvedValue([]);
+      mockPrisma.$transaction.mockResolvedValue([]);
+
+      await service.deleteModule('ch-1', adminActor);
+
+      expect(mockPrisma.classContentItem.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            lessonId: { in: ['topic-1'] },
+            OR: [{ removedAt: null }, { attempts: { some: {} } }],
+          },
+        }),
+      );
+      expect(mockPrisma.classContentItem.deleteMany).toHaveBeenCalledWith({
+        where: { lessonId: { in: ['topic-1'] } },
+      });
+      expect(mockPrisma.module.delete).toHaveBeenCalledWith({
+        where: { id: 'ch-1' },
+      });
+    });
+
+    it('still blocks a module when a removed class item keeps attempts', async () => {
+      mockPrisma.module.findUnique.mockResolvedValue({
+        id: 'ch-1',
+        courseId: 'course-1',
+      });
+      mockPrisma.module.delete = jest.fn();
+      mockPrisma.lesson.findMany.mockResolvedValue([
+        { id: 'topic-1', kind: 'practice' },
+      ]);
+      mockPrisma.classContentItem.findMany.mockResolvedValue([
+        {
+          classId: 'cls-1',
+          hiddenAt: new Date(),
+          removedAt: new Date(),
+          class: { name: 'Lớp 1' },
+        },
+      ]);
+
+      await expect(service.deleteModule('ch-1', adminActor)).rejects.toThrow(
+        'Lớp 1 (1 lần giao đã gỡ nhưng còn bài làm)',
+      );
+      expect(mockPrisma.module.delete).not.toHaveBeenCalled();
+    });
+
     it('rejects practice lessons that include video or content', async () => {
       mockPrisma.course.findUnique.mockResolvedValue({ id: 'course-1' });
       mockPrisma.module.findUnique.mockResolvedValue({

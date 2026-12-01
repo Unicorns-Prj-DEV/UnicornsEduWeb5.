@@ -21,6 +21,13 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Xoá chuyên đề/tiết học sau khi đã gỡ khỏi lớp (01/12)
+
+#### Fixed
+
+- **API:** xoá chuyên đề / tiết thực hành không còn bị `409` bởi lần giao đã **gỡ khỏi lớp** (`class_content_items.removed_at`) mà chưa có bài làm — item đó xoá cùng tiết. Lần giao đã gỡ nhưng còn bài làm vẫn chặn (FK `attempts` RESTRICT, giữ lịch sử), thông báo thêm «X lần giao đã gỡ nhưng còn bài làm». Lỗi gặp trên JP: lớp VIP03 đã gỡ chuyên đề «Diệp Anh» nhưng xoá chuyên đề vẫn báo còn 1 lớp tham chiếu.
+- Docs: `docs/api/courses.md`.
+
 ### Điền vào ô trống dạng trắc nghiệm — đọc hiểu đục lỗ (01/12)
 
 #### Added
