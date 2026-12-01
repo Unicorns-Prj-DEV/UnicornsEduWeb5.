@@ -17,6 +17,8 @@ import { ClassService } from './class.service';
 import { StaffOpsClassController } from './staff-ops-class.controller';
 import { SurveysController } from './surveys.controller';
 import { SurveyWarningsController } from './survey-warnings.controller';
+import { SurveyDeadlineExtensionController } from './survey-deadline-extension.controller';
+import { SurveyDeadlineExtensionService } from './survey-deadline-extension.service';
 import { SurveyRoundService } from './survey-round.service';
 import { SurveyService } from './survey.service';
 
@@ -37,6 +39,7 @@ import { SurveyService } from './survey.service';
     StaffOpsClassController,
     SurveysController,
     SurveyWarningsController,
+    SurveyDeadlineExtensionController,
   ],
   providers: [
     ClassService,
@@ -46,6 +49,7 @@ import { SurveyService } from './survey.service';
     ClassSurveyService,
     SurveyRoundService,
     SurveyService,
+    SurveyDeadlineExtensionService,
   ],
   exports: [
     ClassService,

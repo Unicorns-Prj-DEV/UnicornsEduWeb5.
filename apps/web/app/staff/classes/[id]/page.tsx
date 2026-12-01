@@ -1,5 +1,6 @@
 "use client";
 
+import { ClassSurveyDeadlineExtensionsSection } from "@/components/survey/ClassSurveyDeadlineExtensionsSection";
 import { hasSaleCsHeadAccess } from "@/lib/sale-cs-head-access";
 import { hasTrainingAccess } from "@/lib/training-access";
 import { useParams, useRouter } from "next/navigation";
@@ -1451,6 +1452,12 @@ export default function StaffClassDetailPage() {
                   }
                   label="Đang tải lại dữ liệu…"
                   className="mb-3"
+                />
+                <ClassSurveyDeadlineExtensionsSection
+                  classId={classDetail.id}
+                  className={classDetail.name}
+                  openSurveys={availableSurveys}
+                  canRequest={classDetail.status === "running" && (teacherAssignedToClass || isManagingTrainer)}
                 />
                 <ClassSurveyPanel
                   className={classDetail.name}

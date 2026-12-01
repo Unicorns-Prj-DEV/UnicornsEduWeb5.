@@ -81,6 +81,7 @@ Tài liệu này được tổng hợp trực tiếp từ Prisma schema tại `a
 - `survey_round` (Prisma model `Survey` — "Bài khảo sát")
 - `survey_excluded_classes`
 - `survey_warning_dismissals`
+- `survey_deadline_extensions` (Yêu cầu dời báo cáo khảo sát)
 - `trial_teaching_warning_dismissals`
 - `action_history`
 - `documents`
@@ -91,6 +92,7 @@ Tài liệu này được tổng hợp trực tiếp từ Prisma schema tại `a
 
 - `staff_lesson_task`
 - `lesson_task`
+- `lesson_task_progress_reports` (Báo cáo tiến độ giáo án)
 - `lesson_resources`
 - `lesson_outputs`
 
@@ -805,6 +807,7 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
 - `class_surveys`: báo cáo khảo sát của một lớp cho một Bài khảo sát (`survey_id`, nullable — chỉ null cho data lịch sử trước khi có Bài khảo sát). `knowledge_assessment` (text tự do) là đánh giá kiến thức **dùng chung cho cả báo cáo** (không phải theo từng học sinh). Field legacy `test_number`/`content` (lần khảo sát N toàn cục + nội dung rich text tự do) giữ nullable cho dữ liệu cũ, không còn set qua API mới; migration `20260816123000_survey_knowledge_assessment_per_report` đã backfill toàn bộ `content` cũ vào `knowledge_assessment` để không mất dữ liệu khi đổi model. Index `class_id`, `teacher_id`, `(class_id, test_number)`, `(teacher_id, report_date)`, `survey_id`, `(class_id, survey_id)`. Unique effective theo `(class_id, survey_id)` được enforce ở service layer (một báo cáo/lớp/bài khảo sát)
 - `class_survey_student_assessments`: nhận xét (`comment`, text tự do) của gia sư cho từng học sinh trong một `class_surveys` row (đánh giá kiến thức không lưu ở bảng này, xem `class_surveys.knowledge_assessment`); unique `(class_survey_id, student_id)`
 - `survey_round` (Prisma model `Survey`, "Bài khảo sát"): thay thế cơ chế "lần khảo sát N toàn cục" cũ bằng entity multi-row có `name`, `start_date`/`end_date`, `created_by_user_id`/`updated_by_user_id`, và thông báo kèm **dạng có cấu trúc** (5 field text riêng, không còn 1 rich text field): `notification_title` (mirror giá trị `name` khi tạo/sửa — FE không có input riêng vì trùng tên bài khảo sát), `notification_content` (Nội dung), `notification_instructions` (Hướng dẫn), `notification_notes` (Lưu ý), `notification_teacher_note` (Gia sư) — tất cả nullable, plain text nhiều dòng. Admin + đội chuyên môn (`lesson_plan`, `lesson_plan_head`) CRUD qua `/surveys` (FE: `/admin/surveys` cho admin, `/staff/surveys` cho đội chuyên môn — cùng dùng component `SurveysManager`). Lớp `running` được kỳ vọng có `class_surveys.survey_id = <bài đang mở>` trừ khi bị loại trừ qua `survey_excluded_classes`. Row lịch sử `id = 'current'` (field `current_round`) giữ nguyên qua migration, chỉ còn ý nghĩa legacy/không dùng cho luồng mới; `name IS NULL` dùng để phân biệt row legacy khỏi các Bài khảo sát thật khi list
+- `survey_deadline_extensions` (Prisma `SurveyDeadlineExtension`, **Yêu cầu dời báo cáo khảo sát**): một yêu cầu cho cặp (`survey_id` → `survey_round`, `class_id` → `classes`, cả hai FK cascade). Field: `requested_date` (DATE), `reason`, `status` (`SurveyDeadlineExtensionStatus`), `requested_by_user_id`, `reviewed_by_user_id?`, `reject_reason?`, `reviewed_at?`, `created_at`; user id là plain id (không FK). **Hạn riêng** của lớp = `requested_date` muộn nhất có `status = approved`; **hạn áp** = muộn hơn giữa `survey_round.end_date` và hạn riêng — dùng ở chặn tạo buổi, popup gia sư, cảnh báo kế toán chi, cảnh báo trả trợ cấp. Partial unique index `survey_deadline_extensions_one_pending (survey_id, class_id) WHERE status = 'pending'` (raw SQL) → tối đa một yêu cầu chờ duyệt / cặp. Index `(survey_id, class_id, status)`, `(class_id, status)`, `(status, created_at)`. Migration `20261201100000_survey_deadline_extension_and_lesson_task_report`.
 - `survey_excluded_classes`: lớp bị loại trừ khỏi yêu cầu báo cáo cho một Bài khảo sát cụ thể; unique `(survey_id, class_id)`
 - `survey_warning_dismissals`: kế toán chi bấm "Đóng và không hiển thị lại" cho cảnh báo một nhân sự (gia sư) chưa báo cáo Bài khảo sát đã quá hạn; unique `(user_id, staff_id, survey_id)`; `permanent` mặc định `false` nhưng flow hiện tại chỉ insert khi permanent (dismiss tạm thời "Đóng" là state phía FE, không persist)
 - `trial_teaching_warning_dismissals`: Admin / Kế toán chi bỏ qua **Cảnh báo chưa dạy thử** trong popup thanh toán nhân sự — gia sư `staff_id` còn trợ cấp buổi chờ trả ở lớp `class_id` mà chưa có buổi Dạy thử (`sessions.coefficient = 0`) nào trong lớp đó. Unique `(staff_id, class_id)`: bỏ qua một lần là không nhắc lại với mọi người xem; `dismissed_by_user_id`, `dismissed_at` để truy vết; không có thao tác hoàn tác (migration `20261116120000_trial_teaching_warning_dismissals`)
@@ -911,7 +914,13 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
   - quan hệ optional `created_by -> staff_info.id`
   - `created_by` là field legacy; flow mới không ghi field này và task edit sẽ clear về `null`
   - danh sách `nhân sự thực hiện giáo án` đi qua `staff_lesson_task`; response task có thể gộp legacy `created_by` và `lesson_outputs.staff_id` để hiển thị data cũ trước khi edit
-  - index read path hiện có cho tab tổng quan giáo án admin: `(status, due_date)`, `updated_at`
+  - index read path hiện có cho tab tổng quan giáo án admin: `(status, due_date)`, `updated_at`, `(status, report_milestone_date)` (cảnh báo báo cáo tiến độ)
+  - `report_milestone_date` (DATE, nullable) — **Mốc báo cáo**: tạo task = `due_date`; sửa `due_date` (giá trị khác) → đặt lại = `due_date` mới; báo cáo «chưa xong» → = ngày dự kiến xong. `NULL` = không bao giờ chặn. Migration `20261201100000_survey_deadline_extension_and_lesson_task_report` backfill = `due_date` chỉ cho task `pending`/`in_progress` có `due_date >= ngày deploy` (task có hạn cũ được miễn cho tới khi sửa `due_date`).
+- `lesson_task_progress_reports`: **Báo cáo tiến độ giáo án** (chỉ dùng trên instance IT)
+  - **PK format:** `UNILPR-[0-9a-f]{10}`.
+  - field: `lesson_task_id` (FK cascade), `milestone_date` (mốc mà báo cáo nộp cho), `is_done`, `work_summary`, `blockers?`, `delay_reason?`, `expected_done_date?` (bắt buộc khi `is_done=false`, > hôm nay), `reported_by_staff_id` (FK `staff_info`, restrict), `created_at`.
+  - Một báo cáo / (task, mốc): service cập nhật task bằng `updateMany where report_milestone_date = mốc hiện tại` trong cùng transaction → nộp trùng trả 409. `is_done=true` → task `completed`; `false` → `report_milestone_date = expected_done_date`. `lesson_task.due_date` giữ nguyên.
+  - index `(lesson_task_id, created_at)`.
 - `staff_lesson_task`: junction assignment chính thức giữa task và nhân sự thực hiện giáo án
   - **PK format:** `UNISLT-[0-9a-f]{10}` — ví dụ `UNISLT-a1b2c3d4e5`. Đây là **mã định danh hệ thống** ngắn cho assignment task-nhân sự; migration `20260524110000_lesson_short_system_entity_ids` dùng `pgcrypto.gen_random_bytes(5)` để sinh ID mới cho dữ liệu hiện có, không cắt từ UUID cũ. Không còn dùng `@default(uuid())` trong Prisma cho PK này.
 - `lesson_resources`: thư viện tài nguyên học tập
@@ -1028,6 +1037,7 @@ Chỉ instance `LMS_PROFILE=it`. Glossary: `CONTEXT.md` mục «Đồng bộ h�
 
 - `LessonTaskStatus`: `pending | in_progress | completed | cancelled`
 - `LessonTaskPriority`: `low | medium | high`
+- `SurveyDeadlineExtensionStatus`: `pending | approved | rejected | cancelled` (`survey_deadline_extensions.status`)
 - `LessonOutputStatus`: `pending | completed | cancelled`
 - `LessonOutputDifficultyBand`: `easy | medium | hard | very_hard | extreme` (nullable trên `lesson_outputs.difficulty_band`)
 - `UniojStudentSyncAction`: `deactivate | activate`; `UniojStudentSyncStatus`: `pending | done | failed` (`unioj_student_sync_events`)

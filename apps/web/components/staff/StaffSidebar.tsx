@@ -212,6 +212,23 @@ const DEFAULT_MENU_ITEMS: MenuItem[] = [
       isVisible: ({ canAccessSurveys }) => canAccessSurveys,
     },
     {
+      href: "/staff/survey-deadline-extensions",
+      label: "Yêu cầu dời báo cáo",
+      icon: <IconSurveys />,
+      isActive: (pathname) =>
+        pathname.startsWith("/staff/survey-deadline-extensions"),
+      isVisible: ({ isTraining, isTrainingHead, hasManagedClasses }) =>
+        isTrainingHead || (isTraining && hasManagedClasses),
+    },
+    {
+      href: "/staff/lesson-task-progress-reports",
+      label: "Báo cáo tiến độ",
+      icon: <IconLessonPlans />,
+      isActive: (pathname) =>
+        pathname.startsWith("/staff/lesson-task-progress-reports"),
+      isVisible: ({ isLessonPlanHead }) => isLessonPlanHead,
+    },
+    {
       href: "/staff/notification/manage",
       label: "Soạn thông báo",
       icon: <IconNotificationComposer />,

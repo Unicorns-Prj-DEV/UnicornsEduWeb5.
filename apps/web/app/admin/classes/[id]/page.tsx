@@ -1,5 +1,6 @@
 "use client";
 
+import { ClassSurveyDeadlineExtensionsSection } from "@/components/survey/ClassSurveyDeadlineExtensionsSection";
 import {
   ArrowPathIcon,
   PencilSquareIcon,
@@ -1607,6 +1608,12 @@ export default function AdminClassDetailPage() {
                     }
                     label="Đang tải lại dữ liệu…"
                     className="mb-3"
+                  />
+                  <ClassSurveyDeadlineExtensionsSection
+                    classId={classDetail.id}
+                    className={classDetail.name}
+                    openSurveys={availableSurveys}
+                    canRequest={false}
                   />
                   <ClassSurveyPanel
                     className={classDetail.name}

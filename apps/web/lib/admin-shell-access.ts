@@ -123,6 +123,8 @@ export const LESSON_MANAGEMENT_ROUTE_PREFIXES = [
 export const STRICT_ADMIN_ROUTE_PREFIXES = [
   "/admin/wallet-direct-topup-requests",
   "/admin/surveys",
+  "/admin/survey-deadline-extensions",
+  "/admin/lesson-task-progress-reports",
   // #269: Dashboard (kể cả /admin/dashboard/statistics), Báo cáo tháng,
   // Thống kê học sinh chỉ Admin.
   "/admin/dashboard",

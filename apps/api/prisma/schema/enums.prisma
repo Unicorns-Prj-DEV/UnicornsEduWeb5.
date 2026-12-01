@@ -203,3 +203,11 @@ enum ProtectedVideoStatus {
   ready
   failed
 }
+
+/// Trạng thái **Yêu cầu dời báo cáo khảo sát** (CONTEXT.md «Vòng đời yêu cầu dời»).
+enum SurveyDeadlineExtensionStatus {
+  pending
+  approved
+  rejected
+  cancelled
+}

@@ -49,6 +49,7 @@ model StaffInfo {
   managedCustomerCareStaff               StaffInfo[]                             @relation("SaleCsHeadManagesCustomerCare")
   user                                   User?                                   @relation(fields: [userId], references: [id])
   staffLessonTasks                       StaffLessonTask[]
+  lessonTaskProgressReports              LessonTaskProgressReport[]
   monthlyStats                           StaffMonthlyStat[]
   lessonPlanHeadCommissions              LessonPlanHeadCommission[]
   achievements                           StaffAchievement[]

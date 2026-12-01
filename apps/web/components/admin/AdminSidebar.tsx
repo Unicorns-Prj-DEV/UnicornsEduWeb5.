@@ -50,9 +50,21 @@ const MENU_ITEMS: {
     icon: <IconSurveys />,
     adminOnly: true,
   },
+  {
+    href: "/admin/survey-deadline-extensions",
+    label: "Yêu cầu dời báo cáo",
+    icon: <IconSurveys />,
+    adminOnly: true,
+  },
   { href: "/admin/students", label: "Học sinh", icon: <IconStudents /> },
   { href: "/admin/costs", label: "Chi phí", icon: <IconCosts /> },
   { href: "/admin/lesson-plans", label: LESSON_PLAN_LABEL, icon: <IconLessonPlans /> },
+  {
+    href: "/admin/lesson-task-progress-reports",
+    label: "Báo cáo tiến độ",
+    icon: <IconLessonPlans />,
+    adminOnly: true,
+  },
   { href: "/admin/calendar", label: "Lịch", icon: <IconCalendar /> },
   {
     href: "/admin/system-settings",

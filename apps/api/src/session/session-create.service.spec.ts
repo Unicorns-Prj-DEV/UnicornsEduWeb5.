@@ -30,6 +30,9 @@ describe('SessionCreateService', () => {
     survey: {
       findMany: jest.fn(),
     },
+    surveyDeadlineExtension: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
   };
 
   const accessService = {
