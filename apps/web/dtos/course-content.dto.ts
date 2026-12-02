@@ -105,6 +105,8 @@ export interface QuestionLinkQuestion {
   blankAnswerKey?: string[][] | null;
   /** Phương án từng ô (câu điền ô trống dạng trắc nghiệm); null = tự gõ. */
   blankChoices?: string[][] | null;
+  /** Giải thích riêng từng ô (câu điền vào ô trống); null = không có. */
+  blankExplanations?: string[] | null;
   /** Tư liệu dùng chung (JP); null = câu đứng riêng. */
   sharedMaterialId?: string | null;
   /** Vị trí trong bộ — trong tiết, câu của bộ theo thứ tự này. */
@@ -171,6 +173,8 @@ export interface LessonQuizQuestion {
     blankAnswerKey?: string[][] | null;
     /** Phương án từng ô (câu điền ô trống dạng trắc nghiệm); null = tự gõ. */
     blankChoices?: string[][] | null;
+    /** Giải thích riêng từng ô (câu điền vào ô trống); null = không có. */
+    blankExplanations?: string[] | null;
     /** Số ô trống (câu điền vào ô trống). */
     blankCount?: number | null;
     /** Audio nhúng (JP): signed URL ngắn hạn. */
@@ -215,6 +219,8 @@ export interface LessonQuizAnswer {
     blankAnswerKey?: string[][] | null;
     /** Phương án từng ô (câu điền ô trống dạng trắc nghiệm); null = tự gõ. */
     blankChoices?: string[][] | null;
+    /** Giải thích riêng từng ô (câu điền vào ô trống); null = không có. */
+    blankExplanations?: string[] | null;
     /** Số ô trống (câu điền vào ô trống). */
     blankCount?: number | null;
     /** Audio nhúng (JP): signed URL ngắn hạn. */

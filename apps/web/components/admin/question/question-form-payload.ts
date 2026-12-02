@@ -13,6 +13,7 @@ import {
 import {
   blankChoiceSlotsOf,
   resizeBlankChoices,
+  resizeBlankExplanations,
   resizeBlankKey,
 } from "@/lib/fill-blank";
 import { CONTENT_LIMITS } from "@/dtos/content-limits";
@@ -38,6 +39,8 @@ export type QuestionFormPayload = {
   blankAnswerKey?: string[][];
   /** Câu điền ô trống: phương án từng ô; null = tự gõ (gửi null để bỏ trắc nghiệm khi sửa). */
   blankChoices?: string[][] | null;
+  /** Câu điền ô trống: giải thích từng ô; null = không có (gửi null để xoá khi sửa). */
+  blankExplanations?: string[] | null;
 };
 
 /**
@@ -184,7 +187,14 @@ function fillBlankPayload(
   if (missing >= 0) {
     return { error: `Ô ${missing + 1} cần ít nhất một đáp án` };
   }
-  return { payload: { ...base, blankAnswerKey, blankChoices: null } };
+  return {
+    payload: {
+      ...base,
+      blankAnswerKey,
+      blankChoices: null,
+      blankExplanations: blankExplanationsPayload(form, count),
+    },
+  };
 }
 
 /**
@@ -224,7 +234,25 @@ function blankChoicePayload(
     blankChoices.push(options);
     blankAnswerKey.push([correct]);
   }
-  return { payload: { ...base, blankAnswerKey, blankChoices } };
+  return {
+    payload: {
+      ...base,
+      blankAnswerKey,
+      blankChoices,
+      blankExplanations: blankExplanationsPayload(form, count),
+    },
+  };
+}
+
+/** Giải thích từng ô (bỏ khoảng trắng đầu/cuối); mọi ô trống → null. */
+function blankExplanationsPayload(
+  form: QuestionFormValue,
+  count: number,
+): string[] | null {
+  const list = resizeBlankExplanations(form.blankExplanations, count).map(
+    (e) => e.trim(),
+  );
+  return list.some(Boolean) ? list : null;
 }
 
 function orderingPayload(
@@ -256,6 +284,7 @@ export function questionToFormParts(
     | "tfLabelStyle"
     | "blankAnswerKey"
     | "blankChoices"
+    | "blankExplanations"
   > | null,
 ): Pick<
   QuestionFormValue,
@@ -267,6 +296,7 @@ export function questionToFormParts(
   | "blankAnswerKey"
   | "blankMode"
   | "blankChoices"
+  | "blankExplanations"
 > {
   const isTf = question?.type === QuestionTypeDto.true_false_group;
   const isSingleTf = question?.type === QuestionTypeDto.true_false;
@@ -290,6 +320,7 @@ export function questionToFormParts(
       question?.blankChoices,
       question?.blankAnswerKey,
     ),
+    blankExplanations: [...(question?.blankExplanations ?? [])],
   };
 }
 

@@ -66,6 +66,8 @@ export interface AttemptQuestionDto {
   /** Nhận xét gia sư cho câu tự luận (sau khi công bố kết quả). */
   feedback?: string | null;
   explanation?: string | null;
+  /** Câu điền vào ô trống: giải thích riêng từng ô — sau khi công bố kết quả. */
+  blankExplanations?: string[] | null;
   answerGuide?: string | null;
 }
 

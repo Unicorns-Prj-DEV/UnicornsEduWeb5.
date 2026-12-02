@@ -3,6 +3,7 @@
 import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isBlankAnswerAccepted } from "@/lib/fill-blank";
+import BlankExplanationNote from "@/components/student/BlankExplanationNote";
 
 /**
  * Một ô trắc nghiệm của câu đọc hiểu đục lỗ: nhãn 【n】 khớp với đề, phương án
@@ -17,6 +18,7 @@ export default function BlankChoiceGroup({
   options,
   value,
   accepted,
+  explanation,
   disabled,
   onChange,
 }: {
@@ -27,6 +29,8 @@ export default function BlankChoiceGroup({
   value: string;
   /** Đáp án của ô — chỉ có khi xem lại. */
   accepted?: string[] | null;
+  /** Giải thích riêng của ô — chỉ hiện khi xem lại. */
+  explanation?: string | null;
   disabled: boolean;
   onChange: (next: string) => void;
 }) {
@@ -124,6 +128,7 @@ export default function BlankChoiceGroup({
           </span>
         </p>
       )}
+      {reveal && <BlankExplanationNote text={explanation} />}
     </div>
   );
 }

@@ -21,6 +21,15 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Giải thích riêng từng ô cho câu điền ô trống (02/12)
+
+#### Added
+
+- **DB:** cột `questions.blank_explanations`, `attempt_answers.blank_explanations` (`JSONB?`, `string[]`). Migration `20261202090000_fill_blank_explanations`.
+- **API:** `blankExplanations` trên `POST/PATCH /questions`, `/questions/bulk` (chỉ `fill_blank`, đủ số ô, ≤ 1000 ký tự/ô). Snapshot vào Bài làm lúc start; sửa giải thích ghi lại snapshot cùng số ô mà không chấm lại. Trả trong `AttemptQuestionDto` (sau khi công bố kết quả), ôn nhẹ, câu của tiết thực hành.
+- **Web:** form soạn câu điền ô trống có ô «Giải thích ô 【n】» trong thẻ từng ô (cả tự gõ lẫn trắc nghiệm, dời theo khi chèn ô giữa đề); ô giải thích của câu đổi nhãn «Giải thích chung». Học sinh xem lại bài / ôn nhẹ thấy giải thích dưới từng ô; xem trước và danh sách câu của tiết cũng hiện.
+- Docs: `docs/Database Schema.md`, `docs/api/courses.md`, `docs/Hướng dẫn LMS JP.md`.
+
 ### Xoá chuyên đề/tiết học sau khi đã gỡ khỏi lớp (01/12)
 
 #### Fixed

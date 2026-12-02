@@ -6,6 +6,7 @@ import type { BlankAnswers } from "@/dtos/attempt.dto";
 import { BLANK_ANSWER_MAX_LENGTH } from "@/dtos/question.dto";
 import { isBlankAnswerAccepted } from "@/lib/fill-blank";
 import BlankChoiceGroup from "@/components/student/BlankChoiceGroup";
+import BlankExplanationNote from "@/components/student/BlankExplanationNote";
 
 /**
  * Ô nhập của câu điền vào ô trống: mỗi ô một dòng, nhãn 【n】 khớp với nhãn
@@ -18,6 +19,7 @@ export default function FillBlankInputs({
   answers,
   answerKey,
   choices,
+  explanations,
   disabled,
   reveal,
   onChange,
@@ -29,6 +31,8 @@ export default function FillBlankInputs({
   choices?: string[][] | null;
   /** Đáp án hợp lệ từng ô — chỉ có khi xem lại. */
   answerKey?: string[][] | null;
+  /** Giải thích riêng từng ô — chỉ hiện khi xem lại (`reveal`). */
+  explanations?: string[] | null;
   disabled: boolean;
   reveal: boolean;
   onChange: (next: BlankAnswers) => void;
@@ -54,6 +58,7 @@ export default function FillBlankInputs({
                 options={options}
                 value={value}
                 accepted={accepted}
+                explanation={reveal ? explanations?.[i] : undefined}
                 disabled={disabled}
                 onChange={(next) => setValue(i, next)}
               />
@@ -100,6 +105,9 @@ export default function FillBlankInputs({
                 </span>
               </p>
             ) : null}
+            {reveal && (
+              <BlankExplanationNote text={explanations?.[i]} className="ml-12" />
+            )}
           </li>
         );
       })}

@@ -103,3 +103,37 @@ describe("questionFormToPayload — điền ô trống dạng trắc nghiệm", 
     expect(result).toMatchObject({ payload: { blankChoices: null } });
   });
 });
+
+describe("questionFormToPayload — giải thích từng ô", () => {
+  it("gửi giải thích theo số ô, bỏ khoảng trắng, ô thiếu thành chuỗi rỗng", () => {
+    const result = questionFormToPayload(
+      cloze({
+        blankAnswerKey: [["ある"], ["目立つ"]],
+        blankExplanations: ["  「ある」: vật vô tri  "],
+      }),
+    );
+    expect(result).toMatchObject({
+      payload: { blankExplanations: ["「ある」: vật vô tri", ""] },
+    });
+  });
+
+  it("mọi ô trống → null (xoá giải thích khi sửa); cả chế độ trắc nghiệm", () => {
+    expect(
+      questionFormToPayload(
+        cloze({ blankAnswerKey: [["a"], ["b"]], blankExplanations: [" ", ""] }),
+      ),
+    ).toMatchObject({ payload: { blankExplanations: null } });
+    expect(
+      questionFormToPayload(
+        cloze({
+          blankMode: "choice",
+          blankChoices: [
+            { options: ["a", "b"], correct: 0 },
+            { options: ["c", "d"], correct: 1 },
+          ],
+          blankExplanations: ["", "vì d"],
+        }),
+      ),
+    ).toMatchObject({ payload: { blankExplanations: ["", "vì d"] } });
+  });
+});

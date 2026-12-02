@@ -15,6 +15,8 @@ export const MAX_ANSWERS_PER_BLANK = 10;
 /** Ô trắc nghiệm (đọc hiểu đục lỗ): 2–6 phương án mỗi ô. */
 export const MIN_CHOICES_PER_BLANK = 2;
 export const MAX_CHOICES_PER_BLANK = 6;
+/** Giải thích riêng từng ô (chữ thường, không HTML): tối đa ký tự mỗi ô. */
+export const MAX_BLANK_EXPLANATION_LENGTH = 1000;
 
 export function countBlanks(content: string): number {
   return content.match(BLANK_MARKER_RE)?.length ?? 0;
@@ -58,6 +60,16 @@ export function parseBlankChoices(raw: unknown): string[][] | null {
       ? choices.filter((c): c is string => typeof c === 'string')
       : [],
   );
+}
+
+/**
+ * Đọc `blank_explanations` (Json) thành giải thích từng ô (`""` = ô không có);
+ * null/sai dạng/mọi ô rỗng → null.
+ */
+export function parseBlankExplanations(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const list = raw.map((e) => (typeof e === 'string' ? e : ''));
+  return list.some((e) => e.trim() !== '') ? list : null;
 }
 
 /** Đọc chữ học sinh gõ (Json) thành `length` phần tử; ô trống/sai dạng → null. */

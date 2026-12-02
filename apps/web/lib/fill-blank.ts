@@ -33,6 +33,25 @@ export function resizeBlankKey(key: string[][], count: number): string[][] {
   return Array.from({ length: count }, (_, i) => key[i] ?? [""]);
 }
 
+/** Cắt/đệm giải thích từng ô cho khớp số ô trong đề (ô mới: chưa có giải thích). */
+export function resizeBlankExplanations(
+  explanations: string[],
+  count: number,
+): string[] {
+  return Array.from({ length: count }, (_, i) => explanations[i] ?? "");
+}
+
+/** Như `insertBlankAnswerSlot` nhưng cho giải thích từng ô. */
+export function insertBlankExplanationSlot(
+  explanations: string[],
+  count: number,
+  index: number,
+): string[] {
+  const next = resizeBlankExplanations(explanations, count);
+  next.splice(Math.min(Math.max(index, 0), count), 0, "");
+  return next;
+}
+
 /**
  * Đáp án sau khi chèn một ô mới ở vị trí `index` (0 = trước mọi ô cũ): ô mới
  * nhận đáp án trống, đáp án các ô phía sau dời theo — đáp án gắn với ô theo
