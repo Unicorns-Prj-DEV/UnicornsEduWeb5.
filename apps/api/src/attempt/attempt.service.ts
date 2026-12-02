@@ -43,7 +43,11 @@ import {
   normalizeTrueFalseChoices,
   tfChoicesOf,
 } from './grading';
-import { blankFieldsOf, parseBlankAnswerKey } from './fill-blank';
+import {
+  blankFieldsOf,
+  parseBlankAnswerKey,
+  parseBlankExplanations,
+} from './fill-blank';
 import { assertExamForm, examGroupRank, orderExamLinks } from './exam-form';
 import {
   orderingKeyOf,
@@ -256,6 +260,11 @@ export class AttemptService {
                   link.question.blankChoices === null
                     ? Prisma.JsonNull
                     : (link.question.blankChoices as Prisma.InputJsonValue),
+                blankExplanations:
+                  link.question.blankExplanations === null
+                    ? Prisma.JsonNull
+                    : (link.question
+                        .blankExplanations as Prisma.InputJsonValue),
                 difficultyLabel: link.question.difficultyLevel.name,
                 sharedMaterialId: link.question.sharedMaterialId,
                 sharedMaterialContent:
@@ -1185,6 +1194,10 @@ export class AttemptService {
         base.pointsAwarded = ans.pointsAwarded;
         base.feedback = ans.type === QuestionType.essay ? ans.feedback : null;
         base.explanation = ans.explanation;
+        base.blankExplanations =
+          ans.type === QuestionType.fill_blank
+            ? parseBlankExplanations(ans.blankExplanations)
+            : null;
         base.answerGuide = ans.answerGuide;
       }
       return base;

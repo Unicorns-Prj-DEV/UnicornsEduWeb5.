@@ -388,6 +388,11 @@ export function PracticeQuestionLinkItem({
                     · trắc nghiệm {question.blankChoices[i].length} phương án
                   </span>
                 ) : null}
+                {!compact && question.blankExplanations?.[i]?.trim() ? (
+                  <span className="block whitespace-pre-line pl-6 text-text-secondary">
+                    Giải thích: {question.blankExplanations[i].trim()}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ol>

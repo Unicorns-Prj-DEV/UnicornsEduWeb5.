@@ -144,3 +144,34 @@ export async function regradeQuestionAnswerKey(
   }
   return attempts.length;
 }
+
+/**
+ * Sửa giải thích từng ô của câu điền ô trống: ghi vào snapshot mọi Bài làm chứa
+ * câu (kể cả đã nộp — học sinh xem lại thấy giải thích mới). Chỉ snapshot cùng
+ * số ô, như đáp án. Không đụng điểm.
+ *
+ * @returns số snapshot đã cập nhật.
+ */
+export async function syncBlankExplanationSnapshots(
+  tx: Prisma.TransactionClient,
+  questionId: string,
+  blankExplanations: string[] | null,
+): Promise<number> {
+  const rows = await tx.attemptAnswer.findMany({
+    where: { questionId, type: QuestionType.fill_blank },
+    select: { id: true, blankAnswerKey: true },
+  });
+  let updated = 0;
+  for (const row of rows) {
+    const count = parseBlankAnswerKey(row.blankAnswerKey).length;
+    if (blankExplanations !== null && count !== blankExplanations.length) {
+      continue;
+    }
+    await tx.attemptAnswer.update({
+      where: { id: row.id },
+      data: { blankExplanations: blankExplanations ?? Prisma.DbNull },
+    });
+    updated += 1;
+  }
+  return updated;
+}

@@ -13,7 +13,11 @@ import {
 import { LessonKind, QuestionSlot } from 'generated/enums';
 import { Prisma } from '../../generated/client';
 import { examFormError } from 'src/attempt/exam-form';
-import { parseBlankAnswerKey, parseBlankChoices } from 'src/attempt/fill-blank';
+import {
+  parseBlankAnswerKey,
+  parseBlankChoices,
+  parseBlankExplanations,
+} from 'src/attempt/fill-blank';
 import { questionWeight } from 'src/attempt/split-total-points';
 import { loadLmsProfile } from 'src/lms-profile/lms-profile';
 import { setQuestionIdsForLesson } from 'src/question/set-lesson-sync';
@@ -41,6 +45,7 @@ const LINK_INCLUDE = {
       tfLabelStyle: true,
       blankAnswerKey: true,
       blankChoices: true,
+      blankExplanations: true,
       sharedMaterialId: true,
       setPosition: true,
       sharedMaterial: { select: { id: true, title: true } },
@@ -69,6 +74,9 @@ function toLinkResponse(link: LinkWithQuestion): QuestionLinkResponseDto {
           ? null
           : parseBlankAnswerKey(link.question.blankAnswerKey),
       blankChoices: parseBlankChoices(link.question.blankChoices),
+      blankExplanations: parseBlankExplanations(
+        link.question.blankExplanations,
+      ),
     },
   };
 }

@@ -18,6 +18,7 @@ import {
   type BlankChoiceSlot,
   insertBlankAnswerSlot,
   insertBlankChoiceSlot,
+  insertBlankExplanationSlot,
 } from "@/lib/fill-blank";
 import CorrectOptionToggle from "@/components/admin/question/CorrectOptionToggle";
 import {
@@ -61,6 +62,8 @@ export type QuestionFormValue = {
   blankMode: "text" | "choice";
   /** Phương án + đáp án từng ô khi `blankMode = choice` (giữ lại khi đổi qua lại chế độ). */
   blankChoices: BlankChoiceSlot[];
+  /** Giải thích riêng từng ô của câu điền vào ô trống (`""` = ô không có). */
+  blankExplanations: string[];
   explanation: string;
   answerGuide: string;
   /** Kỹ năng (chỉ hồ sơ JP). */
@@ -86,6 +89,7 @@ export const emptyQuestionFormValue: QuestionFormValue = {
   blankAnswerKey: [],
   blankMode: "text",
   blankChoices: [],
+  blankExplanations: [],
   explanation: "",
   answerGuide: "",
   skills: [],
@@ -133,6 +137,11 @@ export default function QuestionFormFields({
     onChange({
       blankAnswerKey: insertBlankAnswerSlot(value.blankAnswerKey, count, index),
       blankChoices: insertBlankChoiceSlot(value.blankChoices, count, index),
+      blankExplanations: insertBlankExplanationSlot(
+        value.blankExplanations,
+        count,
+        index,
+      ),
     });
     editor.insertTextAtCursor(BLANK_MARKER);
   };
@@ -410,12 +419,19 @@ export default function QuestionFormFields({
                   onModeChange: (blankMode) => onChange({ blankMode }),
                   onSlotsChange: (blankChoices) => onChange({ blankChoices }),
                 }}
+                explanations={{
+                  values: value.blankExplanations,
+                  onChange: (blankExplanations) =>
+                    onChange({ blankExplanations }),
+                }}
               />
             )}
 
             <div>
               <span className="mb-1 block text-xs font-medium text-text-muted">
-                Giải thích (tuỳ chọn)
+                {value.type === QuestionTypeDto.fill_blank
+                  ? "Giải thích chung (tuỳ chọn)"
+                  : "Giải thích (tuỳ chọn)"}
               </span>
               <MathRichTextEditor
                 value={value.explanation}

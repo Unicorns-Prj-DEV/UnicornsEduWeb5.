@@ -3,6 +3,7 @@ import {
   blankChoiceSlotsOf,
   insertBlankAnswerSlot,
   insertBlankChoiceSlot,
+  insertBlankExplanationSlot,
   offsetPastMarker,
 } from "./fill-blank";
 
@@ -74,5 +75,18 @@ describe("ô trắc nghiệm", () => {
       { options: ["Ａ", "b"], correct: 0 },
       { options: ["c", "d"], correct: null },
     ]);
+  });
+});
+
+describe("insertBlankExplanationSlot", () => {
+  it("chèn giữa: giải thích ô sau dời theo, ô mới trống", () => {
+    expect(insertBlankExplanationSlot(["a", "b"], 2, 1)).toEqual([
+      "a",
+      "",
+      "b",
+    ]);
+  });
+  it("đệm cho đủ số ô cũ trước khi chèn", () => {
+    expect(insertBlankExplanationSlot([], 2, 2)).toEqual(["", "", ""]);
   });
 });

@@ -761,6 +761,7 @@ function QuizReviewAnswer({ ans }: { ans: LessonQuizAnswer }) {
             choices={ans.question.blankChoices}
             answers={ans.blankAnswers}
             answerKey={ans.question.blankAnswerKey}
+            explanations={ans.question.blankExplanations}
             disabled
             reveal
             onChange={() => {}}

@@ -4,7 +4,11 @@ import StudentAttemptQuestion from "@/components/student/StudentAttemptQuestion"
 import type { AttemptQuestionDto } from "@/dtos/attempt.dto";
 import { QuestionTypeDto, countBlanks } from "@/dtos/question.dto";
 import { openAudio } from "@/lib/attempt-audio";
-import { resizeBlankChoices, resizeBlankKey } from "@/lib/fill-blank";
+import {
+  resizeBlankChoices,
+  resizeBlankExplanations,
+  resizeBlankKey,
+} from "@/lib/fill-blank";
 import { assertNever } from "@/lib/assert-never";
 import { CONTENT_LIMITS } from "@/dtos/content-limits";
 import type { QuestionFormValue } from "@/components/admin/question/QuestionFormFields";
@@ -30,6 +34,7 @@ type AnswerFields = Pick<
   | "blankCount"
   | "blankAnswerKey"
   | "blankChoices"
+  | "blankExplanations"
   | "orderingKey"
   | "correctIndex"
 >;
@@ -41,6 +46,7 @@ const NO_ANSWER_FIELDS: AnswerFields = {
   blankCount: null,
   blankAnswerKey: null,
   blankChoices: null,
+  blankExplanations: null,
   orderingKey: null,
   correctIndex: null,
 };
@@ -59,11 +65,16 @@ function previewAnswerFields(value: QuestionFormValue): Partial<AnswerFields> {
       };
     case QuestionTypeDto.fill_blank: {
       const blankCount = countBlanks(value.content);
+      const blankExplanations = resizeBlankExplanations(
+        value.blankExplanations,
+        blankCount,
+      );
       if (value.blankMode === "choice") {
         // Xem trước như học sinh: phương án không trống, phương án đúng là đáp án.
         const slots = resizeBlankChoices(value.blankChoices, blankCount);
         return {
           blankCount,
+          blankExplanations,
           blankChoices: slots.map((s) =>
             s.options.map((o) => o.trim()).filter(Boolean),
           ),
@@ -76,6 +87,7 @@ function previewAnswerFields(value: QuestionFormValue): Partial<AnswerFields> {
       }
       return {
         blankCount,
+        blankExplanations,
         blankAnswerKey: resizeBlankKey(value.blankAnswerKey, blankCount).map(
           (answers) => answers.map((a) => a.trim()).filter(Boolean),
         ),

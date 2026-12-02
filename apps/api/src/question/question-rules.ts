@@ -7,6 +7,7 @@ import type {
 import {
   MAX_ANSWERS_PER_BLANK,
   MAX_BLANKS,
+  MAX_BLANK_EXPLANATION_LENGTH,
   MAX_CHOICES_PER_BLANK,
   MIN_CHOICES_PER_BLANK,
   countBlanks,
@@ -32,6 +33,8 @@ export interface QuestionShape {
   blankAnswerKey?: unknown;
   /** Câu điền vào ô trống dạng trắc nghiệm: phương án từng ô; null = tự gõ. */
   blankChoices?: unknown;
+  /** Câu điền vào ô trống: giải thích riêng từng ô (`""` = ô không có). */
+  blankExplanations?: unknown;
 }
 
 const TYPE_LABEL: Record<LmsQuestionType, string> = {
@@ -74,6 +77,9 @@ export function questionShapeError(
   }
   if (shape.blankChoices != null && type !== 'fill_blank') {
     return 'Chỉ câu điền vào ô trống có phương án ô trống.';
+  }
+  if (shape.blankExplanations != null && type !== 'fill_blank') {
+    return 'Chỉ câu điền vào ô trống có giải thích từng ô.';
   }
   switch (type) {
     case 'single_choice': {
@@ -120,7 +126,8 @@ export function questionShapeError(
       }
       return (
         blankAnswerKeyError(shape.content ?? '', shape.blankAnswerKey) ??
-        blankChoicesError(shape.blankAnswerKey, shape.blankChoices)
+        blankChoicesError(shape.blankAnswerKey, shape.blankChoices) ??
+        blankExplanationsError(shape.blankAnswerKey, shape.blankExplanations)
       );
     case 'ordering': {
       // Thẻ nằm ở `options` theo đúng thứ tự; thẻ trùng chữ hợp lệ.
@@ -233,6 +240,32 @@ function blankChoicesError(
     ) {
       return `${label} phải chọn đúng một phương án là đáp án.`;
     }
+  }
+  return null;
+}
+
+/**
+ * Giải thích từng ô: đủ một phần tử chữ cho mỗi ô (`""` = ô không có giải
+ * thích), mỗi ô tối đa {@link MAX_BLANK_EXPLANATION_LENGTH} ký tự. null = không có.
+ */
+function blankExplanationsError(
+  rawKey: unknown,
+  rawExplanations: unknown,
+): string | null {
+  if (rawExplanations == null) return null;
+  const count = (rawKey as unknown[]).length;
+  if (
+    !Array.isArray(rawExplanations) ||
+    rawExplanations.length !== count ||
+    rawExplanations.some((e) => typeof e !== 'string')
+  ) {
+    return `Giải thích từng ô cần đủ ${count} ô.`;
+  }
+  const tooLong = (rawExplanations as string[]).findIndex(
+    (e) => e.length > MAX_BLANK_EXPLANATION_LENGTH,
+  );
+  if (tooLong >= 0) {
+    return `Giải thích ô ${tooLong + 1} tối đa ${MAX_BLANK_EXPLANATION_LENGTH} ký tự.`;
   }
   return null;
 }

@@ -209,13 +209,25 @@ describe('Câu điền ô trống dạng trắc nghiệm (blankChoices)', () => 
     ).toBe('Ô 1 cần 2–6 phương án.');
     expect(
       questionShapeError(
-        { ...ok, blankChoices: [['ある', ' '], ['目立つ', '立つ']] },
+        {
+          ...ok,
+          blankChoices: [
+            ['ある', ' '],
+            ['目立つ', '立つ'],
+          ],
+        },
         JP,
       ),
     ).toBe('Ô 1 có phương án để trống.');
     expect(
       questionShapeError(
-        { ...ok, blankChoices: [['ある', ' ある'], ['目立つ', '立つ']] },
+        {
+          ...ok,
+          blankChoices: [
+            ['ある', ' ある'],
+            ['目立つ', '立つ'],
+          ],
+        },
         JP,
       ),
     ).toBe('Ô 1 có phương án trùng nhau.');
@@ -354,5 +366,49 @@ describe('Câu sắp xếp (ordering)', () => {
     expect(questionShapeError({ ...ok, tfAnswerKey: [true] }, JP)).toBe(
       'Câu sắp xếp không có đáp án Đúng/Sai.',
     );
+  });
+});
+
+describe('Câu điền ô trống: giải thích từng ô (blankExplanations)', () => {
+  const ok = {
+    type: 'fill_blank',
+    content: '<p>才能が[[___]]人は[[___]]。</p>',
+    blankAnswerKey: [['ある'], ['目立つ']],
+    blankExplanations: ['「ある」: vật vô tri', ''],
+  };
+  it('nhận mỗi ô một chuỗi, ô rỗng = không có', () => {
+    expect(questionShapeError(ok, JP)).toBeNull();
+    expect(
+      questionShapeError({ ...ok, blankExplanations: null }, JP),
+    ).toBeNull();
+  });
+  it('độ dài phải bằng số ô, mỗi phần tử là chuỗi', () => {
+    expect(questionShapeError({ ...ok, blankExplanations: ['x'] }, JP)).toBe(
+      'Giải thích từng ô cần đủ 2 ô.',
+    );
+    expect(questionShapeError({ ...ok, blankExplanations: ['x', 1] }, JP)).toBe(
+      'Giải thích từng ô cần đủ 2 ô.',
+    );
+  });
+  it('mỗi ô tối đa 1000 ký tự', () => {
+    expect(
+      questionShapeError(
+        { ...ok, blankExplanations: ['', 'あ'.repeat(1001)] },
+        JP,
+      ),
+    ).toBe('Giải thích ô 2 tối đa 1000 ký tự.');
+  });
+  it('loại khác không được có giải thích từng ô', () => {
+    expect(
+      questionShapeError(
+        {
+          type: 'true_false',
+          content: 'x',
+          tfAnswerKey: [true],
+          blankExplanations: ['x'],
+        },
+        JP,
+      ),
+    ).toBe('Chỉ câu điền vào ô trống có giải thích từng ô.');
   });
 });

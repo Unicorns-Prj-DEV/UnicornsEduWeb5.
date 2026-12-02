@@ -270,6 +270,7 @@ function AnswerArea({
           choices={question.blankChoices}
           answers={question.blankAnswers}
           answerKey={reveal ? question.blankAnswerKey : undefined}
+          explanations={reveal ? question.blankExplanations : undefined}
           disabled={disabled}
           reveal={reveal}
           onChange={(blankAnswers) => onChange({ blankAnswers })}

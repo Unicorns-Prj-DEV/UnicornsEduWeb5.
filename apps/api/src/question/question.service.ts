@@ -10,7 +10,10 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ActionHistoryService } from '../action-history/action-history.service';
 import { CourseAccessService } from '../class/course-access.service';
 import { LmsProfileService } from '../lms-profile/lms-profile.service';
-import { regradeQuestionAnswerKey } from '../attempt/regrade';
+import {
+  regradeQuestionAnswerKey,
+  syncBlankExplanationSnapshots,
+} from '../attempt/regrade';
 import { assertQuestionShape, assertQuestionSkills } from './question-rules';
 import {
   assertMaterialAttachable,
@@ -151,6 +154,7 @@ export class QuestionService {
         data: {
           ...dto,
           blankChoices: dto.blankChoices ?? undefined,
+          blankExplanations: dto.blankExplanations ?? undefined,
           sharedMaterialId: setId,
           setPosition: setId ? await nextSetPosition(tx, setId) : null,
         },
@@ -205,6 +209,10 @@ export class QuestionService {
           dto.blankChoices !== undefined
             ? dto.blankChoices
             : existing.blankChoices,
+        blankExplanations:
+          dto.blankExplanations !== undefined
+            ? dto.blankExplanations
+            : existing.blankExplanations,
       },
       this.lmsProfile.config,
     );
@@ -298,11 +306,23 @@ export class QuestionService {
           // Json null phải ghi bằng DbNull (null trần Prisma từ chối).
           blankChoices:
             dto.blankChoices === null ? Prisma.DbNull : dto.blankChoices,
+          blankExplanations:
+            dto.blankExplanations === null
+              ? Prisma.DbNull
+              : dto.blankExplanations,
           sharedMaterialId: undefined,
         },
       });
       // Sửa đáp án → chấm lại mọi Bài làm chứa câu (ADR it-absolute-scoring).
       await regradeQuestionAnswerKey(tx, id, answerKeyChange);
+      if (
+        dto.blankExplanations !== undefined &&
+        JSON.stringify(dto.blankExplanations) !==
+          JSON.stringify(existing.blankExplanations)
+      ) {
+        // Giải thích không ảnh hưởng điểm: chỉ ghi vào snapshot, không chấm lại.
+        await syncBlankExplanationSnapshots(tx, id, dto.blankExplanations);
+      }
       await this.actionHistory.recordUpdate(tx, {
         entityType: 'question',
         entityId: id,
@@ -397,6 +417,7 @@ export class QuestionService {
             tfLabelStyle: item.tfLabelStyle ?? undefined,
             blankAnswerKey: item.blankAnswerKey ?? undefined,
             blankChoices: item.blankChoices ?? undefined,
+            blankExplanations: item.blankExplanations ?? undefined,
           },
         });
         await this.actionHistory.recordCreate(tx, {

@@ -467,6 +467,8 @@ export interface QuestionLinkResponseDto {
     blankAnswerKey: string[][] | null;
     /** Phương án từng ô (câu điền ô trống dạng trắc nghiệm); null = tự gõ. */
     blankChoices: string[][] | null;
+    /** Giải thích riêng từng ô (câu điền vào ô trống); null = không có. */
+    blankExplanations: string[] | null;
     sharedMaterialId: string | null;
     /** Audio nhúng (JP) — giữ khi sửa câu từ màn xếp đề. */
     audioId: string | null;
@@ -569,6 +571,8 @@ export interface LessonQuizResponseDto {
     blankAnswerKey: string[][] | null;
     /** Phương án từng ô (câu điền ô trống dạng trắc nghiệm); null = tự gõ. */
     blankChoices: string[][] | null;
+    /** Giải thích riêng từng ô (câu điền vào ô trống) — học sinh nhận cùng lúc với `explanation`. */
+    blankExplanations: string[] | null;
     /** Số ô trống (câu điền vào ô trống); loại khác = null / không có. */
     blankCount?: number | null;
     /** Audio nhúng (JP): signed URL ngắn hạn; null = không có. */

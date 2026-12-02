@@ -27,6 +27,8 @@ export const BLANK_MARKER = "[[___]]";
 export const MAX_BLANKS = 10;
 export const MAX_ANSWERS_PER_BLANK = 10;
 export const BLANK_ANSWER_MAX_LENGTH = 200;
+/** Giải thích riêng từng ô: tối đa ký tự mỗi ô (khớp API). */
+export const BLANK_EXPLANATION_MAX_LENGTH = 1000;
 /** Ô trắc nghiệm (đọc hiểu đục lỗ): 2–6 phương án mỗi ô; mặc định 4 như JLPT. */
 export const MIN_CHOICES_PER_BLANK = 2;
 export const MAX_CHOICES_PER_BLANK = 6;
@@ -123,6 +125,8 @@ export interface Question {
    * tự gõ). Khi có, `blankAnswerKey[i]` = [phương án đúng của ô i].
    */
   blankChoices?: string[][] | null;
+  /** Câu điền vào ô trống: giải thích riêng từng ô (`""` = ô không có); null = không có. */
+  blankExplanations?: string[] | null;
   /** Tư liệu dùng chung (JP); null = câu đứng riêng. */
   sharedMaterialId: string | null;
   /** Audio nhúng (JP); null = không có. */
@@ -159,6 +163,7 @@ export type QuestionFormInitial = Pick<
       | "tfLabelStyle"
       | "blankAnswerKey"
       | "blankChoices"
+      | "blankExplanations"
       | "sharedMaterialId"
       | "audio"
     >
@@ -182,6 +187,8 @@ export interface CreateQuestionInput {
   blankAnswerKey?: string[][];
   /** Câu điền ô trống dạng trắc nghiệm; null = tự gõ (sửa câu: bỏ trắc nghiệm). */
   blankChoices?: string[][] | null;
+  /** Giải thích riêng từng ô; null = không có (sửa câu: bỏ hết). */
+  blankExplanations?: string[] | null;
 }
 
 export type UpdateQuestionInput = Partial<

@@ -10,6 +10,7 @@ import {
   ArrayMinSize,
   ArrayMaxSize,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
   IsIn,
@@ -123,6 +124,8 @@ export interface QuestionResponseDto {
   blankAnswerKey: string[][] | null;
   /** Câu điền vào ô trống dạng trắc nghiệm: phương án từng ô; null = học sinh tự gõ. */
   blankChoices: string[][] | null;
+  /** Câu điền vào ô trống: giải thích riêng từng ô (`""` = ô không có); null = không có. */
+  blankExplanations: string[] | null;
   /** Tư liệu dùng chung (JP); null = câu đứng riêng. */
   sharedMaterialId: string | null;
   /** Audio nhúng của câu (JP); null = không có. */
@@ -294,6 +297,21 @@ export class CreateQuestionDto {
 
   @ApiPropertyOptional({
     description:
+      'Câu điền vào ô trống: giải thích riêng từng ô theo thứ tự ô (chữ thường, không HTML, ≤1000 ký tự/ô); `""` = ô không có giải thích. Độ dài phải bằng số ô. null = không có (sửa câu: null để bỏ). Học sinh chỉ thấy khi xem lại bài đã công bố kết quả.',
+    type: 'array',
+    items: { type: 'string' },
+    nullable: true,
+    example: ['「ある」は無生物の存在を表す。', ''],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(1000, { each: true })
+  blankExplanations?: string[] | null;
+
+  @ApiPropertyOptional({
+    description:
       'Không dùng để gắn bộ: khác null → 400. Câu mới trong bộ qua POST /shared-materials/:id/questions.',
     nullable: true,
   })
@@ -447,6 +465,21 @@ export class UpdateQuestionDto {
 
   @ApiPropertyOptional({
     description:
+      'Câu điền vào ô trống: giải thích riêng từng ô theo thứ tự ô (chữ thường, không HTML, ≤1000 ký tự/ô); `""` = ô không có giải thích. Độ dài phải bằng số ô. null = không có (sửa câu: null để bỏ). Học sinh chỉ thấy khi xem lại bài đã công bố kết quả.',
+    type: 'array',
+    items: { type: 'string' },
+    nullable: true,
+    example: ['「ある」は無生物の存在を表す。', ''],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(1000, { each: true })
+  blankExplanations?: string[] | null;
+
+  @ApiPropertyOptional({
+    description:
       'Không dùng để đổi bộ: khác bộ hiện tại → 400. Đổi bộ qua POST / DELETE /shared-materials/:id/questions/:questionId.',
     nullable: true,
   })
@@ -594,6 +627,21 @@ export class BulkCreateQuestionItemDto {
   @ArrayMaxSize(10)
   @Validate(BlankChoiceOptionsConstraint, { each: true })
   blankChoices?: string[][] | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Câu điền vào ô trống: giải thích riêng từng ô theo thứ tự ô (chữ thường, không HTML, ≤1000 ký tự/ô); `""` = ô không có giải thích. Độ dài phải bằng số ô. null = không có (sửa câu: null để bỏ). Học sinh chỉ thấy khi xem lại bài đã công bố kết quả.',
+    type: 'array',
+    items: { type: 'string' },
+    nullable: true,
+    example: ['「ある」は無生物の存在を表す。', ''],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(1000, { each: true })
+  blankExplanations?: string[] | null;
 }
 
 export class BulkCreateQuestionDto {

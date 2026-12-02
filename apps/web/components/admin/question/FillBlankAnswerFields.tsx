@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import { ListChecks, PenLine, Plus, X } from "lucide-react";
+import BlankExplanationInput from "@/components/admin/question/BlankExplanationInput";
 import FillBlankChoiceSlotFields from "@/components/admin/question/FillBlankChoiceSlotFields";
 import {
   BLANK_ANSWER_MAX_LENGTH,
@@ -13,6 +14,7 @@ import {
 import {
   type BlankChoiceSlot,
   resizeBlankChoices,
+  resizeBlankExplanations,
   resizeBlankKey,
 } from "@/lib/fill-blank";
 import { cn } from "@/lib/utils";
@@ -54,6 +56,7 @@ export default function FillBlankAnswerFields({
   onChange,
   onInsertBlank,
   choiceMode,
+  explanations,
 }: {
   content: string;
   blankAnswerKey: string[][];
@@ -66,11 +69,31 @@ export default function FillBlankAnswerFields({
     onModeChange: (mode: BlankMode) => void;
     onSlotsChange: (slots: BlankChoiceSlot[]) => void;
   };
+  /** Giải thích riêng từng ô (cả hai chế độ); thiếu = không có ô giải thích. */
+  explanations?: {
+    values: string[];
+    onChange: (values: string[]) => void;
+  };
 }) {
   const count = countBlanks(content);
   const key = resizeBlankKey(blankAnswerKey, count);
   const isChoice = choiceMode?.mode === "choice";
   const slots = isChoice ? resizeBlankChoices(choiceMode.slots, count) : [];
+  const explanationValues = explanations
+    ? resizeBlankExplanations(explanations.values, count)
+    : [];
+  const explanationField = (blank: number) =>
+    explanations ? (
+      <BlankExplanationInput
+        blank={blank}
+        value={explanationValues[blank]}
+        onChange={(next) =>
+          explanations.onChange(
+            explanationValues.map((e, i) => (i === blank ? next : e)),
+          )
+        }
+      />
+    ) : null;
 
   const setAnswers = (blank: number, answers: string[]) =>
     onChange(key.map((a, i) => (i === blank ? answers : a)));
@@ -135,7 +158,7 @@ export default function FillBlankAnswerFields({
           {slots.map((slot, blank) => (
             <li
               key={blank}
-              className="rounded-lg border border-border-default p-3"
+              className="space-y-3 rounded-lg border border-border-default p-3"
             >
               <FillBlankChoiceSlotFields
                 blank={blank}
@@ -146,6 +169,7 @@ export default function FillBlankAnswerFields({
                   )
                 }
               />
+              {explanationField(blank)}
             </li>
           ))}
         </ol>
@@ -209,6 +233,7 @@ export default function FillBlankAnswerFields({
                   + Thêm đáp án hợp lệ
                 </button>
               )}
+              {explanationField(blank)}
             </li>
           ))}
         </ol>

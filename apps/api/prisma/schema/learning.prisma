@@ -706,6 +706,8 @@ model Question {
   blankAnswerKey    Json?                @map("blank_answer_key")
   /// Câu điền vào ô trống dạng trắc nghiệm: phương án từng ô `string[][]` (null = học sinh tự gõ). Khi có, `blankAnswerKey[i]` = [phương án đúng].
   blankChoices      Json?                @map("blank_choices")
+  /// Câu điền vào ô trống: giải thích riêng từng ô `string[]` (`""` = ô không có; null = không có). Chữ thường, không HTML.
+  blankExplanations Json?                @map("blank_explanations")
   /// Tư liệu dùng chung (hồ sơ JP): các câu cùng tư liệu luôn đứng liền nhau trong đề.
   sharedMaterialId  String?              @map("shared_material_id")
   /// Vị trí của câu trong bộ (0-based); null với câu lẻ.
@@ -874,6 +876,8 @@ model AttemptAnswer {
   blankAnswerKey        Json?                @map("blank_answer_key")
   /// Snapshot phương án từng ô (câu điền ô trống dạng trắc nghiệm); null = tự gõ.
   blankChoices          Json?                @map("blank_choices")
+  /// Snapshot giải thích từng ô — cập nhật khi sửa giải thích (không chấm lại), trừ khi đổi số ô.
+  blankExplanations     Json?                @map("blank_explanations")
   /// Chữ học sinh gõ vào từng ô trống: `(string | null)[]`.
   blankAnswers          Json?                @map("blank_answers")
   /// Câu sắp xếp: chữ trên thẻ theo thứ tự học sinh xếp (so theo chữ). Rỗng = chưa xếp.
