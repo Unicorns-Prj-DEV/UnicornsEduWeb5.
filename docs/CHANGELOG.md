@@ -21,14 +21,26 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Tạo học sinh: email phụ huynh, CSKH phụ trách, % hoa hồng (02/12)
+
+#### Added
+
+- **API:** `POST /users/student` nhận thêm `parent_email`, `customer_care_staff_id`, `customer_care_profit_percent` (phân số 0–0.99). Admin/Trưởng phòng Sale & CSKH gán Người chăm sóc ngay khi tạo (bỏ trống % = % mặc định của CSKH được chọn); CSKH thuần vẫn luôn tự là Người chăm sóc, gửi người khác hoặc % → `403`. Chọn nhân sự không có role CSKH / % mà không chọn CSKH → `400`; Trưởng phòng tự gán mình kèm % → `403`. Kiểm tra chạy trước khi tạo tài khoản (không để lại user pending). Test: `user.service.spec.ts`.
+- **Web:** popup «Tạo học sinh mới» (`CreateCustomerCareStudentPopup`) thêm ô **Email phụ huynh** (cả CSKH lẫn Trưởng phòng); variant `saleCsHead` thêm khối **Chăm sóc khách hàng**: component mới `CustomerCareStaffPicker` (tìm theo tên, danh sách inline không bị dialog cắt, điền sẵn % mặc định) + ô **Tỷ lệ lợi nhuận (%)** 0–99. Trước đây phải tạo xong rồi mở hồ sơ sửa lại. Test: `customer-care-student-form.test.ts`.
+
 ### Giải thích riêng từng ô cho câu điền ô trống (02/12)
 
 #### Added
 
 - **DB:** cột `questions.blank_explanations`, `attempt_answers.blank_explanations` (`JSONB?`, `string[]`). Migration `20261202090000_fill_blank_explanations`.
-- **API:** `blankExplanations` trên `POST/PATCH /questions`, `/questions/bulk` (chỉ `fill_blank`, đủ số ô, ≤ 1000 ký tự/ô). Snapshot vào Bài làm lúc start; sửa giải thích ghi lại snapshot cùng số ô mà không chấm lại. Trả trong `AttemptQuestionDto` (sau khi công bố kết quả), ôn nhẹ, câu của tiết thực hành.
+- **API:** `blankExplanations` trên `POST/PATCH /questions`, `/questions/bulk` (chỉ `fill_blank`, đủ số ô, rich text HTML ≤ 5000 ký tự/ô). Snapshot vào Bài làm lúc start; sửa giải thích ghi lại snapshot cùng số ô mà không chấm lại. Trả trong `AttemptQuestionDto` (sau khi công bố kết quả), ôn nhẹ, câu của tiết thực hành.
 - **Web:** form soạn câu điền ô trống có ô «Giải thích ô 【n】» trong thẻ từng ô (cả tự gõ lẫn trắc nghiệm, dời theo khi chèn ô giữa đề); ô giải thích của câu đổi nhãn «Giải thích chung». Học sinh xem lại bài / ôn nhẹ thấy giải thích dưới từng ô; xem trước và danh sách câu của tiết cũng hiện.
 - Docs: `docs/Database Schema.md`, `docs/api/courses.md`, `docs/Hướng dẫn LMS JP.md`.
+
+#### Fixed
+
+- Giải thích từng ô hiện thẻ HTML thô (`<p>…</p>`): ô soạn đổi sang trình soạn rich text như «Giải thích chung», học sinh / xem trước / danh sách câu render bằng `MathContent` (giải thích chữ thường cũ vẫn hiện bình thường); giới hạn nâng 1000 → 5000 ký tự/ô vì lưu HTML.
+- Xem trước câu điền ô trống không còn báo đỏ «✗ … bạn bỏ trống» ở mọi ô: xem trước điền sẵn đáp án đúng như bài làm đúng.
 
 ### Xoá chuyên đề/tiết học sau khi đã gỡ khỏi lớp (01/12)
 

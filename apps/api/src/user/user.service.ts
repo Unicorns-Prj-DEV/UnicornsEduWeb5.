@@ -1,5 +1,7 @@
 import { lockOneTimeStudentPackages } from 'src/common/one-time-package-lock';
 import { hasSaleCsHeadAccess } from 'src/common/sale-cs-head-access';
+import { assertNotEditingOwnCompensation } from 'src/common/staff-role-policy';
+import { normalizeCustomerCareProfitPercent } from 'src/customer-care/customer-care-profit-percent';
 import {
   BadRequestException,
   ForbiddenException,
@@ -571,6 +573,93 @@ export class UserService {
   }
 
   /**
+   * Người chăm sóc của học sinh mới tạo:
+   * - CSKH thuần: luôn là chính người tạo, % mặc định trên hồ sơ; không được
+   *   chọn người khác hay tự đặt % (luật không tự sửa thu nhập của mình).
+   *   Học sinh đã có Người chăm sóc (user pending cũ) thì giữ nguyên.
+   * - Admin / Trưởng phòng Sale & CSKH: tuỳ chọn `customer_care_staff_id`;
+   *   bỏ trống % thì dùng % mặc định của CSKH được chọn.
+   */
+  private async resolveNewStudentCustomerCareAssignment(
+    data: AdminCreateStudentUserDto,
+    actor: ActionHistoryActor | undefined,
+    creatorCustomerCareStaff: Awaited<
+      ReturnType<UserService['resolveCreatorCustomerCareStaff']>
+    >,
+  ): Promise<{
+    staffId: string;
+    profitPercent: Prisma.Decimal | null;
+    keepExisting: boolean;
+  } | null> {
+    const requestedStaffId = data.customer_care_staff_id ?? null;
+    const requestedPercent = data.customer_care_profit_percent;
+
+    if (creatorCustomerCareStaff) {
+      if (
+        (requestedStaffId &&
+          requestedStaffId !== creatorCustomerCareStaff.id) ||
+        requestedPercent !== undefined
+      ) {
+        throw new ForbiddenException(
+          'CSKH tạo học sinh thì tự là Người chăm sóc với % mặc định. Đổi người hoặc % nhờ admin/Trưởng phòng Sale & CSKH.',
+        );
+      }
+      return {
+        staffId: creatorCustomerCareStaff.id,
+        profitPercent:
+          creatorCustomerCareStaff.customerCareDefaultProfitPercent,
+        keepExisting: true,
+      };
+    }
+
+    if (!requestedStaffId) {
+      if (requestedPercent !== undefined) {
+        throw new BadRequestException(
+          'Hãy chọn nhân sự CSKH trước khi nhập tỷ lệ lợi nhuận.',
+        );
+      }
+      return null;
+    }
+
+    const customerCareStaff = await this.prisma.staffInfo.findUnique({
+      where: { id: requestedStaffId },
+      select: { id: true, roles: true, customerCareDefaultProfitPercent: true },
+    });
+    if (!customerCareStaff) {
+      throw new NotFoundException('Không tìm thấy nhân sự CSKH đã chọn.');
+    }
+    if (!customerCareStaff.roles.includes(StaffRole.customer_care)) {
+      throw new BadRequestException('Nhân sự đã chọn không có vai trò CSKH.');
+    }
+
+    if (requestedPercent !== undefined && actor?.userId) {
+      const actorStaff = await this.prisma.staffInfo.findUnique({
+        where: { userId: actor.userId },
+        select: { id: true, roles: true },
+      });
+      assertNotEditingOwnCompensation(
+        {
+          isAdmin:
+            actor.roleType === UserRole.admin ||
+            Boolean(actorStaff?.roles.includes(StaffRole.admin)),
+          staffId: actorStaff?.id ?? null,
+          roles: actorStaff?.roles ?? [],
+        },
+        [customerCareStaff.id],
+      );
+    }
+
+    return {
+      staffId: customerCareStaff.id,
+      profitPercent:
+        requestedPercent !== undefined
+          ? (normalizeCustomerCareProfitPercent(requestedPercent) ?? null)
+          : customerCareStaff.customerCareDefaultProfitPercent,
+      keepExisting: false,
+    };
+  }
+
+  /**
    * CSKH thuần (không kèm admin/trợ lí) tạo học sinh thì trả hồ sơ để gán làm
    * Người chăm sóc; admin/trợ lí tự chọn Người chăm sóc nên trả null.
    */
@@ -611,6 +700,14 @@ export class UserService {
         'CSKH không được xếp lớp khi tạo học sinh. Nhờ admin/Trưởng phòng Sale & CSKH xếp lớp sau.',
       );
     }
+    // Kiểm tra Người chăm sóc TRƯỚC khi tạo tài khoản: sai quyền/sai người thì
+    // không để lại user pending mồ côi.
+    const customerCareAssignment =
+      await this.resolveNewStudentCustomerCareAssignment(
+        data,
+        auditActor,
+        creatorCustomerCareStaff,
+      );
     if (classIds.length > 0) {
       const classes = await this.prisma.class.findMany({
         where: { id: { in: classIds } },
@@ -687,6 +784,7 @@ export class UserService {
             birthYear: data.birth_year,
             parentName: normalizeOptionalText(data.parent_name),
             parentPhone: normalizeOptionalText(data.parent_phone),
+            parentEmail: normalizeOptionalText(data.parent_email),
             status: data.status,
             gender: data.gender,
             goal: normalizeOptionalText(data.goal),
@@ -770,18 +868,13 @@ export class UserService {
             })),
           );
 
-          // CSKH tạo học sinh thì tự là Người chăm sóc với % mặc định trên hồ sơ.
-          // Học sinh đã có Người chăm sóc thì giữ nguyên: chuyển người chỉ admin/trợ lí làm.
-          if (creatorCustomerCareStaff) {
+          if (customerCareAssignment) {
+            const { staffId, profitPercent, keepExisting } =
+              customerCareAssignment;
             await tx.customerCareService.upsert({
               where: { studentId: student.id },
-              create: {
-                studentId: student.id,
-                staffId: creatorCustomerCareStaff.id,
-                profitPercent:
-                  creatorCustomerCareStaff.customerCareDefaultProfitPercent,
-              },
-              update: {},
+              create: { studentId: student.id, staffId, profitPercent },
+              update: keepExisting ? {} : { staffId, profitPercent },
             });
           }
 
