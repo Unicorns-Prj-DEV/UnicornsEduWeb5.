@@ -21,6 +21,13 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Khảo sát & cảnh báo chưa dạy: bỏ cảnh báo giả do gia sư rời lớp / dạy thay (04/12)
+
+#### Fixed
+
+- Gỡ gia sư khỏi lớp chỉ đặt `class_teachers.status = 'inactive'` (không xoá dòng), nhưng các truy vấn khảo sát chỉ lọc theo `teacherId`. Hệ quả: gia sư đã rời lớp (vd lớp BASIC 24) vẫn thấy popup «⛔ Có báo cáo bắt buộc phải nộp». Nay dùng chung `ACTIVE_STANDING_TEACHER` (`apps/api/src/class/standing-teacher-filter.ts`: phân công `null`/`active` + nhân sự active) tại: `SurveyService.getTeacherWarnings` (`GET /survey-warnings/my-warnings`), `getAccountantWarnings`, `getRelevantTeacherUserIds` (thông báo bài mới), `findTeacherSurveyDeadlineBlocks` (cảnh báo kế toán khi trả trợ cấp), `StaffService.getOverdueSurveyWarningsForPayment`. Chặn tạo buổi theo lớp (`findSurveysBlockingSessionCreation`) không đổi. Test: `survey-deadline-block.spec.ts`.
+- **Cảnh báo chưa dạy:** slot lịch cố định đã có session đúng ngày/±60 phút thì tính là đã dạy **bất kể ai dạy**, kể cả gia sư ngoài lớp dạy thay/dạy chung (trước đây chỉ tính gia sư active trong `class_teachers`, và khi lọc theo `teacherId` chỉ nạp session của chính gia sư đó → báo «Chưa giải trình» giả, vd ADVANCED 11 ngày 17/11). `buildMissedTeachingAlerts` trong `session-schedule-rules.service.ts`; test: `session-schedule-rules.service.spec.ts`.
+
 ### Tạo học sinh: email phụ huynh, CSKH phụ trách, % hoa hồng (02/12)
 
 #### Added
