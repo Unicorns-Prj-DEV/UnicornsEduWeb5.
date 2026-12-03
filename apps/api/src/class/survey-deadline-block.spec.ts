@@ -1,4 +1,5 @@
 import { ClassStatus } from 'generated/enums';
+import { ACTIVE_STANDING_TEACHER } from './standing-teacher-filter';
 import {
   findSurveysBlockingSessionCreation,
   findTeacherSurveyDeadlineBlocks,
@@ -243,7 +244,10 @@ describe('survey deadline block', () => {
         expect.objectContaining({
           where: {
             status: ClassStatus.running,
-            teachers: { some: { teacherId: 'staff-1' } },
+            // Gia sư đã bị gỡ khỏi lớp (class_teachers.status = inactive) không bị chặn.
+            teachers: {
+              some: { teacherId: 'staff-1', ...ACTIVE_STANDING_TEACHER },
+            },
           },
         }),
       );

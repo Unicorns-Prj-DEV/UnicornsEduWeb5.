@@ -1,5 +1,6 @@
 import { ClassStatus } from 'generated/enums';
 import type { PrismaService } from 'src/prisma/prisma.service';
+import { ACTIVE_STANDING_TEACHER } from './standing-teacher-filter';
 import {
   loadSurveyClassExtensionDates,
   resolveEffectiveSurveyEndDate,
@@ -137,14 +138,17 @@ export async function findTeacherSurveyDeadlineBlocks(
   const runningClasses = await prisma.class.findMany({
     where: {
       status: ClassStatus.running,
-      teachers: { some: { teacherId: staffId } },
+      teachers: { some: { teacherId: staffId, ...ACTIVE_STANDING_TEACHER } },
     },
     orderBy: { name: 'asc' },
     select: {
       id: true,
       name: true,
       sessions: FIRST_SESSION_SELECT,
-      teachers: { where: { teacherId: staffId }, select: { createdAt: true } },
+      teachers: {
+        where: { teacherId: staffId, ...ACTIVE_STANDING_TEACHER },
+        select: { createdAt: true },
+      },
     },
   });
   if (!runningClasses.length) {

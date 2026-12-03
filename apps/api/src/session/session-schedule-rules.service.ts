@@ -357,10 +357,11 @@ export class SessionScheduleRulesService {
     }
 
     const [sessions, makeupEvents] = await Promise.all([
+      // Không lọc theo teacherId: buổi do gia sư khác (kể cả gia sư ngoài lớp
+      // dạy thay) dạy đúng slot vẫn tính là slot đã được dạy.
       this.prisma.session.findMany({
         where: {
           classId: { in: classIds },
-          ...(options.teacherId ? { teacherId: options.teacherId } : {}),
           date: {
             gte: startDate,
             lte: endDate,
@@ -510,15 +511,12 @@ export class SessionScheduleRulesService {
             continue;
           }
 
-          // Giáo viên khác đang active trong lớp được coi là dạy thay hợp lệ
-          // cho slot này (không chỉ riêng giáo viên gán cho entry) -- tránh
-          // sinh cảnh báo giả khi 1 giáo viên trong lớp dạy thay giáo viên kia.
+          // Lớp đã có buổi đúng slot thì slot coi như đã dạy, bất kể ai dạy:
+          // gia sư được gán, gia sư khác trong lớp, hay gia sư ngoài lớp dạy
+          // thay/dạy chung -- tránh cảnh báo giả "chưa dạy".
           const hasMatchingSession = sessionItems.some(
             (session) =>
               session.classId === cls.id &&
-              (session.teacherId === entry.teacherId ||
-                (session.teacherId != null &&
-                  activeTeacherIds.has(session.teacherId))) &&
               session.dateKey === dateKey &&
               session.startMinutes != null &&
               Math.abs(session.startMinutes - scheduledStartMinutes) <=

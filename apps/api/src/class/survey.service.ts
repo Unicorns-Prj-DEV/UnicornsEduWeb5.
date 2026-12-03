@@ -17,6 +17,7 @@ import {
 import { getUserFullNameFromParts } from 'src/common/user-name.util';
 import { NotificationService } from 'src/notification/notification.service';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { ACTIVE_STANDING_TEACHER } from 'src/class/standing-teacher-filter';
 import {
   getVietnamToday,
   isSurveyDeadlineBlockActive,
@@ -377,6 +378,7 @@ export class SurveyService {
       },
       select: {
         teachers: {
+          where: ACTIVE_STANDING_TEACHER,
           select: {
             teacher: {
               select: {
@@ -658,14 +660,16 @@ export class SurveyService {
       this.prisma.class.findMany({
         where: {
           status: ClassStatus.running,
-          teachers: { some: { teacherId: staffId } },
+          teachers: {
+            some: { teacherId: staffId, ...ACTIVE_STANDING_TEACHER },
+          },
         },
         select: {
           id: true,
           name: true,
           sessions: FIRST_SESSION_SELECT,
           teachers: {
-            where: { teacherId: staffId },
+            where: { teacherId: staffId, ...ACTIVE_STANDING_TEACHER },
             select: { createdAt: true },
           },
         },
@@ -843,6 +847,7 @@ export class SurveyService {
         name: true,
         sessions: FIRST_SESSION_SELECT,
         teachers: {
+          where: ACTIVE_STANDING_TEACHER,
           select: {
             createdAt: true,
             teacher: {
