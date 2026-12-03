@@ -46,6 +46,11 @@ export interface CreateStudentUserPayload {
   school?: string;
   parent_name?: string;
   parent_phone?: string;
+  parent_email?: string;
+  /** Người chăm sóc gán ngay khi tạo — chỉ Admin / Trưởng phòng Sale & CSKH. */
+  customer_care_staff_id?: string;
+  /** % CSKH dạng phân số 0–0.99; bỏ trống = % mặc định trên hồ sơ CSKH. */
+  customer_care_profit_percent?: number;
   goal?: string;
   status?: StudentStatus;
   class_ids: string[];

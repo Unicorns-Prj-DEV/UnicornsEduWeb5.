@@ -389,9 +389,13 @@ export function PracticeQuestionLinkItem({
                   </span>
                 ) : null}
                 {!compact && question.blankExplanations?.[i]?.trim() ? (
-                  <span className="block whitespace-pre-line pl-6 text-text-secondary">
-                    Giải thích: {question.blankExplanations[i].trim()}
-                  </span>
+                  <div className="pl-6 text-text-secondary">
+                    <span className="font-medium">Giải thích:</span>
+                    <MathContent
+                      content={question.blankExplanations[i].trim()}
+                      className="text-xs text-text-secondary [&_p]:mb-1"
+                    />
+                  </div>
                 ) : null}
               </li>
             ))}

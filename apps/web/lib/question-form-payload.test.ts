@@ -117,6 +117,27 @@ describe("questionFormToPayload — giải thích từng ô", () => {
     });
   });
 
+  it("rich text: ô chỉ còn <p></p> của trình soạn coi là trống, HTML giữ nguyên", () => {
+    expect(
+      questionFormToPayload(
+        cloze({
+          blankAnswerKey: [["a"], ["b"]],
+          blankExplanations: ["<p><strong>vì a</strong></p>", "<p></p>"],
+        }),
+      ),
+    ).toMatchObject({
+      payload: { blankExplanations: ["<p><strong>vì a</strong></p>", ""] },
+    });
+    expect(
+      questionFormToPayload(
+        cloze({
+          blankAnswerKey: [["a"], ["b"]],
+          blankExplanations: ["<p></p>", "<p> </p>"],
+        }),
+      ),
+    ).toMatchObject({ payload: { blankExplanations: null } });
+  });
+
   it("mọi ô trống → null (xoá giải thích khi sửa); cả chế độ trắc nghiệm", () => {
     expect(
       questionFormToPayload(

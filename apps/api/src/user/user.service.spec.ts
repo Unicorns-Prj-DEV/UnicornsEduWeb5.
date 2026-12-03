@@ -353,6 +353,155 @@ describe('UserService', () => {
       expect(mockPrisma.staffInfo.findUnique).not.toHaveBeenCalled();
       expect(mockPrisma.customerCareService.upsert).not.toHaveBeenCalled();
     });
+
+    describe('chọn Người chăm sóc + % + email phụ huynh khi tạo', () => {
+      const headStaff = {
+        id: 'staff-head-1',
+        roles: [StaffRole.sale_customer_care_head],
+        customerCareDefaultProfitPercent: null,
+      };
+      const careStaff = {
+        id: 'staff-care-2',
+        roles: [StaffRole.customer_care],
+        customerCareDefaultProfitPercent: 0.1,
+      };
+      type UpsertArgs = {
+        create: { staffId: string; profitPercent: unknown };
+        update: unknown;
+      };
+      const firstUpsert = () =>
+        (
+          mockPrisma.customerCareService.upsert.mock.calls as [UpsertArgs][]
+        )[0][0];
+      /** staffInfo theo userId (người tạo) hoặc theo id (CSKH được chọn). */
+      const mockStaffLookup = (
+        actorStaff: object | null,
+        byId: Record<string, object> = { [careStaff.id]: careStaff },
+      ) =>
+        mockPrisma.staffInfo.findUnique.mockImplementation(
+          ({ where }: { where: { id?: string; userId?: string } }) =>
+            Promise.resolve(
+              where.userId ? actorStaff : (byId[where.id ?? ''] ?? null),
+            ),
+        );
+
+      it('Trưởng phòng chọn CSKH + 20% → gán đúng người, đúng %, lưu email phụ huynh', async () => {
+        mockStaffLookup(headStaff);
+
+        await service.createStudentUser(
+          {
+            ...payload,
+            parent_email: ' parent@example.com ',
+            customer_care_staff_id: careStaff.id,
+            customer_care_profit_percent: 0.2,
+          },
+          customerCareActor,
+        );
+
+        expect(mockPrisma.studentInfo.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            parentEmail: 'parent@example.com',
+          }) as unknown,
+        });
+        const upsert = firstUpsert();
+        expect(upsert.create).toMatchObject({
+          studentId: 'student-1',
+          staffId: careStaff.id,
+        });
+        expect(String(upsert.create.profitPercent)).toBe('0.2');
+        expect(upsert.update).toEqual({
+          staffId: careStaff.id,
+          profitPercent: upsert.create.profitPercent,
+        });
+      });
+
+      it('chọn CSKH bỏ trống % → dùng % mặc định trên hồ sơ CSKH', async () => {
+        mockStaffLookup(headStaff);
+
+        await service.createStudentUser(
+          { ...payload, customer_care_staff_id: careStaff.id },
+          customerCareActor,
+        );
+
+        expect(firstUpsert().create).toMatchObject({
+          staffId: careStaff.id,
+          profitPercent: 0.1,
+        });
+      });
+
+      it('CSKH thuần chọn người khác hoặc tự đặt % → 403, không tạo tài khoản', async () => {
+        mockStaffLookup({
+          id: 'staff-care-1',
+          roles: [StaffRole.customer_care],
+          customerCareDefaultProfitPercent: 0.15,
+        });
+
+        await expect(
+          service.createStudentUser(
+            { ...payload, customer_care_staff_id: careStaff.id },
+            customerCareActor,
+          ),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(
+          service.createStudentUser(
+            { ...payload, customer_care_profit_percent: 0.5 },
+            customerCareActor,
+          ),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(
+          authService.createPendingUserWithVerificationEmail,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('Trưởng phòng tự gán mình kèm % → 403 (không tự sửa thu nhập)', async () => {
+        const selfCare = {
+          id: 'staff-head-1',
+          roles: [StaffRole.sale_customer_care_head, StaffRole.customer_care],
+          customerCareDefaultProfitPercent: 0.1,
+        };
+        mockStaffLookup(selfCare, { [selfCare.id]: selfCare });
+
+        await expect(
+          service.createStudentUser(
+            {
+              ...payload,
+              customer_care_staff_id: selfCare.id,
+              customer_care_profit_percent: 0.3,
+            },
+            customerCareActor,
+          ),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(
+          authService.createPendingUserWithVerificationEmail,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('có % mà không chọn CSKH, hoặc chọn người không có vai trò CSKH → 400', async () => {
+        mockStaffLookup(headStaff, {
+          'staff-teacher-1': {
+            id: 'staff-teacher-1',
+            roles: [StaffRole.teacher],
+            customerCareDefaultProfitPercent: null,
+          },
+        });
+
+        await expect(
+          service.createStudentUser(
+            { ...payload, customer_care_profit_percent: 0.2 },
+            customerCareActor,
+          ),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        await expect(
+          service.createStudentUser(
+            { ...payload, customer_care_staff_id: 'staff-teacher-1' },
+            customerCareActor,
+          ),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(
+          authService.createPendingUserWithVerificationEmail,
+        ).not.toHaveBeenCalled();
+      });
+    });
   });
 
   it('filters users by search tokens and clamps page to available range', async () => {

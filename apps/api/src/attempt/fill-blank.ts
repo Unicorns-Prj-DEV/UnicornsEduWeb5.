@@ -16,7 +16,7 @@ export const MAX_ANSWERS_PER_BLANK = 10;
 export const MIN_CHOICES_PER_BLANK = 2;
 export const MAX_CHOICES_PER_BLANK = 6;
 /** Giải thích riêng từng ô (chữ thường, không HTML): tối đa ký tự mỗi ô. */
-export const MAX_BLANK_EXPLANATION_LENGTH = 1000;
+export const MAX_BLANK_EXPLANATION_LENGTH = 5000;
 
 export function countBlanks(content: string): number {
   return content.match(BLANK_MARKER_RE)?.length ?? 0;

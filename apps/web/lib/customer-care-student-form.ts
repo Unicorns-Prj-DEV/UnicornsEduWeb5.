@@ -1,3 +1,4 @@
+import type { CustomerCareStaffOption } from "@/dtos/staff.dto";
 import type { CreateStudentUserPayload, StudentGender } from "@/dtos/user.dto";
 
 /** Form CSKH tạo học sinh kèm tài khoản: mỗi trường một ô, không xếp lớp. */
@@ -15,13 +16,18 @@ export type CustomerCareStudentFormState = {
   province: string;
   parentName: string;
   parentPhone: string;
+  parentEmail: string;
+  /** Người chăm sóc chọn sẵn (chỉ Trưởng phòng Sale & CSKH / admin). */
+  customerCareStaff: CustomerCareStaffOption | null;
+  /** % CSKH dạng số nguyên 0–99 như ô nhập; trống = % mặc định của CSKH. */
+  customerCareProfitPercent: string;
   goal: string;
   emailVerified: boolean;
 };
 
 export type CustomerCareStudentTextField = Exclude<
   keyof CustomerCareStudentFormState,
-  "gender" | "emailVerified"
+  "gender" | "emailVerified" | "customerCareStaff"
 >;
 
 /** id DOM của ô nhập, dùng chung cho label và focus ô lỗi đầu tiên. */
@@ -37,6 +43,8 @@ export const CUSTOMER_CARE_STUDENT_FIELD_ORDER = [
   "password",
   "confirmPassword",
   "birthYear",
+  "parentEmail",
+  "customerCareProfitPercent",
 ] as const satisfies readonly CustomerCareStudentTextField[];
 
 export type CustomerCareStudentFormErrors = Partial<
@@ -57,9 +65,14 @@ export const EMPTY_CUSTOMER_CARE_STUDENT_FORM: CustomerCareStudentFormState = {
   province: "",
   parentName: "",
   parentPhone: "",
+  parentEmail: "",
+  customerCareStaff: null,
+  customerCareProfitPercent: "",
   goal: "",
   emailVerified: false,
 };
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function validateCustomerCareStudentForm(
   form: CustomerCareStudentFormState,
@@ -68,12 +81,14 @@ export function validateCustomerCareStudentForm(
   const errors: CustomerCareStudentFormErrors = {};
   const email = form.email.trim();
   const birthYear = form.birthYear.trim();
+  const parentEmail = form.parentEmail.trim();
+  const profitPercent = form.customerCareProfitPercent.trim();
 
   if (!form.lastName.trim()) errors.lastName = "Vui lòng nhập họ.";
   if (!form.firstName.trim()) errors.firstName = "Vui lòng nhập tên.";
   if (!email) {
     errors.email = "Vui lòng nhập email.";
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  } else if (!EMAIL_PATTERN.test(email)) {
     errors.email = "Email không hợp lệ.";
   }
   if (!form.phone.trim()) errors.phone = "Vui lòng nhập số điện thoại.";
@@ -92,6 +107,18 @@ export function validateCustomerCareStudentForm(
       errors.birthYear = "Năm sinh không hợp lệ.";
     }
   }
+  if (parentEmail && !EMAIL_PATTERN.test(parentEmail)) {
+    errors.parentEmail = "Email phụ huynh không hợp lệ.";
+  }
+  if (profitPercent) {
+    if (!form.customerCareStaff) {
+      errors.customerCareProfitPercent =
+        "Hãy chọn nhân sự CSKH trước khi nhập tỷ lệ lợi nhuận.";
+    } else if (!/^\d{1,2}$/.test(profitPercent)) {
+      errors.customerCareProfitPercent =
+        "Tỷ lệ lợi nhuận CSKH phải là số nguyên từ 0 đến 99.";
+    }
+  }
 
   return errors;
 }
@@ -102,6 +129,7 @@ export function buildCustomerCareStudentPayload(
   form: CustomerCareStudentFormState,
 ): CreateStudentUserPayload {
   const birthYear = form.birthYear.trim();
+  const profitPercent = form.customerCareProfitPercent.trim();
   return {
     email: form.email.trim(),
     phone: form.phone.trim(),
@@ -115,6 +143,16 @@ export function buildCustomerCareStudentPayload(
     province: optionalText(form.province),
     parent_name: optionalText(form.parentName),
     parent_phone: optionalText(form.parentPhone),
+    parent_email: optionalText(form.parentEmail),
+    // Không chọn CSKH thì không gửi gì: CSKH thuần tự là Người chăm sóc (backend).
+    ...(form.customerCareStaff
+      ? {
+          customer_care_staff_id: form.customerCareStaff.id,
+          ...(profitPercent
+            ? { customer_care_profit_percent: Number(profitPercent) / 100 }
+            : {}),
+        }
+      : {}),
     goal: optionalText(form.goal),
     status: "active",
     // CSKH không xếp lớp; admin/trợ lí xếp lớp sau.

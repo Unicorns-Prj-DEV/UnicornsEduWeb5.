@@ -16,6 +16,8 @@ import { getMutationErrorMessage } from "@/lib/mutation-feedback";
 import { useUniojUsernameCheck } from "@/lib/hooks/useUniojUsernameCheck";
 import { isUniojUnavailableError, toastUniojUnavailable } from "@/lib/unioj-student-sync-error";
 import UniojUsernameHint from "./UniojUsernameHint";
+import CustomerCareStaffPicker from "./CustomerCareStaffPicker";
+import type { CustomerCareStaffOption } from "@/dtos/staff.dto";
 import {
   CUSTOMER_CARE_STUDENT_FIELD_ORDER,
   EMPTY_CUSTOMER_CARE_STUDENT_FORM,
@@ -44,6 +46,8 @@ type FormTextFieldProps = {
   type?: HTMLInputTypeAttribute;
   autoComplete?: string;
   inputMode?: "numeric" | "tel" | "email" | "text";
+  placeholder?: string;
+  disabled?: boolean;
   onChange: (field: TextFieldKey, value: string) => void;
 };
 
@@ -56,6 +60,8 @@ function FormTextField({
   type = "text",
   autoComplete = "off",
   inputMode,
+  placeholder,
+  disabled = false,
   onChange,
 }: FormTextFieldProps) {
   const inputId = customerCareStudentFieldId(field);
@@ -72,9 +78,11 @@ function FormTextField({
         value={value}
         autoComplete={autoComplete}
         inputMode={inputMode}
+        placeholder={placeholder}
+        disabled={disabled}
         aria-invalid={Boolean(error)}
         onChange={(event) => onChange(field, event.target.value)}
-        className={INPUT_CLASS}
+        className={`${INPUT_CLASS} disabled:cursor-not-allowed disabled:opacity-60`}
       />
       {error ? <span className="text-xs text-error">{error}</span> : null}
     </label>
@@ -94,7 +102,7 @@ const VARIANT_DESCRIPTION: Record<NonNullable<Props["variant"]>, string> = {
   customerCare:
     "Bạn sẽ là Người chăm sóc của học sinh này, áp % mặc định trên hồ sơ CSKH. Xếp lớp do admin/Trưởng phòng Sale & CSKH làm sau.",
   saleCsHead:
-    "Tạo tài khoản đăng nhập kèm hồ sơ học sinh. Xếp lớp và gán Người chăm sóc làm sau trên hồ sơ học sinh.",
+    "Tạo tài khoản đăng nhập kèm hồ sơ học sinh, gán luôn Người chăm sóc nếu đã biết. Xếp lớp làm sau trên hồ sơ học sinh.",
 };
 
 /**
@@ -143,6 +151,24 @@ export default function CreateCustomerCareStudentPopup({
       if (!(field in prev)) return prev;
       const next = { ...prev };
       delete next[field];
+      return next;
+    });
+  };
+
+  // Chọn CSKH → điền sẵn % mặc định của người đó (vẫn sửa được); bỏ chọn → xoá %.
+  const setCustomerCareStaff = (option: CustomerCareStaffOption | null) => {
+    setForm((prev) => ({
+      ...prev,
+      customerCareStaff: option,
+      customerCareProfitPercent:
+        option?.defaultProfitPercent == null
+          ? ""
+          : String(Math.round(option.defaultProfitPercent * 100)),
+    }));
+    setErrors((prev) => {
+      if (!("customerCareProfitPercent" in prev)) return prev;
+      const next = { ...prev };
+      delete next.customerCareProfitPercent;
       return next;
     });
   };
@@ -289,8 +315,42 @@ export default function CreateCustomerCareStudentPopup({
                   type="tel"
                   inputMode="tel"
                 />
+                <FormTextField
+                  {...textFieldProps("parentEmail")}
+                  label="Email phụ huynh"
+                  type="email"
+                  inputMode="email"
+                />
               </div>
             </section>
+
+            {/* CSKH thuần tự là Người chăm sóc (backend) nên chỉ Trưởng phòng chọn. */}
+            {variant === "saleCsHead" ? (
+              <section className="space-y-3">
+                <h3 className="text-sm font-semibold text-text-primary">Chăm sóc khách hàng</h3>
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(9rem,0.6fr)]">
+                  <div className="flex flex-col gap-1 text-sm text-text-secondary">
+                    <label htmlFor="cc-student-customerCareStaff">CSKH phụ trách</label>
+                    <CustomerCareStaffPicker
+                      inputId="cc-student-customerCareStaff"
+                      value={form.customerCareStaff}
+                      onChange={setCustomerCareStaff}
+                      disabled={createMutation.isPending}
+                    />
+                  </div>
+                  <FormTextField
+                    {...textFieldProps("customerCareProfitPercent")}
+                    label="Tỷ lệ lợi nhuận (%)"
+                    inputMode="numeric"
+                    placeholder={form.customerCareStaff ? "0–99" : "Chọn CSKH trước"}
+                    disabled={!form.customerCareStaff}
+                  />
+                </div>
+                <p className="text-xs text-text-muted">
+                  Bỏ trống nếu chưa phân công. Chọn CSKH sẽ điền sẵn % mặc định của người đó.
+                </p>
+              </section>
+            ) : null}
           </ResponsiveDialogBody>
           <ResponsiveActionFooter>
             <button
