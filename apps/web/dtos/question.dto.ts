@@ -27,8 +27,6 @@ export const BLANK_MARKER = "[[___]]";
 export const MAX_BLANKS = 10;
 export const MAX_ANSWERS_PER_BLANK = 10;
 export const BLANK_ANSWER_MAX_LENGTH = 200;
-/** Giải thích riêng từng ô: tối đa ký tự mỗi ô (khớp API). */
-export const BLANK_EXPLANATION_MAX_LENGTH = 1000;
 /** Ô trắc nghiệm (đọc hiểu đục lỗ): 2–6 phương án mỗi ô; mặc định 4 như JLPT. */
 export const MIN_CHOICES_PER_BLANK = 2;
 export const MAX_CHOICES_PER_BLANK = 6;

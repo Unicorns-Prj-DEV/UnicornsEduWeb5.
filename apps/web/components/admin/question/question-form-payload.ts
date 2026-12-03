@@ -244,13 +244,16 @@ function blankChoicePayload(
   };
 }
 
-/** Giải thích từng ô (bỏ khoảng trắng đầu/cuối); mọi ô trống → null. */
+/**
+ * Giải thích từng ô (rich text): ô chỉ còn `<p></p>` / khoảng trắng → "";
+ * mọi ô trống → null.
+ */
 function blankExplanationsPayload(
   form: QuestionFormValue,
   count: number,
 ): string[] | null {
   const list = resizeBlankExplanations(form.blankExplanations, count).map(
-    (e) => e.trim(),
+    (e) => (isBlankHtml(e) ? "" : e.trim()),
   );
   return list.some(Boolean) ? list : null;
 }

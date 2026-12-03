@@ -138,6 +138,7 @@ export default function QuestionPreview({
     );
   }
 
+  const answerFields = previewAnswerFields(value);
   const question: AttemptQuestionDto = {
     questionId: "preview",
     order: 0,
@@ -146,11 +147,15 @@ export default function QuestionPreview({
     slot: "required",
     content: value.content,
     ...NO_ANSWER_FIELDS,
-    ...previewAnswerFields(value),
+    ...answerFields,
     choiceIndex: null,
     essayAnswer: null,
     tfChoices: null,
-    blankAnswers: null,
+    // Ô trống: xem trước như bài làm đúng (đáp án đầu tiên) — để trống thì mọi
+    // ô báo đỏ "bạn bỏ trống", trông như câu bị sai.
+    blankAnswers:
+      answerFields.blankAnswerKey?.map((accepted) => accepted[0] ?? "") ??
+      null,
     orderAnswer: null,
     markedForReview: false,
     audio: openAudio(value.audio?.url),

@@ -297,7 +297,7 @@ export class CreateQuestionDto {
 
   @ApiPropertyOptional({
     description:
-      'Câu điền vào ô trống: giải thích riêng từng ô theo thứ tự ô (chữ thường, không HTML, ≤1000 ký tự/ô); `""` = ô không có giải thích. Độ dài phải bằng số ô. null = không có (sửa câu: null để bỏ). Học sinh chỉ thấy khi xem lại bài đã công bố kết quả.',
+      'Câu điền vào ô trống: giải thích riêng từng ô theo thứ tự ô (rich text HTML như `explanation`, ≤5000 ký tự/ô); `""` = ô không có giải thích. Độ dài phải bằng số ô. null = không có (sửa câu: null để bỏ). Học sinh chỉ thấy khi xem lại bài đã công bố kết quả.',
     type: 'array',
     items: { type: 'string' },
     nullable: true,
@@ -307,7 +307,7 @@ export class CreateQuestionDto {
   @IsArray()
   @ArrayMaxSize(10)
   @IsString({ each: true })
-  @MaxLength(1000, { each: true })
+  @MaxLength(5000, { each: true })
   blankExplanations?: string[] | null;
 
   @ApiPropertyOptional({
@@ -465,7 +465,7 @@ export class UpdateQuestionDto {
 
   @ApiPropertyOptional({
     description:
-      'Câu điền vào ô trống: giải thích riêng từng ô theo thứ tự ô (chữ thường, không HTML, ≤1000 ký tự/ô); `""` = ô không có giải thích. Độ dài phải bằng số ô. null = không có (sửa câu: null để bỏ). Học sinh chỉ thấy khi xem lại bài đã công bố kết quả.',
+      'Câu điền vào ô trống: giải thích riêng từng ô theo thứ tự ô (rich text HTML như `explanation`, ≤5000 ký tự/ô); `""` = ô không có giải thích. Độ dài phải bằng số ô. null = không có (sửa câu: null để bỏ). Học sinh chỉ thấy khi xem lại bài đã công bố kết quả.',
     type: 'array',
     items: { type: 'string' },
     nullable: true,
@@ -475,7 +475,7 @@ export class UpdateQuestionDto {
   @IsArray()
   @ArrayMaxSize(10)
   @IsString({ each: true })
-  @MaxLength(1000, { each: true })
+  @MaxLength(5000, { each: true })
   blankExplanations?: string[] | null;
 
   @ApiPropertyOptional({
@@ -630,7 +630,7 @@ export class BulkCreateQuestionItemDto {
 
   @ApiPropertyOptional({
     description:
-      'Câu điền vào ô trống: giải thích riêng từng ô theo thứ tự ô (chữ thường, không HTML, ≤1000 ký tự/ô); `""` = ô không có giải thích. Độ dài phải bằng số ô. null = không có (sửa câu: null để bỏ). Học sinh chỉ thấy khi xem lại bài đã công bố kết quả.',
+      'Câu điền vào ô trống: giải thích riêng từng ô theo thứ tự ô (rich text HTML như `explanation`, ≤5000 ký tự/ô); `""` = ô không có giải thích. Độ dài phải bằng số ô. null = không có (sửa câu: null để bỏ). Học sinh chỉ thấy khi xem lại bài đã công bố kết quả.',
     type: 'array',
     items: { type: 'string' },
     nullable: true,
@@ -640,7 +640,7 @@ export class BulkCreateQuestionItemDto {
   @IsArray()
   @ArrayMaxSize(10)
   @IsString({ each: true })
-  @MaxLength(1000, { each: true })
+  @MaxLength(5000, { each: true })
   blankExplanations?: string[] | null;
 }
 

@@ -390,13 +390,13 @@ describe('Câu điền ô trống: giải thích từng ô (blankExplanations)',
       'Giải thích từng ô cần đủ 2 ô.',
     );
   });
-  it('mỗi ô tối đa 1000 ký tự', () => {
+  it('mỗi ô tối đa 5000 ký tự', () => {
     expect(
       questionShapeError(
-        { ...ok, blankExplanations: ['', 'あ'.repeat(1001)] },
+        { ...ok, blankExplanations: ['', 'あ'.repeat(5001)] },
         JP,
       ),
-    ).toBe('Giải thích ô 2 tối đa 1000 ký tự.');
+    ).toBe('Giải thích ô 2 tối đa 5000 ký tự.');
   });
   it('loại khác không được có giải thích từng ô', () => {
     expect(
