@@ -128,7 +128,10 @@ import {
   resolveLiveSessionAllowanceSnapshots,
   resolveTeacherScaleAmountVnd,
 } from 'src/session/session-allowance.util';
-import { computeTrainingManagerSessionSnapshot } from 'src/training-manager/training-manager.utils';
+import {
+  computeTrainingManagerSessionSnapshot,
+  normalizeTrainingManagerRatePercent,
+} from 'src/training-manager/training-manager.utils';
 import { SessionTrialCatchUpService } from '../session/session-trial-catch-up.service';
 import { syncLessonPlanHeadCommissions } from 'src/payroll/lesson-plan-head-commission.util';
 
@@ -1658,8 +1661,12 @@ export class ClassService {
       });
 
       // #274: giao Quản lý lớp ngay khi tạo (cùng kiểm tra với
-      // PATCH /class/:id/training-manager); % trợ cấp quản lý vẫn chỉ Admin.
+      // PATCH /class/:id/training-manager). % trợ cấp quản lý chỉ Admin gửi
+      // được — `assertCreateClassAllowed` đã 403 role khác trước khi tới đây.
       const trainingManagerStaffId = data.training_manager_staff_id ?? null;
+      const trainingManagerRatePercent = normalizeTrainingManagerRatePercent(
+        data.training_manager_rate_percent,
+      );
       const trainingManagerAssignment = trainingManagerStaffId
         ? await resolveTrainingManagerAssignment(tx, trainingManagerStaffId)
         : null;
@@ -1668,6 +1675,9 @@ export class ClassService {
         data: {
           id: generateClassId(),
           ...(trainingManagerStaffId ? { trainingManagerStaffId } : {}),
+          ...(trainingManagerRatePercent != null
+            ? { trainingManagerRatePercent }
+            : {}),
           name: data.name,
           courseId: resolved.courseId,
           status: data.status,

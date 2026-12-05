@@ -52,6 +52,7 @@ const FIELD_GROUPS: Record<string, Partial<CreateClassDto>> = {
     scale_amount: 2,
   },
   'Quản lý lớp': { training_manager_staff_id: OTHER_STAFF_ID },
+  '% trợ cấp quản lý lớp': { training_manager_rate_percent: 10 },
   'học phí theo buổi': { student_tuition_per_session: 200_000 },
   'học phí theo block': { student_tuition_per_block: 100_000 },
   'học phí trọn gói': {
