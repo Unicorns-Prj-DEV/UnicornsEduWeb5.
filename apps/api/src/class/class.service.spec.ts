@@ -836,6 +836,49 @@ describe('ClassService', () => {
       });
     });
 
+    it('Admin tạo lớp kèm Quản lý lớp + % trợ cấp quản lý: ghi trainingManagerRatePercent', async () => {
+      mockTx.staffInfo.findUnique.mockResolvedValueOnce({
+        id: 'UNISTAFF-manager0001',
+        roles: [StaffRole.training],
+        status: 'active',
+      });
+
+      await service.createClass({
+        name: 'Math 10A',
+        course_id: 'basic-category-id',
+        training_manager_staff_id: 'UNISTAFF-manager0001',
+        training_manager_rate_percent: 12.5,
+      });
+
+      expect(mockTx.class.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            trainingManagerStaffId: 'UNISTAFF-manager0001',
+            trainingManagerRatePercent: 12.5,
+          }),
+        }),
+      );
+    });
+
+    it('Trưởng ban Đào tạo gửi % trợ cấp quản lý lớp → 403, không tạo lớp', async () => {
+      mockPrisma.user.findUnique.mockResolvedValueOnce(
+        staffUserWith([StaffRole.training_head]),
+      );
+
+      await expect(
+        service.createClass(
+          {
+            name: 'Math 10A',
+            course_id: 'basic-category-id',
+            training_manager_staff_id: 'UNISTAFF-manager0001',
+            training_manager_rate_percent: 10,
+          },
+          headActor,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+
     it('Quản lý lớp không phải Đào Tạo/gia sư đang hoạt động → 400', async () => {
       mockTx.staffInfo.findUnique.mockResolvedValueOnce({
         id: 'UNISTAFF-manager0001',

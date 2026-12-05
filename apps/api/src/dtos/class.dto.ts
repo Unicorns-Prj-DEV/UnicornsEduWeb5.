@@ -255,12 +255,25 @@ export class CreateClassDto {
 
   @ApiPropertyOptional({
     description:
-      'Quản lý lớp (staff id) giao ngay khi tạo lớp (#274). Phải là nhân sự Đào Tạo hoặc gia sư đang hoạt động; gia sư chưa thuộc Ban Đào Tạo được cấp thêm role `training`. % trợ cấp quản lý lớp không nhận ở đây (chỉ Admin sửa qua PATCH /class/:id/training-manager).',
+      'Quản lý lớp (staff id) giao ngay khi tạo lớp (#274). Phải là nhân sự Đào Tạo hoặc gia sư đang hoạt động; gia sư chưa thuộc Ban Đào Tạo được cấp thêm role `training`. % trợ cấp quản lý lớp gửi kèm ở `training_manager_rate_percent` (chỉ Admin).',
     example: 'UNISTAFF-c3d4e5f6a7',
   })
   @IsOptional()
   @IsStaffId()
   training_manager_staff_id?: string;
+
+  @ApiPropertyOptional({
+    description:
+      '% trợ cấp quản lý lớp (0–100, tối đa 2 chữ số thập phân) đặt ngay khi tạo lớp. **Chỉ Admin** (#276) — role khác gửi trường này bị 403. Bỏ trống = chưa đặt %, Admin chỉnh sau qua PATCH /class/:id/training-manager.',
+    example: 10,
+    minimum: 0,
+    maximum: 100,
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  training_manager_rate_percent?: number;
 }
 
 /**

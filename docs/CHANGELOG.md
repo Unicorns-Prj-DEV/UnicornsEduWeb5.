@@ -21,6 +21,16 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Tạo lớp kèm % trợ cấp quản lý lớp; sửa lỗi chuyển học sinh nghỉ học (05/12)
+
+#### Added
+
+- **`POST /class` nhận `training_manager_rate_percent`** (0–100, 2 chữ số thập phân), **chỉ Admin** (#276): không nằm trong tập trường của role trưởng nên `assertCreateClassAllowed` trả `403` «… % trợ cấp quản lý lớp». `ClassService.createClass` chuẩn hoá bằng `normalizeTrainingManagerRatePercent` rồi ghi `classes.training_manager_rate_percent`. Web `AddClassPopup`: Admin có ô **% trợ cấp quản lý lớp** cạnh **Quản lý lớp** (khoá khi chưa chọn quản lý, nhận dấu phẩy, sai → toast). Test: `class.service.spec.ts`, `class-write-field-policy.spec.ts`. Docs: `api/class-info-tuition.md`, `pages/admin.md`, `Database Schema.md`.
+
+#### Fixed
+
+- **Chuyển học sinh sang «Nghỉ học» báo «Không được tự chỉnh lương, trợ cấp hoặc thanh toán của chính mình.»** khi người sửa là CSKH của chính học sinh đó (vd Trưởng phòng kiêm CSKH). Nguyên nhân: `EditStudentPopup` luôn gửi lại `customer_care_staff_id` + `customer_care_profit_percent` dù chỉ đổi trạng thái, và guard `assertCanMutateStudentProfile` coi mọi lần gửi là «sửa % của mình». Nay guard so với bản ghi `customer_care_service` hiện tại và chỉ chặn khi CSKH hoặc % **thật sự đổi** (so % theo số nguyên phần trăm×100). Test: `student.service.spec.ts`.
+
 ### Khảo sát & cảnh báo chưa dạy: bỏ cảnh báo giả do gia sư rời lớp / dạy thay (04/12)
 
 #### Fixed

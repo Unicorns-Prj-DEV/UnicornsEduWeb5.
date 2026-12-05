@@ -60,6 +60,7 @@ export const CLASS_WRITE_FIELD_LABELS: Record<string, string> = {
   teacher_ids: 'Gia sư',
   teachers: 'Gia sư',
   training_manager_staff_id: 'Quản lý lớp',
+  training_manager_rate_percent: '% trợ cấp quản lý lớp',
   student_tuition_per_session: 'Học phí',
   student_tuition_per_block: 'Học phí',
   tuition_package_total: 'Học phí',

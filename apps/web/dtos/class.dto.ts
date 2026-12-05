@@ -236,6 +236,8 @@ export interface CreateClassPayload {
     student_ids?: string[];
     /** #274: Quản lý lớp giao ngay khi tạo lớp (Admin / Trưởng ban Đào tạo). */
     training_manager_staff_id?: string;
+    /** #276: % trợ cấp quản lý lớp (0–100) đặt khi tạo lớp — chỉ Admin. */
+    training_manager_rate_percent?: number;
 }
 
 export interface UpdateClassPayload {

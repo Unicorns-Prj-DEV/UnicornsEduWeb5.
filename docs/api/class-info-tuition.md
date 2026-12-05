@@ -36,13 +36,14 @@ Policy: `apps/api/src/class/class-write-field-policy.ts` (`assertCreateClassAllo
 | Thông tin lớp | `name`, `course_id` (môn/loại lớp), `max_students` | ✓ | ✓ | ✓ |
 | Gia sư + Quản lý lớp + lương gia sư | `teacher_ids`, `teachers[]` (trợ cấp riêng, scale riêng, % vận hành), `allowance_per_session_per_student`, `max_allowance_per_session`, `scale_amount`, `training_manager_staff_id` | ✓ | ✓ | 403 |
 | Học phí + học sinh | `student_tuition_per_session`, `student_tuition_per_block`, `tuition_package_total`, `tuition_package_session`, `student_ids` | ✓ | 403 | ✓ |
-| Chỉ Admin | `schedule`, `pricing_mode`, `no_attendance: true`, `status` khác `running` | ✓ | 403 | 403 |
+| Chỉ Admin | `schedule`, `pricing_mode`, `no_attendance: true`, `status` khác `running`, `training_manager_rate_percent` | ✓ | 403 | 403 |
 
 - Người mang cả hai role trưởng được **hợp** hai tập trường.
 - Gửi trường ngoài quyền → `403` liệt kê tên tiếng Việt, vd «Bạn không có quyền tạo lớp với các trường: Học phí, Học sinh.». `undefined`, `null`, mảng rỗng và `no_attendance: false` coi như không gửi.
 - Role khác (Đào tạo/Quản lý lớp, Kế toán, CSKH, gia sư) → `403` «Chỉ Admin, Trưởng ban Đào tạo hoặc Trưởng phòng Sale & CSKH được tạo lớp.».
 - Luật #265: Trưởng ban không tự gán mình làm gia sư (`teacher_ids` / `teachers[].teacher_id`) → `403`. Tự làm Quản lý lớp được (% trợ cấp quản lý lớp vẫn chỉ Admin sửa).
 - `training_manager_staff_id` (mới, chỉ `POST /class`): nhân sự Đào tạo/Trưởng ban/gia sư đang hoạt động (`404` không tồn tại, `400` không hợp lệ); gia sư được gán thì tự cấp role `training` như `PATCH /training-manager/classes/:id`.
+- `training_manager_rate_percent` (05/12, chỉ `POST /class`, **chỉ Admin** — #276): % trợ cấp quản lý lớp 0–100, tối đa 2 chữ số thập phân, ghi thẳng `classes.training_manager_rate_percent`. Bỏ trống = chưa đặt %, sửa sau qua `PATCH /class/:id/training-manager`. Role trưởng gửi → `403` «… % trợ cấp quản lý lớp.». Web chỉ hiện ô này cho Admin và chỉ gửi khi đã chọn Quản lý lớp.
 - `PATCH /class/:id/basic-info` cho role trưởng: chỉ `name`, `course_id`, `max_students`, `status`; gửi `no_attendance`, trợ cấp/scale, `content_access_expires_at` → `403`. `status` dùng để **Mở lại lớp** (`ended → running`); `running → ended` qua route này vẫn `400` (phải dùng `POST /class/:id/end`). Mở lại không khôi phục roster/gia sư/lịch đã đóng. Cách thu học phí, Meet: chỉ Admin. Lịch lớp: route riêng, Admin + hai role trưởng.
 - `POST /class/:id/end`, `PATCH /class/:id/schedule`: response lọc học phí/lương gia sư/số dư ví theo người xem như các route đọc.
 - Response tạo lớp / basic-info lọc theo người xem như các route đọc.

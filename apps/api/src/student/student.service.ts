@@ -917,12 +917,31 @@ export class StudentService {
       return;
     }
 
-    const changesProfitPercent =
-      dto?.customer_care_profit_percent !== undefined;
+    // Form sửa học sinh luôn gửi lại CSKH + % hiện tại (kể cả khi chỉ đổi trạng
+    // thái / thông tin khác) → chỉ coi là "đổi" khi giá trị khác giá trị đang lưu,
+    // tránh chặn nhầm Trưởng phòng Sale & CSKH đang là CSKH của chính học sinh đó.
+    if (
+      dto?.customer_care_staff_id === undefined &&
+      dto?.customer_care_profit_percent === undefined
+    ) {
+      return;
+    }
+    const currentAssignment = await this.prisma.customerCareService.findUnique({
+      where: { studentId },
+      select: { staffId: true, profitPercent: true },
+    });
+    const currentStaffId = currentAssignment?.staffId ?? null;
     const changesCustomerCareStaff =
       dto?.customer_care_staff_id !== undefined &&
-      (dto.customer_care_staff_id ?? null) !==
-        (await this.getAssignedCustomerCareStaffId(studentId));
+      (dto.customer_care_staff_id ?? null) !== currentStaffId;
+    // So theo số nguyên phần trăm (cùng làm tròn 2 chữ số như khi ghi).
+    const toPercentInt = (value: unknown): number | null =>
+      value == null ? null : Math.round(Number(value) * 100);
+    const changesProfitPercent =
+      dto?.customer_care_profit_percent !== undefined &&
+      (changesCustomerCareStaff ||
+        toPercentInt(dto.customer_care_profit_percent) !==
+          toPercentInt(currentAssignment?.profitPercent));
     if (!changesProfitPercent && !changesCustomerCareStaff) {
       return;
     }
@@ -948,20 +967,12 @@ export class StudentService {
       const resultingCustomerCareStaffId =
         dto?.customer_care_staff_id !== undefined
           ? (dto.customer_care_staff_id ?? null)
-          : await this.getAssignedCustomerCareStaffId(studentId);
+          : currentStaffId;
       assertNotEditingOwnCompensation(
         { isAdmin: isStaffAdmin, staffId: staff.id, roles: staff.roles },
         [resultingCustomerCareStaffId],
       );
     }
-  }
-
-  private async getAssignedCustomerCareStaffId(studentId: string) {
-    const assignment = await this.prisma.customerCareService.findUnique({
-      where: { studentId },
-      select: { staffId: true },
-    });
-    return assignment?.staffId ?? null;
   }
 
   /**

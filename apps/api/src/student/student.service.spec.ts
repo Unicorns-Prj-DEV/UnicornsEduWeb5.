@@ -2298,6 +2298,35 @@ describe('StudentService', () => {
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    it('không chặn Trưởng phòng là CSKH của học sinh khi form gửi lại đúng % đang lưu (vd chỉ đổi trạng thái)', async () => {
+      mockPrisma.customerCareService.findUnique.mockResolvedValue({
+        staffId: 'staff-head-1',
+        profitPercent: { toString: () => '0.30', valueOf: () => 0.3 },
+      });
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-head-1',
+        roles: [StaffRole.sale_customer_care_head, StaffRole.customer_care],
+      });
+      const guarded = service as unknown as {
+        assertCanMutateStudentProfile: (
+          studentId: string,
+          dto: Record<string, unknown>,
+          actor: unknown,
+        ) => Promise<void>;
+      };
+
+      await expect(
+        guarded.assertCanMutateStudentProfile(
+          'student-1',
+          {
+            customer_care_staff_id: 'staff-head-1',
+            customer_care_profit_percent: 0.3,
+          },
+          customerCareActor,
+        ),
+      ).resolves.toBeUndefined();
+    });
+
     it('#271: chặn Trưởng phòng tự giao học sinh cho mình kèm %', async () => {
       mockPrisma.staffInfo.findUnique.mockResolvedValue({
         id: 'staff-head-1',
