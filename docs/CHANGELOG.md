@@ -21,6 +21,12 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### LMS: phương án trắc nghiệm dạng «2.», «3)» hiện trống (06/12)
+
+#### Fixed
+
+- Phương án chữ thuần (không phải HTML TipTap) đi nhánh Markdown của `MathContent`; nội dung một dòng như `2.` / `3)` / `- 5` bị hiểu thành danh sách → `<ol start="2"><li></li></ol>`, số nằm ở marker nên học sinh thấy A/B/C/D trống (vd câu «có bao nhiêu phần mềm có ứng dụng AI?» trên LMS IT). Thêm `lib/markdown-lone-line.ts` (`escapeLoneLineListMarker`): nội dung **một dòng** thì escape marker danh sách đầu dòng; markdown nhiều dòng giữ nguyên. Áp mọi chỗ dùng `MathContent` (làm bài, xem lại, ngân hàng câu hỏi). Test: `lib/markdown-lone-line.test.ts`.
+
 ### Tạo lớp kèm % trợ cấp quản lý lớp; sửa lỗi chuyển học sinh nghỉ học (05/12)
 
 #### Added
