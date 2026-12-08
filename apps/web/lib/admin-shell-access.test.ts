@@ -171,6 +171,21 @@ describe("Trang quản trị mặc định đóng (#267)", () => {
     }
   });
 
+  it("12/2026: CSKH sửa Lịch thi / Thành tích / Feedback trên trang chi tiết học sinh", () => {
+    for (const roles of [["customer_care"], ["sale_customer_care_head"], ["admin"]]) {
+      expect(
+        resolveStudentAdminCapabilities(staffProfile(roles), "/staff")
+          .canEditStudentExamsAchievementsAndGallery,
+      ).toBe(true);
+    }
+    for (const roles of [["accountant_income"], ["accountant_expense"], ["training_head"]]) {
+      expect(
+        resolveStudentAdminCapabilities(staffProfile(roles), "/staff")
+          .canEditStudentExamsAchievementsAndGallery,
+      ).toBe(false);
+    }
+  });
+
   it("#272: học phí riêng HS — Kế toán thu sửa, Kế toán chi không", () => {
     expect(
       resolveStudentAdminCapabilities(staffProfile(["accountant_income"]))
