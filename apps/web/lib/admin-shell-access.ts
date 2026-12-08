@@ -18,6 +18,11 @@ export type StudentAdminCapabilities = {
   isCustomerCareReadOnlyView: boolean;
   canManageStudent: boolean;
   canEditStudentProfile: boolean;
+  /**
+   * 12/2026: sửa Lịch thi / Thành tích / Feedback (ảnh) trên trang chi tiết học sinh —
+   * Admin, Trưởng phòng Sale & CSKH, và CSKH (backend giới hạn CSKH ở học sinh mình chăm sóc).
+   */
+  canEditStudentExamsAchievementsAndGallery: boolean;
   canManageCustomerCareAssignment: boolean;
   canCreateWalletQr: boolean;
   canDirectlyAdjustWallet: boolean;
@@ -260,6 +265,7 @@ export function resolveStudentAdminCapabilities(
       isStaffRoute && !access.isAssistant && access.isCustomerCare,
     canManageStudent,
     canEditStudentProfile,
+    canEditStudentExamsAchievementsAndGallery: canEditStudentProfile,
     canManageCustomerCareAssignment: access.isAdmin || access.isAssistant,
     canCreateWalletQr:
       access.isAdmin || access.isAssistant || isCustomerCareStaff,

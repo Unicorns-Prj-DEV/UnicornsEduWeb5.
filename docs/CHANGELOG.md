@@ -21,6 +21,13 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### CSKH xem + sửa Lịch thi / Thành tích / Feedback của học sinh (07/12)
+
+#### Changed
+
+- API `student/:studentId/achievements` và `student/:studentId/gallery`: mọi mutation (tạo/sửa/xoá/reorder/tải-gỡ ảnh) mở thêm cho `customer_care` (`@AllowStaffRolesOnAdminRoutes(SALE_CS_HEAD_ROLE, StaffRole.customer_care)`), service chặn CSKH ở học sinh mình đang chăm sóc (`assertCanManageStudentAccount`, ngoài phạm vi `404`). Kế toán thu vẫn chỉ xem.
+- Web trang chi tiết học sinh (`/admin|/staff/students/:id`): card **Lịch thi** có nút **Thêm/Điều chỉnh lịch thi**; card **Thành tích**, **Feedback** và 2 khối tương ứng trong popup **Chỉnh sửa hồ sơ** bật chỉnh sửa theo capability mới `canEditStudentExamsAchievementsAndGallery` (Admin, Trưởng phòng Sale & CSKH, CSKH). Test: `admin-deny-by-default.spec.ts`, `rbac-mutation-metadata.spec.ts`, `lib/admin-shell-access.test.ts`.
+
 ### LMS: phương án trắc nghiệm dạng «2.», «3)» hiện trống (06/12)
 
 #### Fixed

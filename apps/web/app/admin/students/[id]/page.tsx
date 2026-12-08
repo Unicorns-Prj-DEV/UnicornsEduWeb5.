@@ -136,6 +136,7 @@ export default function AdminStudentDetailPage() {
         isCustomerCareReadOnlyView,
         canManageStudent,
         canEditStudentProfile,
+        canEditStudentExamsAchievementsAndGallery,
         canManageCustomerCareAssignment,
         canCreateWalletQr,
         canDirectlyAdjustWallet,
@@ -430,7 +431,7 @@ export default function AdminStudentDetailPage() {
                     onClose={() => setEditPopupOpen(false)}
                     student={student}
                     canManageCustomerCareAssignment={canManageCustomerCareAssignment}
-                    canEditAchievementsAndGallery={canManageStudent}
+                    canEditAchievementsAndGallery={canEditStudentExamsAchievementsAndGallery}
                 />
             ) : null}
             {canManageStudent ? (
@@ -804,6 +805,7 @@ export default function AdminStudentDetailPage() {
                                 className="min-w-0"
                                 key={student.id}
                                 studentId={student.id}
+                                editable={canEditStudentExamsAchievementsAndGallery}
                             />
                         </div>
 
@@ -898,7 +900,7 @@ export default function AdminStudentDetailPage() {
                                     mode: "admin",
                                     studentId: student.id,
                                 }}
-                                editable={canManageStudent}
+                                editable={canEditStudentExamsAchievementsAndGallery}
                                 heading=""
                             />
                         </StudentInfoCard>
@@ -906,7 +908,7 @@ export default function AdminStudentDetailPage() {
                         <StudentInfoCard title="Feedback">
                             <StudentGalleryEditor
                                 studentId={student.id}
-                                editable={canManageStudent}
+                                editable={canEditStudentExamsAchievementsAndGallery}
                                 heading=""
                             />
                         </StudentInfoCard>

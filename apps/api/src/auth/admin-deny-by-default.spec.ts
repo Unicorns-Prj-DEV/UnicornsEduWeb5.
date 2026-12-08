@@ -25,6 +25,8 @@ import { NotificationController } from '../notification/notification.controller'
 import { QuestionController } from '../question/question.controller';
 import { RegulationController } from '../regulation/regulation.controller';
 import { SessionController } from '../session/session.controller';
+import { StudentAchievementController } from '../achievements/achievement.controller';
+import { StudentGalleryController } from '../student-gallery/student-gallery.controller';
 import { StaffController } from '../staff/staff.controller';
 import { StudentController } from '../student/student.controller';
 import { SurveysController } from '../class/surveys.controller';
@@ -871,6 +873,52 @@ describe('Admin routes deny-by-default (#267)', () => {
           ).rejects.toBeInstanceOf(ForbiddenException);
         },
       );
+    });
+  });
+
+  describe('12/2026 CSKH xem + sửa Lịch thi / Thành tích / Feedback học sinh', () => {
+    const studentShowcaseRoutes: [ControllerClass, string][] = [
+      [StudentController, 'getStudentExamSchedules'],
+      [StudentController, 'updateStudentExamSchedules'],
+      ...[
+        'list',
+        'create',
+        'update',
+        'remove',
+        'reorder',
+        'uploadImage',
+        'deleteImage',
+      ].flatMap((methodName): [ControllerClass, string][] => [
+        [StudentAchievementController, methodName],
+        [StudentGalleryController, methodName],
+      ]),
+    ];
+
+    it.each(studentShowcaseRoutes)(
+      'CSKH vào được %p.%s (service giới hạn học sinh mình chăm sóc)',
+      async (controller, methodName) => {
+        await expect(
+          asStaff(controller, methodName, [StaffRole.customer_care]),
+        ).resolves.toBe(true);
+      },
+    );
+
+    it.each(studentShowcaseRoutes)(
+      'Trưởng phòng vẫn vào được %p.%s',
+      async (controller, methodName) => {
+        await expect(asAssistant(controller, methodName)).resolves.toBe(true);
+      },
+    );
+
+    it.each(
+      studentShowcaseRoutes.filter(
+        ([, methodName]) =>
+          methodName !== 'list' && methodName !== 'getStudentExamSchedules',
+      ),
+    )('Kế toán thu chỉ xem, bị 403 ở %p.%s', async (controller, methodName) => {
+      await expect(
+        asStaff(controller, methodName, [StaffRole.accountant_income]),
+      ).rejects.toBeInstanceOf(ForbiddenException);
     });
   });
 
