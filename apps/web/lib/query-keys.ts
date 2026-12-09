@@ -160,6 +160,13 @@ export const sharedMaterialKeys = {
     [...sharedMaterialKeys.all, "question-usage", questionId] as const,
 };
 
+/** Câu lớn của một tiết (thực hành hoặc ôn nhẹ) — hồ sơ JP. */
+export const compoundQuestionKeys = {
+  all: ["compound-question"] as const,
+  list: (lessonId: string) =>
+    [...compoundQuestionKeys.all, "list", lessonId] as const,
+};
+
 export const practiceLessonQuestionKeys = {
   all: ["practice-lesson-question"] as const,
   list: (lessonId: string) =>

@@ -21,6 +21,16 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### JP: Câu lớn / Ý trong tiết (10/12)
+
+- **Prisma / migration `20261210090000_compound_questions`:** bảng `compound_questions` (câu lớn thuộc tiết: `prompt`, `order`, `points`); cột `compound_id` ở `question_links` và `lesson_quizzes` (cascade); `attempt_answers.compound_id` + `compound_prompt` (snapshot). Chỉ thêm bảng/cột nullable — tiết và lượt cũ không đổi. ADR `docs/adr/2026-12-10-compound-questions.md`.
+- **Hồ sơ:** cờ `compoundQuestions` (JP `true`), lộ ở `GET /public/app-config`.
+- **API:** `GET/POST/PATCH/DELETE /lessons/:lessonId/compound-questions`, `PUT /lessons/:lessonId/layout` (ghi bố cục cả tiết, kiểm toàn vẹn); thêm `compoundId?` khi thêm câu vào tiết thực hành / ôn nhẹ. Ôn nhẹ trả `label` + `compound`. Bài làm: đánh số 3.1, 3.2, Đảo câu xáo câu lớn như khối và xáo cả ý; điểm câu lớn theo trọng số trong tiết, chia cho ý theo trọng số tương đối. Thống kê thêm `label`, `compoundId` từng câu và `compounds[]` (điểm đạt câu lớn).
+- **Web soạn:** tiết thực hành có nút **Thêm câu lớn**, thẻ câu lớn (sửa yêu cầu/trọng số, lên/xuống, gỡ cùng ý, thêm ý từ ngân hàng), đưa câu lẻ vào/ra câu lớn. Ôn nhẹ của tiết lý thuyết có panel bố cục câu lớn (`QuizCompoundPanel`, không trọng số).
+- **Web học sinh / phía dạy:** trang làm bài và xem bài làm gộp mỗi câu lớn thành một khối chung bọc yêu cầu + mọi ý (`CompoundBlock`, ý bên trong là thẻ gọn `nested`; ghép đoạn bằng `compoundSegments`), nhãn "Câu 3.1", lưới câu theo nhãn; ôn nhẹ học sinh cũng vậy. Trang kết quả thêm khối **Điểm đạt theo câu lớn**.
+- **Web soạn — dialog Thêm câu vào tiết thực hành:** mỗi câu mặc định thu gọn (~2 dòng, mờ dần), bấm vào đề hoặc **Xem chi tiết** để mở đủ đề + phương án (tô đáp án đúng) / đáp án ô trống (`CollapsibleQuestionPreview`). Dialog rộng hơn (`4xl`); ô **Chuyên đề** thành combobox gõ để lọc (`UpgradedSelect searchable`, lọc không dấu). Danh sách câu của tiết thực hành mặc định chế độ **Gọn** (trước là Đầy đủ).
+- **Test:** jest `compound-layout`, `compound-question.service` (setLayout); vitest `practice-units` (bố cục câu lớn), `exam-layout` (đánh số câu lớn).
+
 ### Tạo buổi lệch lịch → hỏi «có phải buổi bù» và tạo buổi bù ngay (09/12)
 
 - **API mới:** `GET /staff-ops/classes/:classId/sessions/schedule-match` (buổi dự định có khớp lịch cố định / lịch bù không) và `POST /staff-ops/classes/:id/makeup-sessions` (một request: giải trình nếu chưa có + buổi bù đúng ngày/giờ **chỉ lưu DB, không gọi Google Calendar** + buổi học link `linkedSessionId`, lỗi bước sau thì hoàn tác).
