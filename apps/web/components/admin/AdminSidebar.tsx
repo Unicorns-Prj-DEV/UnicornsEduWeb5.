@@ -59,12 +59,8 @@ const MENU_ITEMS: {
   { href: "/admin/students", label: "Học sinh", icon: <IconStudents /> },
   { href: "/admin/costs", label: "Chi phí", icon: <IconCosts /> },
   { href: "/admin/lesson-plans", label: LESSON_PLAN_LABEL, icon: <IconLessonPlans /> },
-  {
-    href: "/admin/lesson-task-progress-reports",
-    label: "Báo cáo tiến độ",
-    icon: <IconLessonPlans />,
-    adminOnly: true,
-  },
+  // "Báo cáo tiến độ" (/admin/lesson-task-progress-reports) tạm ẩn khỏi sidebar:
+  // flow chưa hoàn thiện (nhân sự giáo án HSG chưa nộp được báo cáo). Route vẫn giữ.
   { href: "/admin/calendar", label: "Lịch", icon: <IconCalendar /> },
   {
     href: "/admin/system-settings",
