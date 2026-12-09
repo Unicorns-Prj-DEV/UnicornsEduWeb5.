@@ -21,6 +21,10 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Web: card Lịch thi học sinh (10/12)
+
+- Nút **Điều chỉnh lịch thi / Thêm lịch thi** nằm cùng hàng với tiêu đề card (prop mới `action` của `StudentInfoCard`, dùng được cho mọi card thông tin học sinh).
+
 ### JP: Câu lớn / Ý trong tiết (10/12)
 
 - **Prisma / migration `20261210090000_compound_questions`:** bảng `compound_questions` (câu lớn thuộc tiết: `prompt`, `order`, `points`); cột `compound_id` ở `question_links` và `lesson_quizzes` (cascade); `attempt_answers.compound_id` + `compound_prompt` (snapshot). Chỉ thêm bảng/cột nullable — tiết và lượt cũ không đổi. ADR `docs/adr/2026-12-10-compound-questions.md`.
