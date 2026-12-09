@@ -21,6 +21,12 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Ngân hàng câu hỏi: tab Bộ câu hỏi / Câu hỏi lẻ + infinite scroll (09/12)
+
+- **Web `QuestionBankTab`:** instance bật `sharedMaterials` chia danh sách thành 2 tab shadcn **Bộ câu hỏi (n)** / **Câu hỏi lẻ** (mặc định tab Bộ), thay cho việc xếp bộ trên câu lẻ ở trang 1.
+- **Infinite scroll:** câu lẻ chuyển từ phân trang Trước/Sau sang `useInfiniteQuery` (20/lượt, `take+1`); tab Bộ hiện dần 12 thẻ/lượt khi cuộn (dữ liệu bộ đã tải hết). Đổi bộ lọc → về lượt đầu.
+- **Component mới `components/ui/InfiniteScrollSentinel.tsx`:** sentinel `IntersectionObserver` dùng lại được (`hasMore`, `loading`, `itemCount`, `onReachEnd`).
+
 ### UNIOJ: Combo PRE — một lớp liên kết nhiều lớp OJ (09/12)
 
 - **Prisma / migration `20261209090000_class_unioj_organization_urls`:** thêm `classes.unioj_organization_urls` (`TEXT[]`, mặc định `{}`), chép link cũ `unioj_organization_url` sang. Cột cũ deprecated, giữ một bản phát hành (expand/contract) để container cũ chạy được lúc deploy, xoá ở bản sau.
