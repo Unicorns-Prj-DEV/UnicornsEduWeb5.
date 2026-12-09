@@ -31,6 +31,7 @@ jest.mock('src/storage/image-watermark', () => ({
 
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Logger,
   NotFoundException,
@@ -76,6 +77,7 @@ describe('StudentService', () => {
       updateMany: jest.fn(),
       count: jest.fn(),
       findMany: jest.fn(),
+      findFirst: jest.fn(),
     },
     studentAchievement: {
       count: jest.fn(),
@@ -2677,6 +2679,172 @@ describe('StudentService', () => {
         ['student-1'],
       );
       expect(mockPrisma.studentInfo.update).not.toHaveBeenCalled();
+    });
+  });
+  describe('10/12/2026 linkUniojAccount: ghép tài khoản UNIOJ có sẵn (8.7 A)', () => {
+    const uniojStudentSync = {
+      linkAvailable: true,
+      enabled: false,
+      linkExistingAccount: jest.fn(),
+      enqueueAccessSync: jest.fn(),
+    };
+    const actor = {
+      userId: 'admin-1',
+      userEmail: 'admin@example.com',
+      roleType: UserRole.admin,
+    };
+    let itService: StudentService;
+
+    beforeEach(() => {
+      uniojStudentSync.linkAvailable = true;
+      uniojStudentSync.enabled = false;
+      uniojStudentSync.linkExistingAccount.mockReset();
+      uniojStudentSync.enqueueAccessSync.mockReset();
+      itService = new StudentService(
+        mockPrisma as never,
+        actionHistoryService as never,
+        googleCalendarService as never,
+        sePayService as never,
+        configService as never,
+        mailService as never,
+        notificationService as never,
+        authIdentityCacheService as never,
+        uniojStudentSync as never,
+      );
+      mockPrisma.studentInfo.findUnique.mockResolvedValue({
+        id: 'UNIST-0123456789',
+        fullName: 'Nguyễn Văn Minh',
+        uniojUsername: null,
+      });
+      mockPrisma.studentInfo.findFirst.mockResolvedValue(null);
+      mockPrisma.studentInfo.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it('gọi UNIOJ, lưu username UNIOJ trả về, ghi lệnh quyền + lịch sử', async () => {
+      uniojStudentSync.enabled = true;
+      uniojStudentSync.linkExistingAccount.mockResolvedValue({
+        username: 'Minh.Nguyen',
+        created: true,
+      });
+
+      const result = await itService.linkUniojAccount(
+        'UNIST-0123456789',
+        '  minh.nguyen ',
+      );
+
+      expect(uniojStudentSync.linkExistingAccount).toHaveBeenCalledWith(
+        'UNIST-0123456789',
+        'minh.nguyen',
+        'Nguyễn Văn Minh',
+      );
+      expect(mockPrisma.studentInfo.findFirst).toHaveBeenCalledWith({
+        where: {
+          id: { not: 'UNIST-0123456789' },
+          uniojUsername: { equals: 'minh.nguyen', mode: 'insensitive' },
+        },
+        select: { fullName: true },
+      });
+      expect(mockPrisma.studentInfo.updateMany).toHaveBeenCalledWith({
+        where: { id: 'UNIST-0123456789', uniojUsername: null },
+        data: { uniojUsername: 'Minh.Nguyen' },
+      });
+      expect(uniojStudentSync.enqueueAccessSync).toHaveBeenCalledWith(
+        mockPrisma,
+        ['UNIST-0123456789'],
+      );
+      expect(result).toEqual({
+        studentId: 'UNIST-0123456789',
+        uniojUsername: 'Minh.Nguyen',
+        created: true,
+        accessSyncQueued: true,
+      });
+    });
+
+    it('ghi lịch sử thao tác khi có người thao tác', async () => {
+      uniojStudentSync.linkExistingAccount.mockResolvedValue({
+        username: 'minh.nguyen',
+        created: false,
+      });
+      jest
+        .spyOn(itService as never, 'assertCanMutateStudentProfile' as never)
+        .mockResolvedValue(undefined as never);
+
+      const result = await itService.linkUniojAccount(
+        'UNIST-0123456789',
+        'minh.nguyen',
+        actor,
+      );
+
+      expect(result.accessSyncQueued).toBe(false);
+      expect(actionHistoryService.recordUpdate).toHaveBeenCalledWith(
+        mockPrisma,
+        {
+          actor,
+          entityType: 'student',
+          entityId: 'UNIST-0123456789',
+          description: 'Ghép tài khoản UNIOJ có sẵn',
+          beforeValue: { uniojUsername: null },
+          afterValue: { uniojUsername: 'minh.nguyen' },
+        },
+      );
+    });
+
+    it('hồ sơ đã có tài khoản UNIOJ → 409, không gọi UNIOJ', async () => {
+      mockPrisma.studentInfo.findUnique.mockResolvedValue({
+        id: 'UNIST-0123456789',
+        fullName: 'Nguyễn Văn Minh',
+        uniojUsername: 'minh',
+      });
+
+      await expect(
+        itService.linkUniojAccount('UNIST-0123456789', 'minh.nguyen'),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(uniojStudentSync.linkExistingAccount).not.toHaveBeenCalled();
+    });
+
+    it('username đã gắn học sinh khác trên LMS → 409, không gọi UNIOJ', async () => {
+      mockPrisma.studentInfo.findFirst.mockResolvedValue({
+        fullName: 'Trần Thị B',
+      });
+
+      await expect(
+        itService.linkUniojAccount('UNIST-0123456789', 'minh.nguyen'),
+      ).rejects.toThrow('đã gắn với học sinh Trần Thị B');
+      expect(uniojStudentSync.linkExistingAccount).not.toHaveBeenCalled();
+    });
+
+    it('không phải instance IT → 400', async () => {
+      uniojStudentSync.linkAvailable = false;
+
+      await expect(
+        itService.linkUniojAccount('UNIST-0123456789', 'minh.nguyen'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockPrisma.studentInfo.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('UNIOJ từ chối → không ghi LMS', async () => {
+      uniojStudentSync.linkExistingAccount.mockRejectedValue(
+        new BadRequestException('Không có tài khoản UNIOJ tên «minh.nguyen».'),
+      );
+
+      await expect(
+        itService.linkUniojAccount('UNIST-0123456789', 'minh.nguyen'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockPrisma.studentInfo.updateMany).not.toHaveBeenCalled();
+      expect(uniojStudentSync.enqueueAccessSync).not.toHaveBeenCalled();
+    });
+
+    it('hồ sơ vừa được gắn ở thao tác khác → 409, không ghi lệnh', async () => {
+      uniojStudentSync.linkExistingAccount.mockResolvedValue({
+        username: 'minh.nguyen',
+        created: false,
+      });
+      mockPrisma.studentInfo.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        itService.linkUniojAccount('UNIST-0123456789', 'minh.nguyen'),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(uniojStudentSync.enqueueAccessSync).not.toHaveBeenCalled();
     });
   });
 });

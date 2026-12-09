@@ -467,6 +467,7 @@
   - `GET /student/:id`
     - `staff.sale_customer_care_head` giữ quyền admin-like như cũ; `staff.accountant_income` đọc được để mở link tài chính/học sinh; `staff.customer_care` chỉ đọc được khi `customer_care_service.student_id` trỏ đúng về staff hiện tại
   - `PATCH /student/:id/email-verified` (16/11)
+  - `POST /student/:id/unioj-link` (10/12, chỉ IT: ghép tài khoản UNIOJ có sẵn, CSKH chỉ học sinh mình chăm sóc)
     - body `{ email_verified: boolean }`. `staff.sale_customer_care_head` dùng được cho mọi học sinh; `staff.customer_care` chỉ cho học sinh mình phụ trách (ngoài phạm vi `404`); hồ sơ chưa có tài khoản `400`. Ghi lịch sử thao tác, invalidate auth cache.
   - `GET /student/:id/wallet-sepay-static-qr`
     - `staff.sale_customer_care_head` xem QR SePay tĩnh cho học sinh xem được; `staff.customer_care` chỉ xem được khi học sinh đang thuộc CSKH của chính staff hiện tại. `accountant_income` không gọi endpoint QR. QR note là `[SEPAY_TRANSFER_NOTE_PREFIX] UNIST-[0-9a-f]{10}` và không chứa số tiền/class id/tên lớp; webhook reconcile theo student id ở đầu nội dung và vẫn tương thích marker `NAPVI`, `UNICL-*`, `LOP ...` cũ. Không role staff nào được gọi `PATCH /student/update-student-account-balance` để chỉnh thẳng số dư.

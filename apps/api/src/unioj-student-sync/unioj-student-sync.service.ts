@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -280,6 +281,86 @@ export class UniojStudentSyncService {
       return await this.client.createStudent(input);
     } catch (error) {
       throw this.toHttpError(error, 'tạo tài khoản');
+    }
+  }
+
+  /**
+   * Ghép được tài khoản UNIOJ có sẵn khi là instance IT, **không** phụ thuộc công tắc
+   * `UNIOJ_STUDENT_SYNC_ENABLED`: lệnh `link` không đổi role / lớp / mật khẩu nên vận hành
+   * ghép trước lúc bật đồng bộ được. Quyền OJ chỉ đổi khi công tắc bật (lệnh `sync_access`).
+   */
+  get linkAvailable(): boolean {
+    return this.lmsProfile.isIt;
+  }
+
+  /**
+   * 8.7 hướng A: gắn `external_id` (mã hồ sơ học sinh) vào tài khoản UNIOJ học sinh tự tạo
+   * từ trước. Gọi lại cùng cặp là idempotent (`created: false`). Lỗi → HttpException.
+   */
+  async linkExistingAccount(
+    externalId: string,
+    username: string,
+    fullName: string,
+  ): Promise<{ username: string; created: boolean }> {
+    if (!this.linkAvailable) {
+      throw new BadRequestException(
+        'Chỉ instance IT mới ghép được tài khoản UNIOJ.',
+      );
+    }
+    if (!UNIOJ_USERNAME_PATTERN.test(username)) {
+      throw new BadRequestException(UNIOJ_USERNAME_RULE);
+    }
+    if (!UNIOJ_EXTERNAL_ID_PATTERN.test(externalId)) {
+      throw new BadRequestException('Mã học sinh không hợp lệ để ghép UNIOJ.');
+    }
+    this.assertConfigured();
+    try {
+      const data = await this.client.linkStudent(externalId, {
+        username,
+        full_name: fullName,
+      });
+      return {
+        username: data.username || username,
+        created: data.created !== false,
+      };
+    } catch (error) {
+      const mapped =
+        error instanceof UniojStudentSyncError
+          ? this.mapLinkError(error, username)
+          : null;
+      if (mapped) {
+        this.logger.warn(
+          `UNIOJ ghép tài khoản: ${(error as Error).message}`,
+        );
+        throw mapped;
+      }
+      throw this.toHttpError(error, 'ghép tài khoản');
+    }
+  }
+
+  private mapLinkError(
+    error: UniojStudentSyncError,
+    username: string,
+  ): HttpException | null {
+    switch (error.code) {
+      case 'USER_NOT_FOUND':
+        return new BadRequestException(
+          `Không có tài khoản UNIOJ tên «${username}». Kiểm tra lại tên đăng nhập trên OJ.`,
+        );
+      case 'USERNAME_LINKED':
+        return new ConflictException(
+          `Tài khoản UNIOJ «${username}» đã gắn với một học sinh khác.`,
+        );
+      case 'EXTERNAL_ID_LINKED':
+        return new ConflictException(
+          'Học sinh này đã gắn với một tài khoản UNIOJ khác trên OJ. Liên hệ UNIOJ kiểm tra.',
+        );
+      case 'ACCOUNT_NOT_ALLOWED':
+        return new BadRequestException(
+          `«${username}» là tài khoản nhân viên / admin trên UNIOJ, không ghép được.`,
+        );
+      default:
+        return null;
     }
   }
 

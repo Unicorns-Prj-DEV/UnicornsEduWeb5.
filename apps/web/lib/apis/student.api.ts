@@ -3,6 +3,8 @@ import type {
   CreateStudentPayload,
   PlaceStudentTrialClassPayload,
   SetStudentEmailVerifiedResult,
+  LinkStudentUniojAccountPayload,
+  LinkStudentUniojAccountResult,
   StudentAssignableUser,
   StudentDetail,
   StudentExamScheduleItem,
@@ -171,6 +173,17 @@ export async function updateStudentStatus(
 }
 
 /** 16/11: bật/tắt «Email đã xác thực» (Admin, Trưởng phòng Sale & CSKH, CSKH phụ trách). */
+export async function linkStudentUniojAccount(
+  id: string,
+  payload: LinkStudentUniojAccountPayload,
+): Promise<LinkStudentUniojAccountResult> {
+  const response = await api.post<LinkStudentUniojAccountResult>(
+    `/student/${encodeURIComponent(id)}/unioj-link`,
+    payload,
+  );
+  return response.data;
+}
+
 export async function setStudentEmailVerified(
   id: string,
   emailVerified: boolean,

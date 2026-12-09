@@ -67,6 +67,7 @@ import {
   UpdateStudentDto,
   UpdateStudentStatusDto,
   SetStudentEmailVerifiedDto,
+  LinkStudentUniojAccountDto,
 } from 'src/dtos/student.dto';
 import {
   StudentLandingAchievementsQueryDto,
@@ -805,6 +806,52 @@ export class StudentController {
         roleType: user.roleType,
       },
     );
+  }
+
+  @Post(':id/unioj-link')
+  @AllowStaffRolesOnAdminRoutes(SALE_CS_HEAD_ROLE, StaffRole.customer_care)
+  @ApiOperation({
+    summary: 'Ghép tài khoản UNIOJ có sẵn vào hồ sơ học sinh',
+    description:
+      'Instance IT (8.7 hướng A): gọi UNIOJ `POST /api/partner-students/<id>/link/` gắn mã hồ sơ vào tài khoản học sinh tự tạo trên OJ (không đổi mật khẩu / role / lớp), lưu `uniojUsername`, rồi ghi lệnh đồng bộ quyền OJ khi công tắc `UNIOJ_STUDENT_SYNC_ENABLED` bật. Ghép được cả khi công tắc tắt. Admin, Trưởng phòng Sale & CSKH: mọi học sinh; CSKH: chỉ học sinh mình là Người chăm sóc.',
+  })
+  @ApiParam({ name: 'id', description: 'Student ID' })
+  @ApiBody({ type: LinkStudentUniojAccountDto })
+  @ApiResponse({
+    status: 201,
+    description:
+      '`{ studentId, uniojUsername, created, accessSyncQueued }`. `created: false` = cặp này đã gắn từ trước trên UNIOJ.',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Sai luật username / không có tài khoản UNIOJ tên này / tài khoản nhân viên-admin UNIOJ / không phải instance IT.',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized.' })
+  @ApiResponse({ status: 403, description: 'Forbidden.' })
+  @ApiResponse({
+    status: 404,
+    description: 'Student not found (kể cả CSKH không phụ trách học sinh).',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Hồ sơ đã có tài khoản UNIOJ / username đã gắn học sinh khác (LMS hoặc UNIOJ) / mã hồ sơ đã gắn tài khoản UNIOJ khác.',
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'UNIOJ không phản hồi hoặc chưa cấu hình UNIOJ_API_KEY.',
+  })
+  async linkUniojAccount(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', new ParseStudentIdPipe()) id: string,
+    @Body() body: LinkStudentUniojAccountDto,
+  ) {
+    return this.studentService.linkUniojAccount(id, body.username, {
+      userId: user.id,
+      userEmail: user.email,
+      roleType: user.roleType,
+    });
   }
 
   @Get(':id/wallet-history')

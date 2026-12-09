@@ -568,4 +568,85 @@ describe('UNIOJ access (quy trình học sinh 07/12)', () => {
       });
     });
   });
+  describe('linkExistingAccount (8.7 A, 10/12)', () => {
+    const env: Record<string, string | undefined> = {};
+    const config = { get: (key: string) => env[key] };
+    const client = { isConfigured: true, linkStudent: jest.fn() };
+    const profile = { isIt: true };
+    const service = new UniojStudentSyncService(
+      {} as never,
+      client as never,
+      profile as never,
+      config as never,
+    );
+    beforeEach(() => {
+      client.linkStudent.mockReset();
+      profile.isIt = true;
+    });
+
+    it('ghép được khi công tắc đồng bộ tắt; trả username UNIOJ', async () => {
+      client.linkStudent.mockResolvedValue({
+        external_id: 'UNIST-0123456789',
+        username: 'Minh.Nguyen',
+        created: true,
+      });
+
+      expect(service.enabled).toBe(false);
+      await expect(
+        service.linkExistingAccount(
+          'UNIST-0123456789',
+          'minh.nguyen',
+          'Nguyễn Văn Minh',
+        ),
+      ).resolves.toEqual({ username: 'Minh.Nguyen', created: true });
+      expect(client.linkStudent).toHaveBeenCalledWith('UNIST-0123456789', {
+        username: 'minh.nguyen',
+        full_name: 'Nguyễn Văn Minh',
+      });
+    });
+
+    it('200 created: false (đã gắn từ trước) → created false', async () => {
+      client.linkStudent.mockResolvedValue({ created: false });
+      await expect(
+        service.linkExistingAccount('UNIST-0123456789', 'minh', 'A'),
+      ).resolves.toEqual({ username: 'minh', created: false });
+    });
+
+    it('sai luật username → 400, không gọi UNIOJ', async () => {
+      await expect(
+        service.linkExistingAccount('UNIST-0123456789', 'a b', 'A'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(client.linkStudent).not.toHaveBeenCalled();
+    });
+
+    it('không phải IT → 400', async () => {
+      profile.isIt = false;
+      await expect(
+        service.linkExistingAccount('UNIST-0123456789', 'minh', 'A'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it.each([
+      [404, 'USER_NOT_FOUND', 400, 'Không có tài khoản UNIOJ tên «minh»'],
+      [409, 'USERNAME_LINKED', 409, 'đã gắn với một học sinh khác'],
+      [409, 'EXTERNAL_ID_LINKED', 409, 'Liên hệ UNIOJ kiểm tra'],
+      [409, 'ACCOUNT_NOT_ALLOWED', 400, 'nhân viên / admin'],
+      [503, null, 503, 'Hệ thống OJ đang lỗi'],
+    ])(
+      'UNIOJ %s %s → HTTP %s',
+      async (httpStatus, code, expectedStatus, message) => {
+        client.linkStudent.mockRejectedValue(
+          new UniojStudentSyncError('x', httpStatus, code),
+        );
+        const error = await service
+          .linkExistingAccount('UNIST-0123456789', 'minh', 'A')
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(HttpException);
+        expect((error as HttpException).getStatus()).toBe(expectedStatus);
+        expect(JSON.stringify((error as HttpException).getResponse())).toContain(
+          message,
+        );
+      },
+    );
+  });
 });

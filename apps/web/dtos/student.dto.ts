@@ -324,6 +324,26 @@ export interface PlaceStudentTrialClassPayload {
 }
 
 /** Response `PATCH /student/:id/email-verified`. */
+/** Luật username UNIOJ (khớp backend `UNIOJ_USERNAME_PATTERN`). */
+export const UNIOJ_USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,50}$/;
+export const UNIOJ_USERNAME_RULE =
+  "Tên đăng nhập 3–50 ký tự, chỉ gồm chữ không dấu, số, dấu chấm (.), gạch dưới (_) hoặc gạch ngang (-).";
+
+/** Body POST /student/:id/unioj-link (instance IT, ghép tài khoản UNIOJ có sẵn). */
+export interface LinkStudentUniojAccountPayload {
+  username: string;
+}
+
+export interface LinkStudentUniojAccountResult {
+  studentId: string;
+  /** Username đúng như UNIOJ lưu (có thể khác hoa thường so với ô nhập). */
+  uniojUsername: string;
+  /** false = cặp này đã gắn từ trước trên UNIOJ. */
+  created: boolean;
+  /** true = công tắc đồng bộ đang bật, quyền OJ của em được đồng bộ ngay. */
+  accessSyncQueued: boolean;
+}
+
 export interface SetStudentEmailVerifiedResult {
   studentId: string;
   userId: string;
