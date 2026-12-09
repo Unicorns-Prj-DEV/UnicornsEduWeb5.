@@ -156,6 +156,11 @@
    ========================================================================== */
 
 @theme inline {
+  /* Font: --font-jp (UD Digi Kyokasho, unicode-range chỉ ký tự Nhật — app/layout.tsx)
+     đứng đầu để thắng font hệ thống cho chữ Nhật; chữ Việt/Latin rơi xuống system UI như cũ. */
+  --font-sans: var(--font-jp), ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+
   /* Backgrounds */
   --color-bg-primary: var(--ue-bg-primary);
   --color-bg-secondary: var(--ue-bg-secondary);

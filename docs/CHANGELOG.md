@@ -29,6 +29,16 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 - **Web `ClassUniojLinkCard`:** danh sách ô link + nút **Thêm lớp OJ** / ✕ xoá dòng, báo lỗi từng dòng (sai dạng, trùng lớp OJ); card hiện mọi link. Logic kiểm ở `apps/web/lib/unioj-organization-url.ts` (+ vitest).
 - **Test:** jest `updateClassUniojLink` (nhiều link, dạng cũ, role xoá link, 400 trống/sai/quá 10, không đổi → không ghi lịch sử), `computeUniojAccess` Combo PRE, `normalizeUniojOrganizationUrls`; chạy thử service trên DB local rồi trả lớp về như cũ.
 
+### Web: font tiếng Nhật UD Digi Kyokasho (教科書体) (09/12)
+
+#### Changed
+- **Chữ Nhật trên web dùng UD Digi Kyokasho N** (yêu cầu bộ phận JP): `next/font/local` trong `app/layout.tsx`, file `app/fonts/UDDigiKyokashoN-{R,B}.jp.woff2` (R = 400, B = 700; 600 dùng B). File subset chỉ glyph Nhật (~1,9 MB / ~2,2 MB) và `unicode-range` cùng dải → chữ Việt/Latin không đổi, trang không có chữ Nhật không tải font; `preload: false`, `adjustFontFallback: false`.
+- `--font-sans` (`globals.css`, `@theme inline`) = `var(--font-jp), ui-sans-serif, system-ui, …`; class biến `next/font` chuyển từ `<body>` lên `<html>` (preflight Tailwind đặt font ở `html`).
+- **License:** font Morisawa đi kèm Windows (fsType 4 — preview & print); self-host là quyết định của team. Ghi tại `docs/UI-Schema.md` › Font chữ.
+
+#### Verified
+- `next build` pass. Chrome DevTools trên bản build: body `font-family` = `udKyokasho, ui-sans-serif, …`; trang không chữ Nhật 0 request font; trang có chữ Nhật tải R + B, `document.fonts` `loaded`; chữ Việt cạnh chữ Nhật giữ font hệ thống.
+
 ### Quản lý lớp: bắt buộc % trợ cấp khi giao + Trưởng ban Đào tạo sửa % (09/12)
 
 #### Fixed
