@@ -21,6 +21,22 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Quản lý lớp: bắt buộc % trợ cấp khi giao + Trưởng ban Đào tạo sửa % (09/12)
+
+#### Fixed
+- **Không còn gán Quản lý lớp với % trống.** Trước đây `POST /class` và `PATCH /class/:id/training-manager` chỉ kiểm % trong 0–100, cho phép quản lý có mặt mà % `null` → buổi học tạo trong lúc đó có snapshot QLL rỗng (`computeTrainingManagerSessionSnapshot` trả null khi % ≤ 0), quản lý không nhận trợ cấp; đặt % sau không tính lại buổi cũ. Ca thật: VIP24 (JP, lớp tạo trước khi form tạo lớp có ô %), BASIC 25 (IT, giao 08/08 với % trống, 3% đặt ~20/09). Giờ `assertTrainingManagerRateRequired` (`training-manager/class-manager-allowance-policy.ts`) trả `400` «Phải nhập % trợ cấp quản lý lớp (lớn hơn 0) khi giao Quản lý lớp.» khi giá trị **cuối** có quản lý mà % trống/≤ 0 (gồm giao vào lớp đang % trống, xoá % khi còn quản lý).
+- Backfill production 09/12: **JP** buổi `8e38a889-10c1-4ce5-9343-29fb92ec98cb` (VIP24, 05/12, học phí 275.000đ) ghi snapshot QLL `UNISTAFF-65e99302d8`, 5%, 13.750đ, `pending` (UPDATE có điều kiện `training_manager_staff_id IS NULL`). **IT** BASIC 25 (12 buổi, 189.001đ) quyết định **không** backfill.
+
+#### Changed
+- **Trưởng ban Đào tạo sửa % trợ cấp quản lý lớp** (nới từ #276 chỉ-Admin): `canEditClassManagerAllowanceRate` = Admin ∪ `training_head`; áp cho `PATCH /class/:id/training-manager`, `PATCH /training-manager/staff/:staffId/sessions/:sessionId/rate` và `training_manager_rate_percent` khi `POST /class` (thêm vào `TRAINING_HEAD_CREATE_FIELDS`). Không sửa % của chính mình (`assertNotEditingOwnCompensation`) — Trưởng ban tự giao mình vào lớp chưa có % phải nhờ Admin.
+- Web: helper `resolveTrainingManagerRateForSave` (`lib/training-manager-rate.ts`) dùng chung cho `AddClassPopup`, `EditClassTeachersPopup` (cả `variant="trainingHead"`, giờ gửi % khi quản lý hoặc % đổi), `ClassTrainingManagerAssignDialog` (thêm ô %, prop `actorStaffId` / `isAdmin`); `TrainingManagerClassesTabPanel` mở sửa % lớp / buổi cho Trưởng ban (trừ trang trợ cấp của chính mình). Thiếu % → toast Sonner.
+- Swagger `class.controller.ts`, `training-manager.controller.ts`, `CreateClassDto` cập nhật mô tả.
+
+#### Verified
+- API: `jest src/training-manager src/class src/auth src/staff` — 36 suites, 1290 tests pass (thêm test 400 khi % trống/0/xoá %, Trưởng ban sửa % QLL khác được, sửa % của mình 403 ở lớp + buổi + tạo lớp). `tsc --noEmit` sạch.
+- Web: `tsc --noEmit` sạch; `vitest lib/training-manager-rate.test.ts lib/class-write-access.test.ts` 20 pass. ESLint các file đã sửa: chỉ còn lỗi có sẵn `react-hooks/set-state-in-effect` ở `TrainingManagerClassesTabPanel.tsx:556`.
+- Docs: `api/class-info-tuition.md`, `pages/staff.md`.
+
 ### CSKH xem + sửa Lịch thi / Thành tích / Feedback của học sinh (07/12)
 
 #### Changed

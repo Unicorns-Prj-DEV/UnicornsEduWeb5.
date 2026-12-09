@@ -41,9 +41,9 @@ Policy: `apps/api/src/class/class-write-field-policy.ts` (`assertCreateClassAllo
 - Người mang cả hai role trưởng được **hợp** hai tập trường.
 - Gửi trường ngoài quyền → `403` liệt kê tên tiếng Việt, vd «Bạn không có quyền tạo lớp với các trường: Học phí, Học sinh.». `undefined`, `null`, mảng rỗng và `no_attendance: false` coi như không gửi.
 - Role khác (Đào tạo/Quản lý lớp, Kế toán, CSKH, gia sư) → `403` «Chỉ Admin, Trưởng ban Đào tạo hoặc Trưởng phòng Sale & CSKH được tạo lớp.».
-- Luật #265: Trưởng ban không tự gán mình làm gia sư (`teacher_ids` / `teachers[].teacher_id`) → `403`. Tự làm Quản lý lớp được (% trợ cấp quản lý lớp vẫn chỉ Admin sửa).
+- Luật #265: Trưởng ban không tự gán mình làm gia sư (`teacher_ids` / `teachers[].teacher_id`) → `403`. Trưởng ban không tự đặt % trợ cấp quản lý lớp cho chính mình (gửi `training_manager_staff_id` = mình kèm `training_manager_rate_percent` → `403`) — muốn tự làm Quản lý lớp thì nhờ Admin.
 - `training_manager_staff_id` (mới, chỉ `POST /class`): nhân sự Đào tạo/Trưởng ban/gia sư đang hoạt động (`404` không tồn tại, `400` không hợp lệ); gia sư được gán thì tự cấp role `training` như `PATCH /training-manager/classes/:id`.
-- `training_manager_rate_percent` (05/12, chỉ `POST /class`, **chỉ Admin** — #276): % trợ cấp quản lý lớp 0–100, tối đa 2 chữ số thập phân, ghi thẳng `classes.training_manager_rate_percent`. Bỏ trống = chưa đặt %, sửa sau qua `PATCH /class/:id/training-manager`. Role trưởng gửi → `403` «… % trợ cấp quản lý lớp.». Web chỉ hiện ô này cho Admin và chỉ gửi khi đã chọn Quản lý lớp.
+- `training_manager_rate_percent` (05/12, chỉ `POST /class`; **09/12: Admin + Trưởng ban Đào tạo**, trước đó chỉ Admin — #276): % trợ cấp quản lý lớp 0–100, tối đa 2 chữ số thập phân, ghi thẳng `classes.training_manager_rate_percent`. **09/12: bắt buộc > 0 khi gửi `training_manager_staff_id`** — thiếu / `0` → `400` «Phải nhập % trợ cấp quản lý lớp (lớn hơn 0) khi giao Quản lý lớp.» (`assertTrainingManagerRateRequired`). Lý do: lớp có Quản lý lớp mà % trống thì mọi buổi tạo trong lúc đó có snapshot QLL rỗng, quản lý không nhận trợ cấp (VIP24 JP, BASIC 25 IT) và đặt % sau **không** tính lại buổi cũ. Trưởng phòng Sale & CSKH gửi → `403`. Web: ô % hiện cho Admin + Trưởng ban, khoá khi chưa chọn Quản lý lớp / khi Trưởng ban chọn chính mình, thiếu % → toast.
 - `PATCH /class/:id/basic-info` cho role trưởng: chỉ `name`, `course_id`, `max_students`, `status`; gửi `no_attendance`, trợ cấp/scale, `content_access_expires_at` → `403`. `status` dùng để **Mở lại lớp** (`ended → running`); `running → ended` qua route này vẫn `400` (phải dùng `POST /class/:id/end`). Mở lại không khôi phục roster/gia sư/lịch đã đóng. Cách thu học phí, Meet: chỉ Admin. Lịch lớp: route riêng, Admin + hai role trưởng.
 - `POST /class/:id/end`, `PATCH /class/:id/schedule`: response lọc học phí/lương gia sư/số dư ví theo người xem như các route đọc.
 - Response tạo lớp / basic-info lọc theo người xem như các route đọc.
@@ -75,14 +75,14 @@ Route staff-ops (gia sư / quản lý lớp) vẫn dùng `resolveAccountantFinan
 
 | Route | Admin | Quản lý lớp (lớp mình) | Trưởng ban Đào tạo | Trưởng phòng | Kế toán thu/chi |
 |---|---|---|---|---|---|
-| `PATCH /class/:id/training-manager` — đổi `%` | sửa | 403 | 403 | 403 | 403 |
+| `PATCH /class/:id/training-manager` — đổi `%` | sửa | 403 | sửa (09/12), trừ lớp mình là Quản lý lớp | 403 | 403 |
 | `PATCH /class/:id/training-manager` — giao / gỡ Quản lý lớp | sửa | 403 | sửa, **mọi lớp** (#277) | 403 | 403 |
-| `PATCH /training-manager/staff/:staffId/sessions/:sessionId/rate` | sửa | 403 | 403 | 403 | 403 |
+| `PATCH /training-manager/staff/:staffId/sessions/:sessionId/rate` | sửa | 403 | sửa (09/12), trừ `staffId` = mình | 403 | 403 |
 | `PATCH /staff-ops/classes/:id/teacher-pay`, thêm / cho nghỉ gia sư | sửa | sửa, trừ phần của mình | sửa, **mọi lớp**, trừ phần của mình (#277) | 403 | 403 |
 
 - Gửi lại `%` hiện tại (không đổi) không bị chặn — kiểm theo giá trị thật sự đổi.
 - «Phần của mình» với Quản lý lớp kiêm gia sư đang dạy lớp: dòng `teachers[]` của mình; `allowance_per_session_per_student` khi không có trợ cấp riêng; `scale_amount` khi không có scale riêng; `max_allowance_per_session` luôn → `403`.
-- #277: `canManageClassTeachersAndPay` (`staff-ops/staff-operations-access.service.ts`) = Admin ∪ Quản lý lớp của lớp ∪ Trưởng ban Đào tạo; `canAssignClassManager` (`training-manager/class-manager-allowance-policy.ts`) = Admin ∪ Trưởng ban Đào tạo. `canEditClassManagerAllowanceRate` giữ chỉ Admin. Trưởng ban được tự nhận làm Quản lý lớp (như khi tạo lớp ở #274) vì % do Admin đặt; tự thêm mình làm gia sư / tự cho mình nghỉ / sửa lương của mình → `403`.
+- #277: `canManageClassTeachersAndPay` (`staff-ops/staff-operations-access.service.ts`) = Admin ∪ Quản lý lớp của lớp ∪ Trưởng ban Đào tạo; `canAssignClassManager` (`training-manager/class-manager-allowance-policy.ts`) = Admin ∪ Trưởng ban Đào tạo. `canEditClassManagerAllowanceRate` = Admin ∪ Trưởng ban Đào tạo (09/12, trước đó chỉ Admin); `assertCanEditClassManagerAllowanceRate(actor, managerStaffIds)` chặn non-Admin sửa % khi mình là Quản lý lớp (cũ hoặc mới) — `assertNotEditingOwnCompensation`. **Có Quản lý lớp thì % phải > 0** (`assertTrainingManagerRateRequired`, tính trên giá trị cuối sau khi áp body + giá trị hiện tại): giao quản lý với % trống/0, giao vào lớp đang % trống mà không gửi %, hay xoá % khi lớp còn quản lý → `400`. Gỡ quản lý (`null`) không cần %. Trưởng ban giao chính mình vào lớp đã có % > 0 vẫn được (% không đổi); lớp chưa có % thì phải nhờ Admin. Tự thêm mình làm gia sư / tự cho mình nghỉ / sửa lương của mình → `403`.
 - Thông báo `403`: «Chỉ Admin hoặc Trưởng ban Đào tạo được giao / gỡ Quản lý lớp.», «Chỉ Admin, Trưởng ban Đào tạo hoặc Quản lý lớp (Đào Tạo) mới được chỉnh gia sư và lương gia sư của lớp này.», «Không được tự chỉnh lương của chính mình: …».
 
 ## Thêm/bớt học sinh (#273)

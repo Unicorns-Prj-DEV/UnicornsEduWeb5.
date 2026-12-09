@@ -220,14 +220,8 @@ const DEFAULT_MENU_ITEMS: MenuItem[] = [
       isVisible: ({ isTraining, isTrainingHead, hasManagedClasses }) =>
         isTrainingHead || (isTraining && hasManagedClasses),
     },
-    {
-      href: "/staff/lesson-task-progress-reports",
-      label: "Báo cáo tiến độ",
-      icon: <IconLessonPlans />,
-      isActive: (pathname) =>
-        pathname.startsWith("/staff/lesson-task-progress-reports"),
-      isVisible: ({ isLessonPlanHead }) => isLessonPlanHead,
-    },
+    // "Báo cáo tiến độ" (/staff/lesson-task-progress-reports) tạm ẩn khỏi sidebar:
+    // flow chưa hoàn thiện (nhân sự giáo án HSG chưa nộp được báo cáo). Route vẫn giữ.
     {
       href: "/staff/notification/manage",
       label: "Soạn thông báo",

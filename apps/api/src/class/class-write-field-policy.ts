@@ -82,6 +82,7 @@ const TRAINING_HEAD_CREATE_FIELDS = [
   'teacher_ids',
   'teachers',
   'training_manager_staff_id',
+  'training_manager_rate_percent',
 ] as const;
 
 const SALE_CS_HEAD_CREATE_FIELDS = [
@@ -169,7 +170,13 @@ export function assertCreateClassAllowed(
     ...(data.teacher_ids ?? []),
     ...(data.teachers ?? []).map((teacher) => teacher.teacher_id),
   ];
-  assertNotEditingOwnCompensation(actor, teacherIds);
+  // % trợ cấp quản lý lớp là thu nhập của Quản lý lớp: Trưởng ban không tự
+  // đặt % cho chính mình (gán mình làm quản lý → nhờ Admin).
+  const managerIds =
+    data.training_manager_rate_percent != null
+      ? [data.training_manager_staff_id]
+      : [];
+  assertNotEditingOwnCompensation(actor, [...teacherIds, ...managerIds]);
 }
 
 /**
