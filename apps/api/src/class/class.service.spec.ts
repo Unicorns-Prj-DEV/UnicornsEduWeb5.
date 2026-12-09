@@ -1030,9 +1030,26 @@ describe('ClassService', () => {
           training_manager_staff_id: 'UNISTAFF-manager0001',
           training_manager_rate_percent: 5,
         }),
-      ).rejects.toThrow('Quản lý lớp');
+      ).rejects.toThrow(
+        'Quản lý lớp phải là nhân sự Đào Tạo hoặc gia sư đang hoạt động.',
+      );
       expect(mockTx.class.create).not.toHaveBeenCalled();
     });
+
+    it.each([[undefined], [0]])(
+      'giao Quản lý lớp với %% trợ cấp %p → 400, không tạo lớp',
+      async (rate) => {
+        await expect(
+          service.createClass({
+            name: 'Math 10A',
+            course_id: 'basic-category-id',
+            training_manager_staff_id: 'UNISTAFF-manager0001',
+            training_manager_rate_percent: rate,
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(mockTx.class.create).not.toHaveBeenCalled();
+      },
+    );
 
     it('Trưởng ban Đào tạo gửi học phí → 403, không tạo lớp', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce(
