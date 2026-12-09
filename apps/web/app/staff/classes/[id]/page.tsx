@@ -974,6 +974,8 @@ export default function StaffClassDetailPage() {
           classDetail={classDetail}
           onClose={() => setManagerAssignDialogOpen(false)}
           onChanged={invalidateClassTeacherQueries}
+          actorStaffId={actorStaffId || null}
+          isAdmin={isAdmin}
         />
       ) : null}
 
