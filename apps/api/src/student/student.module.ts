@@ -7,6 +7,7 @@ import { MailModule } from 'src/mail/mail.module';
 import { NotificationModule } from 'src/notification/notification.module';
 import { PrismaModule } from 'src/prisma/prisma.module';
 import { SePayModule } from 'src/sepay/sepay.module';
+import { UniojStudentSyncModule } from 'src/unioj-student-sync/unioj-student-sync.module';
 import { StudentController } from './student.controller';
 import { StudentService } from './student.service';
 
@@ -20,6 +21,7 @@ import { StudentService } from './student.service';
     MailModule,
     NotificationModule,
     SePayModule,
+    UniojStudentSyncModule,
   ],
   controllers: [StudentController],
   providers: [StudentService],

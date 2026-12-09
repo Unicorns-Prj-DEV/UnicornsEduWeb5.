@@ -1,3 +1,5 @@
+import type { StudentLearningStage } from "./student.dto";
+
 /** Role type trên user (phân quyền chính). */
 export type UserRoleType = "admin" | "staff" | "student" | "guest";
 
@@ -53,6 +55,8 @@ export interface CreateStudentUserPayload {
   customer_care_profit_percent?: number;
   goal?: string;
   status?: StudentStatus;
+  /** Instance IT: giai đoạn học lúc tạo; bỏ trống = Học chính thức. */
+  learningStage?: StudentLearningStage;
   class_ids: string[];
   emailVerified?: boolean;
 }

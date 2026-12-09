@@ -14,3 +14,4 @@ export { default as StudentWalletHistoryPopup } from "./StudentWalletHistoryPopu
 export { default as StudentExamCard } from "./StudentExamCard";
 export { default as StudentClassTuitionPopup } from "./StudentClassTuitionPopup";
 export { default as StudentDevicePopup } from "./StudentDevicePopup";
+export { default as PlaceTrialClassPopup } from "./PlaceTrialClassPopup";

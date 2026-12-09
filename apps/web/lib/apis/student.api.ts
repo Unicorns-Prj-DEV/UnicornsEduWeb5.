@@ -1,6 +1,7 @@
 import type {
   CreateStudentWalletDirectTopUpRequestPayload,
   CreateStudentPayload,
+  PlaceStudentTrialClassPayload,
   SetStudentEmailVerifiedResult,
   StudentAssignableUser,
   StudentDetail,
@@ -11,6 +12,7 @@ import type {
   StudentSePayStaticQrResponse,
   StudentSePayTopUpOrderResponse,
   StudentStatus,
+  StudentTrialClassOption,
   StudentWalletDirectTopUpApprovalResult,
   StudentWalletDirectTopUpRequestListResponse,
   StudentWalletDirectTopUpRequestListStatus,
@@ -312,6 +314,22 @@ export async function confirmStudentWalletDirectTopUpApproval(
 /**
  * PATCH /student/:id/classes – replace student memberships authoritatively in backend.
  */
+/** Lớp đang chạy để CSKH chốt lớp học thử (Admin, Trưởng phòng Sale & CSKH, CSKH). */
+export async function getTrialClassOptions(): Promise<StudentTrialClassOption[]> {
+  const response = await api.get<StudentTrialClassOption[]>("/student/trial-class-options");
+  return response.data;
+}
+
+/** Chốt / đổi lớp học thử: xếp đúng một lớp đang chạy + chuyển sang Học thử (đồng bộ UNIOJ). */
+export async function placeTrialClass(
+  id: string,
+  payload: PlaceStudentTrialClassPayload,
+): Promise<StudentDetail> {
+  const safeId = encodeURIComponent(id);
+  const response = await api.patch<StudentDetail>(`/student/${safeId}/trial-class`, payload);
+  return response.data;
+}
+
 export async function updateStudentClasses(
   id: string,
   payload: UpdateStudentClassesPayload,

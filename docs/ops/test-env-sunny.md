@@ -14,6 +14,7 @@ Code nằm trong [`deploy/test-env/`](../../deploy/test-env/). Không có dữ l
 | Email | SMTP thật | **Mailpit** bắt mọi thư (magic link học sinh, quên mật khẩu, …) |
 | Google OAuth / Calendar | Có | **Tắt**: client id giả, `GOOGLE_CALENDAR_ID=""` |
 | SePay | Có | Token để trống (nạp ví báo "chưa cấu hình"). Webhook secret riêng nên vẫn tự ký HMAC test `/api/webhook/sepay` được |
+| UNIOJ (oj.uniedu.vn) | Gọi OJ production (tạo tài khoản học sinh, đồng bộ quyền, video-sync, báo cáo) | **Chặn hai lớp**: `.env` đặt `UNIOJ_API_KEY=""`, `UNIOJ_BASE_URL="http://unioj-blocked.invalid"`, `UNIOJ_STUDENT_SYNC_ENABLED="false"`; container api có `extra_hosts: oj.uniedu.vn → 127.0.0.1`. Không đặt `UNIOJ_BASE_URL` rỗng hoặc trỏ `127.0.0.1`/`localhost`: `UniojService` coi là sai và quay về OJ production. Hệ quả: tạo học sinh không tạo tài khoản OJ, video bảo vệ và báo cáo OJ báo lỗi/không khả dụng |
 | Secrets | — | Sinh riêng cho test env (JWT, DB, storage key); không dùng lại secret prod |
 
 ## Layout trên `sunny`
@@ -65,6 +66,10 @@ deploy/test-env/test-env.sh ssh         # shell trên sunny ở ~/UnicornsEdu
   - `sunny` không cần quyền GitHub.
   - File gitignored (`.env`, `node_modules`) không đi theo.
 - Các bước lẻ chạy trực tiếp trên `sunny`: `deploy/test-env/remote.sh data|env|creds|build|migrate|buckets|up|seed`.
+- **RAM:** `sunny` có 7,6 GB RAM và 4 GB swap, chạy chung nhiều dịch vụ khác (VM, các app Next, codex-lb…). Ngày 07/12/2026, `build` (`nest build` với `--max-old-space-size=4096`) làm máy hết RAM. OOM killer giết app khác, SSH rớt giữa chừng, không có image mới.
+  - Trước khi `deploy`, kiểm tra `free -h`.
+  - Nếu máy thiếu RAM: tạm dừng app nặng, hoặc build image `linux/amd64` trên Mac rồi chuyển image sang `sunny`.
+  - Khi build fail mà vẫn cần áp `.env` mới: `docker compose -f docker-compose.prod.yml -f deploy/test-env/docker-compose.test.yml up -d --no-deps --force-recreate api`. Lệnh này tạo lại container `api` từ image cũ để nhận `.env` mới.
 - Biến tuỳ chọn:
 
 | Phía | Biến |

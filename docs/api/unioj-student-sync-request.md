@@ -4,7 +4,10 @@
 - **Từ**: Đội LMS UniEdu (instance IT)
 - **Ngày**: 21/11/2026
 - **Trạng thái**: UNIOJ đã lên production (24/11/2026, tài liệu «Hướng dẫn dùng API đồng bộ học sinh UNIOJ»). LMS đã tích hợp 26/11/2026 — xem mục 0.
+- **Đợt 2 (07/12/2026)**: quy trình học sinh mới (lớp Test, Học thử, lớp PRE trên OJ). **Cần UNIOJ làm thêm** — xem **mục 8**. LMS đã code xong phía mình, chờ UNIOJ có endpoint mới mới bật công tắc.
 - **Cơ sở API**: `https://oj.uniedu.vn`
+- **Bản gửi UNIOJ (đợt 2)**: [`unioj-student-sync-request-dot2.md`](./unioj-student-sync-request-dot2.md).
+- **Bản sơ đồ (đợt 2)**: [`unioj-sync-workflow.html`](./unioj-sync-workflow.html) — workflow + yêu cầu bổ sung + câu hỏi, mở bằng trình duyệt để gửi đội UNIOJ.
 
 ## 0. Trạng thái triển khai phía LMS (26/11/2026)
 
@@ -14,7 +17,8 @@ Code: `apps/api/src/unioj-student-sync/`. Chỉ chạy khi `LMS_PROFILE=it` **v�
 |---|---|---|
 | Gõ tên đăng nhập trên form «Tạo học sinh mới» | `GET /api/partner-students/username-check/` qua proxy LMS `GET /unioj-student-sync/username-check?username=` (cùng quyền `POST /users/student`) | Debounce 400 ms, timeout 5 giây. LMS tự chặn sai luật `^[A-Za-z0-9._-]{3,50}$` trước khi hỏi UNIOJ |
 | `POST /users/student` (popup «Tạo học sinh mới») và `POST /users` với `roleType: student` (trang `/admin/users`) | `POST /api/partner-students/` | **Trước** khi ghi bất kỳ gì trên LMS. Lỗi (409 `USERNAME_TAKEN` / 400 / 401 / 403 / 5xx / timeout) → LMS trả lỗi, không tạo tài khoản. Thành công → lưu `student_info.unioj_username`; mã `UNIST-…` gửi đi chính là PK hồ sơ |
-| Nghỉ học, học lại, xoá hồ sơ | `.../deactivate/`, `.../activate/` | Outbox `unioj_student_sync_events` + cron mỗi phút (xem `docs/Database Schema.md` 4.10c) |
+| Nghỉ học, học lại, xoá hồ sơ | `.../deactivate/`, `.../activate/` | Outbox `unioj_student_sync_events` + cron mỗi phút (xem `docs/Database Schema.md` 4.10c). **Từ 07/12 thay bằng `PUT .../access/` (mục 8)** |
+| Đổi giai đoạn học, xếp/bỏ lớp, kết thúc lớp, đổi liên kết OJ của lớp (07/12) | `PUT /api/partner-students/<external_id>/access/` (**chưa có trên UNIOJ**) | Outbox, lệnh `sync_access` mang ảnh chụp quyền (mục 8) |
 
 Hành vi đã chốt:
 
@@ -288,7 +292,7 @@ Dùng để admin LMS đối soát khi nghi hai bên lệch nhau. Ưu tiên th�
 
 ## 6. Ngoài phạm vi đợt này
 
-- Đồng bộ roster lớp (thêm/bớt học sinh khỏi lớp).
+- ~~Đồng bộ roster lớp (thêm/bớt học sinh khỏi lớp).~~ Đợt 2 (mục 8) đồng bộ lớp Test và lớp PRE trên OJ; lớp basic/adv/1-1 vẫn chỉ là role.
 - Đồng bộ đổi mật khẩu hoặc đổi tên đăng nhập.
 - Ghép tài khoản UNIOJ cũ với học sinh LMS (backfill).
 - Chiều ngược lại (UNIOJ báo về LMS).
@@ -301,3 +305,91 @@ Dùng để admin LMS đối soát khi nghi hai bên lệch nhau. Ưu tiên th�
 4. Dùng chung `UNIOJ_API_KEY` hiện tại kèm quyền mới, hay cấp key riêng?
 5. Giữ path đề xuất ở mục 2, hay đổi sang path khác?
 6. Môi trường staging để LMS test trước khi bật trên production?
+
+## 8. Đợt 2 (07/12/2026): quyền OJ theo giai đoạn học và lớp
+
+> **Bản gửi UNIOJ:** [`unioj-student-sync-request-dot2.md`](./unioj-student-sync-request-dot2.md) — tự đủ nghĩa, nối tiếp bản 21/11 mà UNIOJ đang giữ (bản đó chưa có mục 0 và mục 8). Có thêm: bảng sửa đổi các mục 1/2/4.2/4.5/6, cách LMS gửi lệnh, học sinh chưa có tài khoản gắn `external_id`, kịch bản nghiệm thu, 6 câu hỏi, kế hoạch bật. Mục 8 dưới đây là bản tóm tắt nội bộ; khi lệch thì bản dot2 là chuẩn.
+
+### 8.1 Quy trình nghiệp vụ (đã chốt với vận hành)
+
+| Bước trên LMS (Web IT) | Kết quả trên UNIOJ |
+|---|---|
+| Tạo tài khoản, giai đoạn **Học sinh test** | Tạo tài khoản, **không** role unistudent, vào lớp Test (`https://oj.uniedu.vn/organization/25-testdauvao`) |
+| Chuyển sang **Học thử** | Có role unistudent, rời lớp Test |
+| **Học chính thức** + lớp basic / adv / 1-1 | Có role unistudent, không vào lớp OJ nào, rời lớp Test |
+| **Học chính thức** + lớp PRE-HSG / PRE-VOI / Combo PRE | **Không** role, vào đúng lớp OJ của lớp đó (link dán trên LMS, đổi được), rời lớp Test |
+| **Học chính thức** + lớp thuộc khoá **tắt Liên kết OJ** (THPTQG) | Lớp đó không cho quyền gì: không role, không lớp. Học sinh học thêm lớp khác thì vẫn có quyền theo lớp kia |
+| **Nghỉ học** hoặc xoá hồ sơ (mọi giai đoạn: test, học thử, chính thức) | Gỡ role, rời lớp Test và **mọi** lớp trên OJ. Tài khoản giữ nguyên |
+
+LMS là nguồn gốc. Lớp Test lấy từ cấu hình `UNIOJ_TEST_ORGANIZATION_URL`; để trống thì mặc định lớp `25-testdauvao` (fix trong code từ 08/12/2026, áp cho mọi base URL production kể cả IP nội bộ; riêng staging `dev.uniedu.vn` phải đặt env). Lớp PRE lấy từ link lưu trên từng lớp LMS, không fix cứng.
+
+### 8.2 Thay đổi endpoint tạo tài khoản (4.2)
+
+Thêm trường **`role_active`** (boolean, mặc định `true` nếu không gửi để tương thích ngược). Từ 07/12 LMS luôn gửi `"role_active": false`: tài khoản tạo ra **chưa có** role unistudent; quyền thật (role + lớp) đến ngay sau đó bằng lệnh `access` (8.3).
+
+### 8.3 Endpoint mới: đặt quyền học sinh
+
+```
+PUT /api/partner-students/<external_id>/access/
+```
+
+**Request body** — ảnh chụp **toàn bộ** quyền mong muốn, không phải thay đổi tương đối:
+
+```json
+{
+  "reason": "access_changed",
+  "event_id": "01JEXAMPLE0000000000000000",
+  "occurred_at": "2026-12-07T08:15:30Z",
+  "role_active": false,
+  "organization_ids": [25],
+  "leave_all_organizations": false
+}
+```
+
+| Trường | Mô tả |
+|---|---|
+| `reason` | `access_changed` \| `student_inactive` \| `student_reactivated` \| `student_deleted`. Chỉ để log |
+| `event_id` | ULID, giữ nguyên qua mọi lần retry (chống trùng như 3.4) |
+| `occurred_at` | Thời điểm đổi trên LMS (thứ tự như 4.5: lệnh cũ hơn lệnh đã áp → bỏ qua, trả `200` + `"ignored": true`) |
+| `role_active` | `true` = có role unistudent, `false` = không |
+| `organization_ids` | Id lớp OJ (organization pk, số đứng đầu slug: `/organization/25-testdauvao` → `25`) học sinh **phải** là thành viên. Có thể rỗng |
+| `leave_all_organizations` | `true` khi nghỉ học / xoá hồ sơ: rời **mọi** lớp, kể cả lớp học sinh tự tham gia |
+
+**Hành vi đề xuất:**
+
+1. Đặt role theo `role_active`.
+2. Thêm học sinh vào các lớp trong `organization_ids` còn thiếu (không cần học sinh xin tham gia, kể cả lớp private).
+3. Rời các lớp mà **LMS đã thêm trước đó** nhưng không còn trong `organization_ids`. Lớp học sinh tự tham gia (không do LMS thêm) giữ nguyên, trừ khi `leave_all_organizations = true`.
+   - Cách đơn giản: lưu danh sách lớp do partner thêm cho mỗi học sinh. Nếu khó, chấp nhận rời mọi lớp không có trong `organization_ids` — báo lại để LMS ghi nhận.
+4. Id lớp không tồn tại → `400 INVALID_FIELD` (`field: "organization_ids"`). Không tìm thấy học sinh → `404 STUDENT_NOT_FOUND`. LMS coi các lỗi này là `failed`, không retry.
+5. Không đổi username, mật khẩu, lịch sử nộp bài.
+
+**Response `200`:**
+
+```json
+{
+  "data": {
+    "external_id": "UNIST-3fa9c01b7e",
+    "role_active": false,
+    "organization_ids": [25],
+    "ignored": false
+  }
+}
+```
+
+Lệnh idempotent: gửi lại cùng ảnh chụp không đổi gì. LMS gửi lệnh mới mỗi khi giai đoạn học, trạng thái nghỉ, danh sách lớp, liên kết OJ của lớp, khoá của lớp, hoặc Liên kết OJ của khoá thay đổi; lệnh chưa gửi bị thay bằng lệnh mới nhất.
+
+### 8.4 Phía LMS (đã code, đang tắt)
+
+- Code: `computeUniojAccess` trong `apps/api/src/unioj-student-sync/unioj-student-sync.events.ts` (luật bảng 8.1), `UniojStudentSyncService.enqueueAccessSync`, client `syncAccess`.
+- Dữ liệu: `student_info.learning_stage`, `classes.unioj_link_mode` / `unioj_organization_url`, `courses.unioj_linked`, outbox `payload` (xem `docs/Database Schema.md`).
+- UI: chọn **Giai đoạn học** ở form tạo học sinh / sửa hồ sơ; card **Liên kết OJ** trên trang chi tiết lớp; Switch **Liên kết OJ** ở form thêm/sửa khoá (THPTQG tắt).
+- Bật: UNIOJ làm xong 8.2 + 8.3 → đặt `UNIOJ_STUDENT_SYNC_ENABLED=true` (`UNIOJ_TEST_ORGANIZATION_URL` không cần trên production, mặc định lớp 25). Thay đổi lúc công tắc tắt không gửi bù.
+
+### 8.5 Câu hỏi cho đội UNIOJ (đợt 2)
+
+1. Có API thêm/rời organization cho partner chưa? Nếu chưa, khi nào có?
+2. Rời lớp ở bước 3 có phân biệt được lớp do partner thêm và lớp tự tham gia không?
+3. Lớp Test có cần học sinh được duyệt (organization private) không, hay partner thêm thẳng được?
+4. Học sinh không có role unistudent (Học sinh test, lớp PRE) vẫn làm bài trong lớp OJ được chứ?
+

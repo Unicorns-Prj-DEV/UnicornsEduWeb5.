@@ -8,6 +8,7 @@ import {
   CourseFormPopup,
   CourseOneTimeBadge,
   CourseRecordingBadge,
+  CourseUniojUnlinkedBadge,
   type CourseFormValues,
 } from "@/components/admin/class";
 import { Switch } from "@/components/ui/switch";
@@ -116,6 +117,10 @@ export default function CourseListWorkspace({
             values.isOneTime !== editingCourse.isOneTime
               ? { is_one_time: values.isOneTime }
               : {}),
+            ...(capabilities.canChangeCourseUniojLink &&
+            values.uniojLinked !== (editingCourse.uniojLinked ?? true)
+              ? { unioj_linked: values.uniojLinked }
+              : {}),
           }),
         onSuccess: invalidateCourseData,
       });
@@ -134,6 +139,9 @@ export default function CourseListWorkspace({
           record_sessions: values.recordSessions,
           ...(capabilities.canChangeCourseSaleMode && values.isOneTime
             ? { is_one_time: true }
+            : {}),
+          ...(capabilities.canChangeCourseUniojLink && !values.uniojLinked
+            ? { unioj_linked: false }
             : {}),
         }),
       onSuccess: invalidateCourseData,
@@ -246,6 +254,7 @@ export default function CourseListWorkspace({
                       ) : null}
                       <CourseOneTimeBadge isOneTime={course.isOneTime} />
                       <CourseRecordingBadge recordSessions={course.recordSessions} />
+                      <CourseUniojUnlinkedBadge uniojLinked={course.uniojLinked} />
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
                       <span>Thứ tự: {course.sortOrder}</span>
@@ -303,6 +312,7 @@ export default function CourseListWorkspace({
           onClose={() => setFormOpen(false)}
           onSubmit={handleSubmit}
           canChangeSaleMode={capabilities.canChangeCourseSaleMode}
+          canChangeUniojLink={capabilities.canChangeCourseUniojLink}
         />
       ) : null}
       {dialog}

@@ -47,6 +47,7 @@ import {
   CreateStudentDto,
   CreateStudentSePayTopUpOrderDto,
   CreateStudentWalletDirectTopUpRequestDto,
+  PlaceStudentTrialClassDto,
   SearchAssignableStudentUsersDto,
   StudentSePayStaticQrResponseDto,
   StudentSePayTopUpOrderResponseDto,
@@ -58,6 +59,7 @@ import {
   StudentWalletHistoryQueryDto,
   StudentListQueryDto,
   StudentExamScheduleItemDto,
+  StudentTrialClassOptionDto,
   UpdateStudentAccountBalanceCreateDto,
   UpdateStudentBodyDto,
   UpdateStudentClassesDto,
@@ -274,6 +276,23 @@ export class StudentController {
       userEmail: user.email,
       roleType: user.roleType,
     });
+  }
+
+  @Get('trial-class-options')
+  @ApiOperation({
+    summary: 'List running classes for trial placement',
+    description:
+      'Lớp đang chạy (id, tên lớp, khoá) để chốt lớp học thử. Không kèm học phí / lương. Admin, Trưởng phòng Sale & CSKH, CSKH.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Running classes sorted by course then class name.',
+    type: [StudentTrialClassOptionDto],
+  })
+  @ApiResponse({ status: 403, description: 'Forbidden.' })
+  @AllowStaffRolesOnAdminRoutes(SALE_CS_HEAD_ROLE, StaffRole.customer_care)
+  async getTrialClassOptions(): Promise<StudentTrialClassOptionDto[]> {
+    return this.studentService.getTrialClassOptions();
   }
 
   @Get('wallet-direct-topup-requests')
@@ -654,6 +673,38 @@ export class StudentController {
     @Body() body: UpdateStudentClassesDto,
   ) {
     return this.studentService.updateStudentClasses(id, body, {
+      userId: user.id,
+      userEmail: user.email,
+      roleType: user.roleType,
+    });
+  }
+
+  @Patch(':id/trial-class')
+  @ApiOperation({
+    summary: 'Place or change a trial class',
+    description:
+      'Chốt / đổi lớp học thử: xếp học sinh vào đúng một lớp đang chạy (gỡ lớp đang chạy khác, giữ lớp đã kết thúc) và chuyển giai đoạn sang Học thử trong cùng transaction, rồi đồng bộ quyền UNIOJ. Chỉ học sinh Học sinh test / Học thử đang học. Không đổi học phí riêng.',
+  })
+  @ApiParam({ name: 'id', description: 'Student ID' })
+  @ApiBody({ type: PlaceStudentTrialClassDto })
+  @ApiResponse({ status: 200, description: 'Updated student detail.' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Học sinh chính thức / đang nghỉ học, lớp đã kết thúc, hoặc lớp trống chưa có học phí lớp.',
+  })
+  @ApiResponse({
+    status: 404,
+    description:
+      'Student not found (kể cả học sinh CSKH không chăm sóc) hoặc Class not found.',
+  })
+  @AllowStaffRolesOnAdminRoutes(SALE_CS_HEAD_ROLE, StaffRole.customer_care)
+  async placeTrialClass(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', new ParseStudentIdPipe()) id: string,
+    @Body() body: PlaceStudentTrialClassDto,
+  ) {
+    return this.studentService.placeTrialClass(id, body, {
       userId: user.id,
       userEmail: user.email,
       roleType: user.roleType,

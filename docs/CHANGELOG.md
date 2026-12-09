@@ -37,6 +37,59 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 - Web: `tsc --noEmit` sạch; `vitest lib/training-manager-rate.test.ts lib/class-write-access.test.ts` 20 pass. ESLint các file đã sửa: chỉ còn lỗi có sẵn `react-hooks/set-state-in-effect` ở `TrainingManagerClassesTabPanel.tsx:556`.
 - Docs: `api/class-info-tuition.md`, `pages/staff.md`.
 
+### UNIOJ: chạy lại E2E toàn luồng với staging `dev.uniedu.vn` (09/12)
+
+#### Verified
+- 14/14 bước đạt (test → học thử → CSKH chốt/đổi lớp học thử → chính thức → đổi link lớp → tắt/bật liên kết khoá → `class_ids: []` → nghỉ học → học lại → xoá); chi tiết ở `docs/api/unioj-student-sync-request-dot2.md` §8.0. Không đổi code.
+
+### CSKH: tab Lớp học + Lịch dạy bù + ẩn tỷ lệ trợ cấp Quản lý lớp (08/12)
+
+#### Added
+- Sidebar staff: CSKH (`customer_care`) có mục **Lớp học** (`/staff/classes`), chỉ liệt kê lớp có học sinh mình chăm sóc (`GET /staff-ops/classes` lọc qua `customer_care_service`, OR với phạm vi gia sư / Quản lý lớp nếu kiêm).
+- `/staff/classes/[id]` (Customer Care View): card **Lịch dạy bù** mở chi tiết buổi bù ở chế độ chỉ xem.
+
+#### Changed
+- `TutorCard` thêm prop `showTrainingManagerRate` (mặc định `true`); CSKH không còn thấy «Tỷ lệ trợ cấp 0.00%» của Quản lý lớp.
+- Backend redact `trainingManagerRatePercent` cho CSKH ở cả chi tiết lớp và danh sách lớp (`redactClassListItemForCustomerCareView`), cùng học phí + trợ cấp gia sư trên lớp CSKH không dạy.
+
+### CSKH chốt / đổi lớp học thử + học thử lớp PRE không role UNIOJ (08/12)
+
+#### Added
+- **API** `GET /student/trial-class-options`: lớp đang chạy (`id`, `name`, `courseId`, `courseName`, không học phí) cho popup chọn lớp; quyền Admin, Trưởng phòng Sale & CSKH, CSKH.
+- **API** `PATCH /student/:id/trial-class` `{ class_id }`: trong một transaction, xếp học sinh test / học thử đang học vào đúng một lớp đang chạy (gỡ lớp đang chạy khác, giữ lớp đã kết thúc), `learning_stage = trial`, ghi `sync_access` UNIOJ, nhật ký «Chốt lớp học thử» / «Đổi lớp học thử». Không chỉnh học phí (lớp mới dùng học phí mặc định). Học sinh chính thức / nghỉ học / lớp đã kết thúc → `400`; CSKH không chăm sóc học sinh → `404`.
+- **Web** `PlaceTrialClassPopup` + nút **Chốt lớp học thử** / **Đổi lớp học thử** trên hồ sơ học sinh IT (admin + staff), chọn Khoá học → Lớp bằng `UpgradedSelect`, `ConfirmDialog` nêu lớp bị gỡ, toast Sonner.
+
+#### Changed
+- **UNIOJ** lớp Test đầu vào mặc định `https://oj.uniedu.vn/organization/25-testdauvao` (fix trong code, `resolveUniojTestOrganizationId`): `UNIOJ_TEST_ORGANIZATION_URL` thành tuỳ chọn trên production, vẫn ghi đè được. Mặc định áp cho mọi base URL production, kể cả IP nội bộ (prod IT trỏ `http://192.168.160.51`, sửa 09/12); riêng staging `dev.uniedu.vn` để trống → không gửi lớp Test (không gửi nhầm id production).
+- **UNIOJ** `computeUniojAccess`: học thử mà mọi lớp liên kết OJ đang học đều là lớp **Thêm vào lớp OJ** (PRE) → không role unistudent, chỉ vào lớp OJ (giống lúc lên chính thức). Học thử chưa xếp lớp hoặc có lớp basic/adv/1-1 vẫn có role.
+
+#### Fixed
+- `PATCH /student/:id/classes` gỡ hết lớp (`class_ids: []`) trước đây return sớm, không ghi `sync_access` → học sinh vẫn giữ quyền OJ. Nay luôn đồng bộ.
+
+### Bỏ hết `window.confirm` còn sót trên web (08/12)
+
+#### Fixed
+
+- Hỏi xác nhận bằng `ConfirmDialog` (hook `useConfirmDialog`) thay hộp thoại native của trình duyệt ở: sửa hồ sơ học sinh khi chuyển **Nghỉ học** (`EditStudentPopup`), buộc đăng xuất thiết bị (`StudentDevicePopup`, đóng TODO #11), nút **Nghỉ học** trên roster chi tiết lớp (`/admin/classes/[id]`, bản mobile + desktop), đổi chế độ tính tiền của lớp (`ClassPricingModeField`), xoá bài ở tab Bài tập / Công việc giáo án, xoá thưởng nhân sự (`StaffBonusCard`), xoá ảnh feedback (`StudentGalleryEditor`). Các xác nhận xoá/nghỉ dùng biến thể destructive. `requestClassPricingModeChange` (`lib/class-pricing-mode.ts`) chuyển sang async, nhận `confirm` trả `Promise<boolean>`. Không đổi API.
+
+### Quy trình học sinh IT → UNIOJ: giai đoạn học + liên kết OJ của lớp (07/12)
+
+#### Added
+
+- Prisma: enum `StudentLearningStage` (`test`/`trial`/`official`), `ClassUniojLinkMode` (`role`/`organization`); `courses.unioj_linked` (mặc định `true`); `student_info.learning_stage` (mặc định `official`), `classes.unioj_link_mode` + `unioj_organization_url`, outbox `unioj_student_sync_events.payload` + action `sync_access`. Migration `20261207090000_unioj_learning_stage_and_class_link`.
+- API `PATCH /class/:id/unioj-link` (Admin, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH). `POST /users/student` nhận `learningStage`, `PATCH /student/:id` nhận `learning_stage`.
+- Outbox lệnh `sync_access` (ảnh chụp `{role_active, organization_ids, leave_all_organizations}`, lệnh mới thay lệnh pending cũ) ghi khi tạo học sinh, đổi giai đoạn/trạng thái, xoá hồ sơ, xếp/bỏ lớp, tạo/kết thúc lớp, đổi liên kết OJ. Luật: `computeUniojAccess`. Env mới `UNIOJ_TEST_ORGANIZATION_URL`.
+- Web (chỉ IT): select **Giai đoạn học** ở popup tạo học sinh + sửa hồ sơ, badge giai đoạn trên chi tiết học sinh, card **Liên kết OJ** trên chi tiết lớp.
+- **Liên kết OJ ở cấp khoá (THPTQG)**: `POST`/`PATCH /courses` nhận `unioj_linked` (chỉ Admin đổi, role khác `403`); tắt thì mọi lớp của khoá không cấp quyền OJ (bỏ qua Liên kết OJ của lớp), đổi giá trị ghi `sync_access` cho học sinh đang học các lớp của khoá. Đổi khoá của lớp (`PATCH /class`, `PATCH /class/:id/basic-info`) cũng ghi `sync_access`. Web: Switch **Liên kết OJ** trong `CourseFormPopup`, badge **Không liên kết OJ** (`CourseUniojUnlinkedBadge`), card lớp hiện ghi chú khi khoá tắt. Test: `course.service.spec.ts`, `unioj-student-sync.service.spec.ts`, `course-workspace-access.test.ts`.
+- Spec cho đội UNIOJ: `docs/api/unioj-student-sync-request.md` §8 (`role_active` khi tạo, endpoint `PUT .../access/`).
+- Tài liệu gửi đội UNIOJ dạng sơ đồ: `docs/api/unioj-sync-workflow.html` (state giai đoạn học → quyền OJ, sequence outbox → cron → `PUT .../access/`, flowchart luật học sinh chính thức, bảng yêu cầu bổ sung + 6 câu hỏi, các bước LMS bật đồng bộ).
+- Tài liệu bổ sung gửi đội UNIOJ (tự đủ nghĩa, nối tiếp bản 21/11 họ đang giữ): `docs/api/unioj-student-sync-request-dot2.md` — mục 8.0–8.10: tóm tắt việc cần làm, quy trình, `role_active`, `PUT .../access/` (hành vi, lỗi, transaction), partner thêm/rời organization, bảng sửa đổi mục 1/2/4.2/4.3–4.4/4.5/6, cách LMS gửi lệnh, học sinh chưa có tài khoản gắn `external_id` (đề xuất ghép / tạo không mật khẩu), 10 kịch bản nghiệm thu, 6 câu hỏi, kế hoạch bật.
+- UNIOJ phản hồi 08/12 (docs API v1.3): đã có `role_active`, `PUT …/access/`, `POST …/link/` trên production và staging `https://dev.uniedu.vn`. Ghi nhận vào `unioj-student-sync-request-dot2.md` (8.0, 8.10); `apps/api/.env.example` thêm ghi chú staging. Nghiệm thu API trực tiếp trên staging: 10/10 kịch bản §8.8 đạt (ghi ở §8.0). Chạy thử toàn luồng LMS → staging qua giao diện admin + cron outbox: 7/7 bước đạt (tạo tài khoản, test → học thử → chính thức, lớp PRE đổi link, khoá tắt liên kết, nghỉ học), 10 lệnh đều gửi thành công lần đầu.
+
+#### Changed
+
+- Tạo tài khoản UNIOJ gửi `role_active: false`; quyền thật đến qua `sync_access`. Công tắc `UNIOJ_STUDENT_SYNC_ENABLED` vẫn tắt — chỉ bật khi UNIOJ có endpoint mới.
+
 ### CSKH xem + sửa Lịch thi / Thành tích / Feedback của học sinh (07/12)
 
 #### Changed

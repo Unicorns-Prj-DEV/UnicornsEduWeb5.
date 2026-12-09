@@ -26,6 +26,7 @@ import {
 import {
   Gender,
   StudentCustomerSource,
+  StudentLearningStage,
   StudentStatus,
   StudentWalletDirectTopUpRequestStatus,
   UserRole,
@@ -168,6 +169,15 @@ export class UpdateStudentBodyDto {
   @IsEnum(StudentStatus)
   status?: StudentStatus;
 
+  @ApiPropertyOptional({
+    enum: StudentLearningStage,
+    description:
+      'Giai đoạn học: test (Học sinh test) | trial (Học thử) | official (Học chính thức). Instance IT: đổi giai đoạn sẽ đồng bộ quyền UNIOJ.',
+  })
+  @IsOptional()
+  @IsEnum(StudentLearningStage)
+  learning_stage?: StudentLearningStage;
+
   @ApiPropertyOptional({ enum: Gender })
   @IsOptional()
   @IsEnum(Gender)
@@ -216,13 +226,11 @@ export class UpdateStudentBodyDto {
 
   @ApiPropertyOptional({
     enum: STUDENT_CUSTOMER_SOURCE_VALUES,
-    description:
-      'Nguồn khách. Bỏ trống để giữ nguồn hiện tại.',
+    description: 'Nguồn khách. Bỏ trống để giữ nguồn hiện tại.',
   })
   @IsOptional()
   @IsEnum(StudentCustomerSource)
   customer_source?: StudentCustomerSource;
-
 }
 
 export class CreateStudentDto {
@@ -305,7 +313,6 @@ export class CreateStudentDto {
   })
   @IsEnum(StudentCustomerSource)
   customer_source: StudentCustomerSource;
-
 }
 
 export class UpdateStudentDto extends UpdateStudentBodyDto {
@@ -636,6 +643,30 @@ export class UpdateStudentClassesDto {
   @IsArray()
   @IsClassId({ each: true })
   class_ids: string[];
+}
+
+export class PlaceStudentTrialClassDto {
+  @ApiProperty({
+    description:
+      'Lớp đang chạy để xếp học sinh học thử. Thay mọi lớp đang chạy khác của học sinh.',
+    example: 'UNICL-b2c3d4e5f6',
+  })
+  @IsClassId()
+  class_id: string;
+}
+
+export class StudentTrialClassOptionDto {
+  @ApiProperty({ example: 'UNICL-b2c3d4e5f6' })
+  id: string;
+
+  @ApiProperty({ example: 'PRE-HSG K12' })
+  name: string;
+
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
+  courseId: string;
+
+  @ApiProperty({ example: 'PRE' })
+  courseName: string;
 }
 
 export class StudentExamScheduleItemDto {

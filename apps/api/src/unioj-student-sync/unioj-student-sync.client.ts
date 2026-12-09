@@ -2,6 +2,7 @@ import { HttpService } from '@nestjs/axios';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { isAxiosError } from 'axios';
+import { UNIOJ_PRODUCTION_BASE_URL } from './unioj-student-sync.events';
 
 /** `GET /api/partner-students/username-check/` */
 export interface UniojUsernameCheckData {
@@ -20,6 +21,11 @@ export interface UniojCreateStudentInput {
   province: string | null;
   birth_year: number | null;
   email: string | null;
+  /**
+   * Từ 07/12/2026 luôn gửi `false`: tạo tài khoản không kèm role unistudent; quyền
+   * (role + lớp OJ) do lệnh `access` quyết định ngay sau đó.
+   */
+  role_active: boolean;
 }
 
 export interface UniojCreateStudentData {
@@ -42,6 +48,23 @@ export interface UniojRoleEventData {
   username?: string;
   role_active: boolean;
   last_event_at?: string | null;
+  ignored?: boolean;
+}
+
+/** Body `PUT /api/partner-students/<external_id>/access/`. */
+export interface UniojAccessEventInput {
+  reason: string;
+  event_id: string;
+  occurred_at: string;
+  role_active: boolean;
+  organization_ids: number[];
+  leave_all_organizations: boolean;
+}
+
+export interface UniojAccessEventData {
+  external_id: string;
+  role_active: boolean;
+  organization_ids?: number[];
   ignored?: boolean;
 }
 
@@ -69,7 +92,7 @@ export class UniojStudentSyncError extends Error {
   }
 }
 
-const DEFAULT_BASE_URL = 'https://oj.uniedu.vn';
+const DEFAULT_BASE_URL = UNIOJ_PRODUCTION_BASE_URL;
 const CHECK_TIMEOUT_MS = 5_000;
 const WRITE_TIMEOUT_MS = 15_000;
 
@@ -123,8 +146,20 @@ export class UniojStudentSyncClient {
     );
   }
 
+  /** Ảnh chụp quyền đầy đủ (role unistudent + lớp OJ). Idempotent, lệnh cũ hơn bị bỏ qua. */
+  syncAccess(
+    externalId: string,
+    input: UniojAccessEventInput,
+  ): Promise<UniojAccessEventData> {
+    return this.request<UniojAccessEventData>(
+      'PUT',
+      `/api/partner-students/${encodeURIComponent(externalId)}/access/`,
+      { data: input, timeout: WRITE_TIMEOUT_MS },
+    );
+  }
+
   private async request<T>(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PUT',
     path: string,
     options: {
       params?: Record<string, string>;

@@ -6,6 +6,8 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Prisma } from 'generated/client';
+import { StudentClassStatus } from 'generated/enums';
 import { LmsProfileService } from 'src/lms-profile/lms-profile.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {
@@ -15,7 +17,11 @@ import {
   UniojStudentSyncError,
 } from './unioj-student-sync.client';
 import {
+  computeUniojAccess,
+  generateUlid,
   isUniojStudentSyncSwitchOn,
+  resolveUniojTestOrganizationId,
+  UniojAccessSnapshot,
   UNIOJ_EXTERNAL_ID_PATTERN,
   UNIOJ_USERNAME_PATTERN,
   UNIOJ_USERNAME_RULE,
@@ -49,6 +55,18 @@ export function uniojUnavailableException(message: string): HttpException {
 }
 
 const TICK_BATCH_SIZE = 50;
+
+/** Client tối thiểu để ghi lệnh trong transaction của caller (tx hoặc PrismaService). */
+export type UniojAccessSyncTx = Pick<
+  Prisma.TransactionClient,
+  'uniojStudentSyncEvent' | 'studentInfo'
+>;
+
+export type UniojAccessReason =
+  | 'access_changed'
+  | 'student_inactive'
+  | 'student_reactivated'
+  | 'student_deleted';
 const BASE_BACKOFF_MS = 60_000;
 const MAX_BACKOFF_MS = 60 * 60_000;
 
@@ -88,6 +106,113 @@ export class UniojStudentSyncService {
    */
   get enabled(): boolean {
     return this.lmsProfile.isIt && isUniojStudentSyncSwitchOn(this.config);
+  }
+
+  /**
+   * Lớp Test đầu vào trên OJ: env `UNIOJ_TEST_ORGANIZATION_URL`, trống thì mặc định lớp 25
+   * (mọi base URL trừ staging `dev.uniedu.vn`). Null = không gửi lớp Test.
+   */
+  get testOrganizationId(): number | null {
+    return resolveUniojTestOrganizationId(
+      this.config.get<string>('UNIOJ_TEST_ORGANIZATION_URL'),
+      this.config.get<string>('UNIOJ_BASE_URL'),
+    );
+  }
+
+  /**
+   * Ghi lệnh `sync_access` (ảnh chụp quyền role + lớp OJ) cho các học sinh, trong transaction
+   * của caller và **sau** khi caller đã ghi thay đổi (đọc trạng thái mới nhất).
+   * Bỏ qua học sinh chưa có tài khoản UNIOJ. Công tắc tắt → không ghi gì.
+   * Lệnh mới thay lệnh pending cũ cùng học sinh (ảnh chụp mới nhất là đủ).
+   */
+  async enqueueAccessSync(
+    tx: UniojAccessSyncTx,
+    studentIds: Iterable<string>,
+    reason: UniojAccessReason = 'access_changed',
+    occurredAt: Date = new Date(),
+  ): Promise<void> {
+    if (!this.enabled) return;
+    const ids = [...new Set(studentIds)].filter(Boolean);
+    if (ids.length === 0) return;
+    const students = await tx.studentInfo.findMany({
+      where: { id: { in: ids }, uniojUsername: { not: null } },
+      select: {
+        id: true,
+        status: true,
+        learningStage: true,
+        studentClasses: {
+          where: { status: StudentClassStatus.active },
+          select: {
+            class: {
+              select: {
+                uniojLinkMode: true,
+                uniojOrganizationUrl: true,
+                course: { select: { uniojLinked: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    const testOrganizationId = this.testOrganizationId;
+    for (const student of students) {
+      await this.writeAccessEvent(
+        tx,
+        student.id,
+        computeUniojAccess({
+          status: student.status,
+          learningStage: student.learningStage,
+          activeClasses: student.studentClasses.map((sc) => sc.class),
+          testOrganizationId,
+        }),
+        reason,
+        occurredAt,
+      );
+    }
+  }
+
+  /** Hồ sơ đã xoá: gỡ role + rời mọi lớp OJ. Gọi trong transaction xoá hồ sơ. */
+  async enqueueAccessRevokeForDeleted(
+    tx: UniojAccessSyncTx,
+    student: { id: string; uniojUsername: string | null },
+    occurredAt: Date = new Date(),
+  ): Promise<void> {
+    if (!this.enabled || !student.uniojUsername) return;
+    await this.writeAccessEvent(
+      tx,
+      student.id,
+      computeUniojAccess({
+        status: null,
+        learningStage: 'official',
+        activeClasses: [],
+        testOrganizationId: null,
+      }),
+      'student_deleted',
+      occurredAt,
+    );
+  }
+
+  private async writeAccessEvent(
+    tx: UniojAccessSyncTx,
+    externalId: string,
+    snapshot: UniojAccessSnapshot,
+    reason: UniojAccessReason,
+    occurredAt: Date,
+  ): Promise<void> {
+    await tx.uniojStudentSyncEvent.updateMany({
+      where: { externalId, action: 'sync_access', status: 'pending' },
+      data: { status: 'done', lastError: 'superseded' },
+    });
+    await tx.uniojStudentSyncEvent.create({
+      data: {
+        id: generateUlid(occurredAt.getTime()),
+        externalId,
+        action: 'sync_access',
+        reason,
+        occurredAt,
+        payload: { ...snapshot },
+      },
+    });
   }
 
   /** Kiểm tra handle trước khi tạo (form gọi khi gõ). Không giữ chỗ username. */
@@ -174,11 +299,22 @@ export class UniojStudentSyncService {
       const attempts = event.attempts + 1;
       try {
         // `ignored: true` (lệnh cũ hơn trạng thái UNIOJ đang có) vẫn là đã nhận.
-        await this.client.setRole(event.externalId, event.action, {
+        const base = {
           reason: event.reason,
           event_id: event.id,
           occurred_at: event.occurredAt.toISOString(),
-        });
+        };
+        if (event.action === 'sync_access') {
+          const snapshot = event.payload as unknown as UniojAccessSnapshot;
+          await this.client.syncAccess(event.externalId, {
+            ...base,
+            role_active: snapshot.role_active,
+            organization_ids: snapshot.organization_ids ?? [],
+            leave_all_organizations: snapshot.leave_all_organizations,
+          });
+        } else {
+          await this.client.setRole(event.externalId, event.action, base);
+        }
         await this.prisma.uniojStudentSyncEvent.update({
           where: { id: event.id },
           data: { status: 'done', attempts, sentAt: now, lastError: null },

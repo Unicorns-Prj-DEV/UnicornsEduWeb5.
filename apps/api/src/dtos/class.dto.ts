@@ -5,7 +5,11 @@ import {
   PartialType,
   PickType,
 } from '@nestjs/swagger';
-import { ClassPricingMode, ClassStatus } from 'generated/enums';
+import {
+  ClassPricingMode,
+  ClassStatus,
+  ClassUniojLinkMode,
+} from 'generated/enums';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -19,6 +23,7 @@ import {
   IsUUID,
   Matches,
   Max,
+  MaxLength,
   Min,
   ValidateIf,
   ValidateNested,
@@ -317,6 +322,30 @@ export class UpdateClassBasicInfoDto extends PartialType(
     message: 'content_access_expires_at must be in YYYY-MM-DD format',
   })
   content_access_expires_at?: string | null;
+}
+
+/**
+ * DTO for PATCH /class/:id/unioj-link – **Liên kết OJ** của lớp (instance IT, 07/12/2026).
+ * `role` = lớp thường (Basic/Adv/1-1) → học sinh có role unistudent;
+ * `organization` = lớp một lần (PRE) → thêm vào lớp OJ theo link, không gán role;
+ * Không liên kết OJ (THPTQG) đặt ở cấp khoá: `PATCH /courses/:id` `{ unioj_linked: false }`.
+ */
+export class UpdateClassUniojLinkDto {
+  @ApiProperty({ enum: ClassUniojLinkMode, example: 'organization' })
+  @IsEnum(ClassUniojLinkMode)
+  mode: ClassUniojLinkMode;
+
+  @ApiPropertyOptional({
+    description:
+      'Link lớp trên OJ (bắt buộc khi mode = organization), dạng https://oj.uniedu.vn/organization/<id>-<slug>. Mode khác: bỏ qua và xoá link đã lưu.',
+    example: 'https://oj.uniedu.vn/organization/31-pre-hsg',
+    nullable: true,
+  })
+  @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(300)
+  organization_url?: string | null;
 }
 
 /** DTO for PATCH /class/:id/tuition – **Học phí lớp** (#272). */

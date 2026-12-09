@@ -9,6 +9,8 @@
 #   - nginx lấy từ Docker Hub (bản mirror GHCR là private), cùng tag 1.27-alpine.
 #   - thêm mailpit: SMTP giả bắt mọi email (magic link học sinh, reset password, …).
 #   - thêm seed-tools (profile `tools`): stage `builder` của API, có tsx + scripts/ để seed.
+#   - api chặn cứng OJ production: oj.uniedu.vn → 127.0.0.1 (connection refused). Chặn ở tầng
+#     container vì client UNIOJ tự quay về https://oj.uniedu.vn khi UNIOJ_BASE_URL rỗng/loopback.
 # Còn lại (env_file, NODE_ENV=production, healthcheck, network, nginx config) giữ nguyên prod.
 #
 # Đường dẫn tương đối resolve theo project directory = repo root (file -f đầu tiên).
@@ -24,6 +26,10 @@ services:
         # sunny 7,6 GB RAM → V8 mặc định trần heap ~2 GB, không đủ cho `nest build`
         # (CI chạy runner 16 GB nên trần ~4 GB).
         NODE_OPTIONS: --max-old-space-size=4096
+    # Test env KHÔNG được gọi OJ production (tạo/gỡ tài khoản học sinh thật, video-sync, báo cáo).
+    # Trỏ host về loopback trong container → mọi request tới oj.uniedu.vn bị từ chối ngay.
+    extra_hosts:
+      - "oj.uniedu.vn:127.0.0.1"
     volumes:
       # Script seed (bootstrap admin + mock data). Nằm dưới /app để ESM resolve
       # được /app/node_modules (pg, bcrypt) của image prod.

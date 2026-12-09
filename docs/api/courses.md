@@ -30,6 +30,8 @@ Nguồn sự thật cho guard controller. Tầng service (`CourseAccessService`)
 
 **Ghi hình buổi học (`record_sessions`, 30/11):** `POST`/`PATCH /courses` nhận `record_sessions?: boolean` (default `false`; ai sửa được khoá thì đổi được). Bật: link YouTube recording của buổi thuộc khoá được gửi worker lưu Video bảo vệ (R2) và học sinh xem qua player bảo vệ. Tắt: link vẫn lưu ở buổi nhưng không gửi worker, học sinh không thấy recording. Đổi cờ không backfill buổi cũ. Response khoá có `recordSessions`. UI: Switch **Ghi hình buổi học** trong `CourseFormPopup`, badge **Ghi hình** (`CourseRecordingBadge`) ở danh sách / chi tiết khoá. Chi tiết luồng: `docs/api/protected-video.md`.
 
+**Liên kết OJ (`unioj_linked`, 07/12, chỉ instance IT):** `POST`/`PATCH /courses` nhận `unioj_linked?: boolean` (default `true`). Tắt (khoá THPTQG): học sinh Học chính thức của mọi lớp thuộc khoá không được gán role unistudent, không thêm vào lớp OJ — Liên kết OJ của từng lớp bị bỏ qua. Đổi giá trị (hoặc tạo với `false`) chỉ Admin; role khác → `403` «Chỉ admin được đổi Liên kết OJ của khoá.». Đổi giá trị ghi lệnh `sync_access` (outbox UNIOJ) trong cùng transaction cho mọi học sinh đang học các lớp của khoá (khi công tắc `UNIOJ_STUDENT_SYNC_ENABLED` bật). Response khoá có `uniojLinked`. Luật: `docs/api/unioj-student-sync-request.md` §8.1.
+
 `DELETE /courses/:id` trả `400` khi còn lớp dùng khoá, message:
 
 `Không thể xoá: còn N lớp đang dùng khoá học này. Hãy chuyển lớp sang khoá khác hoặc chỉ ẩn (is_active=false) khoá học này.`

@@ -299,6 +299,44 @@ describe('ClassService', () => {
       ]);
     });
 
+    it('08/12/2026 CSKH: lọc lớp có học sinh mình chăm sóc; kiêm gia sư thì OR', async () => {
+      mockPrisma.class.count.mockResolvedValue(0);
+      mockPrisma.class.findMany.mockResolvedValue([]);
+      const customerCareWhere = {
+        students: {
+          some: {
+            student: {
+              customerCareServices: { is: { staffId: 'cskh-1' } },
+            },
+          },
+        },
+      };
+
+      await service.getClasses({
+        page: 1,
+        limit: 20,
+        customerCareStaffId: 'cskh-1',
+      });
+      expect(mockPrisma.class.count.mock.calls.at(-1)[0].where).toEqual(
+        customerCareWhere,
+      );
+
+      await service.getClasses({
+        page: 1,
+        limit: 20,
+        teacherId: 'cskh-1',
+        customerCareStaffId: 'cskh-1',
+      });
+      expect(mockPrisma.class.count.mock.calls.at(-1)[0].where.OR).toEqual([
+        {
+          teachers: {
+            some: expect.objectContaining({ teacherId: 'cskh-1' }),
+          },
+        },
+        customerCareWhere,
+      ]);
+    });
+
     it('returns only active class teacher assignments for active staff', async () => {
       const logger = (service as unknown as { logger: { warn: jest.Mock } })
         .logger;
@@ -418,7 +456,7 @@ describe('ClassService', () => {
 
   describe('getClassesForStaff', () => {
     it('uses accountant access instead of teacher scope for multi-role staff', async () => {
-      mockStaffOperationsAccess.resolveActor.mockResolvedValue({
+      mockStaffOperationsAccess.resolveClassViewerActor.mockResolvedValue({
         id: 'staff-1',
         roles: [
           StaffRole.teacher,
@@ -447,7 +485,7 @@ describe('ClassService', () => {
     });
 
     it('keeps teacher-only staff scoped to their assigned classes', async () => {
-      mockStaffOperationsAccess.resolveActor.mockResolvedValue({
+      mockStaffOperationsAccess.resolveClassViewerActor.mockResolvedValue({
         id: 'teacher-1',
         roles: [StaffRole.teacher],
       });
@@ -471,7 +509,7 @@ describe('ClassService', () => {
     });
 
     it('gia sư thuần: danh sách không có học phí, chỉ thấy lương của mình (quyết định 13/11)', async () => {
-      mockStaffOperationsAccess.resolveActor.mockResolvedValue({
+      mockStaffOperationsAccess.resolveClassViewerActor.mockResolvedValue({
         id: 'teacher-1',
         roles: [StaffRole.teacher],
       });
@@ -508,7 +546,7 @@ describe('ClassService', () => {
     });
 
     it('keeps training-only staff scoped to managed classes', async () => {
-      mockStaffOperationsAccess.resolveActor.mockResolvedValue({
+      mockStaffOperationsAccess.resolveClassViewerActor.mockResolvedValue({
         id: 'training-1',
         roles: [StaffRole.training],
       });
@@ -551,7 +589,7 @@ describe('ClassService', () => {
     });
 
     it('gives teacher + training staff taught OR managed classes, and managed only with scope=managed', async () => {
-      mockStaffOperationsAccess.resolveActor.mockResolvedValue({
+      mockStaffOperationsAccess.resolveClassViewerActor.mockResolvedValue({
         id: 'staff-1',
         roles: [StaffRole.teacher, StaffRole.training],
       });
@@ -588,7 +626,7 @@ describe('ClassService', () => {
     // #277: Trưởng ban Đào tạo thấy mọi lớp (không học phí); scope=managed
     // vẫn chỉ lớp mình quản lý.
     it('gives training_head every class without tuition, managed only with scope=managed', async () => {
-      mockStaffOperationsAccess.resolveActor.mockResolvedValue({
+      mockStaffOperationsAccess.resolveClassViewerActor.mockResolvedValue({
         id: 'head-1',
         roles: [StaffRole.training_head, StaffRole.teacher],
       });
@@ -627,6 +665,88 @@ describe('ClassService', () => {
         limit: 20,
         trainingManagerStaffId: 'head-1',
       });
+    });
+
+    it('08/12/2026 CSKH thuần: chỉ lớp có học sinh mình chăm sóc, ẩn học phí, lương gia sư, tỷ lệ trợ cấp QLL', async () => {
+      mockStaffOperationsAccess.resolveClassViewerActor.mockResolvedValue({
+        id: 'cskh-1',
+        roles: [StaffRole.customer_care],
+      });
+      const getClassesSpy = jest
+        .spyOn(service, 'getClasses')
+        .mockResolvedValue({
+          data: [
+            {
+              id: 'class-1',
+              trainingManagerStaffId: 'manager-1',
+              trainingManagerRatePercent: 5,
+              studentTuitionPerSession: 250_000,
+              teachers: [{ id: 'teacher-1', customAllowance: 100_000 }],
+            },
+          ],
+          meta: { total: 1, page: 1, limit: 20 },
+        } as never);
+
+      const result = (await service.getClassesForStaff(
+        'user-1',
+        UserRole.staff,
+        { page: 1, limit: 20, scope: 'managed' },
+      )) as unknown as {
+        data: Array<
+          Record<string, unknown> & { teachers: Record<string, unknown>[] }
+        >;
+      };
+
+      // `scope=managed` chỉ có nghĩa với Ban Đào Tạo → CSKH bỏ qua.
+      expect(getClassesSpy).toHaveBeenCalledWith({
+        page: 1,
+        limit: 20,
+        customerCareStaffId: 'cskh-1',
+      });
+      expect(result.data[0].trainingManagerRatePercent).toBeUndefined();
+      expect(result.data[0].studentTuitionPerSession).toBeUndefined();
+      expect(result.data[0].teachers[0].customAllowance).toBeUndefined();
+    });
+
+    it('08/12/2026 CSKH kiêm gia sư: lớp mình dạy vẫn thấy tỷ lệ QLL như gia sư', async () => {
+      mockStaffOperationsAccess.resolveClassViewerActor.mockResolvedValue({
+        id: 'staff-1',
+        roles: [StaffRole.teacher, StaffRole.customer_care],
+      });
+      const getClassesSpy = jest
+        .spyOn(service, 'getClasses')
+        .mockResolvedValue({
+          data: [
+            {
+              id: 'taught',
+              trainingManagerStaffId: 'manager-1',
+              trainingManagerRatePercent: 5,
+              teachers: [{ id: 'staff-1' }],
+            },
+            {
+              id: 'cared',
+              trainingManagerStaffId: 'manager-1',
+              trainingManagerRatePercent: 5,
+              teachers: [{ id: 'teacher-2' }],
+            },
+          ],
+          meta: { total: 2, page: 1, limit: 20 },
+        } as never);
+
+      const result = (await service.getClassesForStaff(
+        'user-1',
+        UserRole.staff,
+        { page: 1, limit: 20 },
+      )) as unknown as { data: Array<Record<string, unknown>> };
+
+      expect(getClassesSpy).toHaveBeenCalledWith({
+        page: 1,
+        limit: 20,
+        teacherId: 'staff-1',
+        customerCareStaffId: 'staff-1',
+      });
+      expect(result.data[0].trainingManagerRatePercent).toBe(5);
+      expect(result.data[1].trainingManagerRatePercent).toBeUndefined();
     });
   });
 
@@ -880,6 +1000,21 @@ describe('ClassService', () => {
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     });
+
+    it.each([[undefined], [0]])(
+      'giao Quản lý lớp với %% trợ cấp %p → 400, không tạo lớp',
+      async (rate) => {
+        await expect(
+          service.createClass({
+            name: 'Math 10A',
+            course_id: 'basic-category-id',
+            training_manager_staff_id: 'UNISTAFF-manager0001',
+            training_manager_rate_percent: rate,
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(mockTx.class.create).not.toHaveBeenCalled();
+      },
+    );
 
     it('Quản lý lớp không phải Đào Tạo/gia sư đang hoạt động → 400', async () => {
       mockTx.staffInfo.findUnique.mockResolvedValueOnce({

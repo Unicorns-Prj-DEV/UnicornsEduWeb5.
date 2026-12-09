@@ -133,16 +133,19 @@ const DEFAULT_MENU_ITEMS: MenuItem[] = [
         pathname === "/staff/classes" || pathname.startsWith("/staff/classes/"),
       // #277: Trưởng ban Đào tạo thấy mọi lớp, không cần đang quản lý lớp nào.
       // #272: Trưởng phòng Sale & CSKH xem mọi lớp.
+      // 08/12/2026: CSKH xem lớp có học sinh mình chăm sóc.
       isVisible: ({
         isAccountant,
         isAssistant,
         isTraining,
         isTrainingHead,
         hasManagedClasses,
+        canAccessCustomerCareSelf,
       }) =>
         isAccountant ||
         isAssistant ||
         isTrainingHead ||
+        canAccessCustomerCareSelf ||
         (isTraining && hasManagedClasses),
     },
     {

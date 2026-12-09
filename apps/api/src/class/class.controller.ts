@@ -44,6 +44,7 @@ import {
   UpdateClassTeacherCompensationDto,
   UpdateClassTeachersDto,
   UpdateClassTuitionDto,
+  UpdateClassUniojLinkDto,
 } from 'src/dtos/class.dto';
 import {
   CreateClassSurveyDto,
@@ -284,6 +285,38 @@ export class ClassController {
       user.roleType,
       req.resolvedStaffRoles ?? [],
     );
+  }
+
+  @Patch(':id/unioj-link')
+  @ApiOperation({
+    summary: 'Cập nhật liên kết OJ của lớp (instance IT)',
+    description:
+      'Chọn cách lớp liên kết với UNIOJ: `role` (lớp basic/adv/1-1: học sinh chính thức được role unistudent, không vào lớp OJ nào), `organization` (lớp PRE-HSG / PRE-VOI / Combo PRE: không gán role, thêm học sinh vào lớp OJ theo `organization_url`). Không liên kết OJ (THPTQG) đặt ở cấp khoá (`unioj_linked` của khoá); khi khoá tắt thì cài đặt lớp bị bỏ qua. Đổi xong ghi lệnh đồng bộ quyền UNIOJ cho học sinh của lớp (chỉ khi UNIOJ_STUDENT_SYNC_ENABLED bật).',
+  })
+  @ApiParam({ name: 'id', description: 'Class id' })
+  @ApiBody({ type: UpdateClassUniojLinkDto })
+  @ApiResponse({
+    status: 200,
+    description: 'Đã lưu: { id, uniojLinkMode, uniojOrganizationUrl }.',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Mode organization mà link lớp OJ sai dạng https://oj.uniedu.vn/organization/<số>-<tên>.',
+  })
+  @ApiResponse({ status: 403, description: 'Role không được sửa lớp.' })
+  @ApiResponse({ status: 404, description: 'Class not found.' })
+  @AllowStaffRolesOnAdminRoutes(StaffRole.training_head, SALE_CS_HEAD_ROLE)
+  async updateClassUniojLink(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', new ParseClassIdPipe()) id: string,
+    @Body() dto: UpdateClassUniojLinkDto,
+  ) {
+    return this.classService.updateClassUniojLink(id, dto, {
+      userId: user.id,
+      userEmail: user.email,
+      roleType: user.roleType,
+    });
   }
 
   @Patch(':id/tuition')
