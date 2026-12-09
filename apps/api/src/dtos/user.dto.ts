@@ -26,6 +26,7 @@ import {
 import {
   Gender,
   StaffRole,
+  StudentLearningStage,
   StudentStatus,
   UserRole,
   UserStatus,
@@ -192,6 +193,15 @@ export class AdminCreateStudentUserDto extends CreateUserDto {
   @IsOptional()
   @IsEnum(StudentStatus)
   status?: StudentStatus;
+
+  @ApiPropertyOptional({
+    enum: StudentLearningStage,
+    description:
+      'Giai đoạn học: test (Học sinh test) | trial (Học thử) | official (Học chính thức). Bỏ trống = official. Instance IT dùng để cấp quyền UNIOJ.',
+  })
+  @IsOptional()
+  @IsEnum(StudentLearningStage)
+  learningStage?: StudentLearningStage;
 
   @ApiProperty({
     description: 'Class ids assigned to the student at creation time.',

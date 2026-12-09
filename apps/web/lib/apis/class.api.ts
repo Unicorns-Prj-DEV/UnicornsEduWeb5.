@@ -22,6 +22,8 @@ import {
   ClassDetail,
   CreateClassPayload,
   UpdateClassBasicInfoPayload,
+  UpdateClassUniojLinkPayload,
+  UpdateClassUniojLinkResponse,
   UpdateClassPayload,
   UpdateClassPricingModePayload,
   UpdateClassSchedulePayload,
@@ -733,6 +735,16 @@ export async function updateClassBasicInfo(
 ): Promise<ClassDetail> {
   const safeId = encodeURIComponent(id);
   const response = await api.patch(`/class/${safeId}/basic-info`, data);
+  return response.data;
+}
+
+/** **Liên kết OJ** của lớp (instance IT): Admin + Trưởng ban Đào tạo + Trưởng phòng. */
+export async function updateClassUniojLink(
+  id: string,
+  data: UpdateClassUniojLinkPayload,
+): Promise<UpdateClassUniojLinkResponse> {
+  const safeId = encodeURIComponent(id);
+  const response = await api.patch(`/class/${safeId}/unioj-link`, data);
   return response.data;
 }
 

@@ -3,6 +3,27 @@ import type { StaffStatus } from "./staff.dto";
 export type StudentStatus = "active" | "inactive";
 export type StudentGender = "male" | "female";
 
+/**
+ * Giai đoạn học (instance IT, quy trình 07/12) — quyết định quyền UNIOJ:
+ * `test` vào lớp Test trên OJ, `trial` có role unistudent, `official` theo lớp đang học.
+ * Nghỉ học vẫn là `status = inactive`.
+ */
+export type StudentLearningStage = "test" | "trial" | "official";
+
+export const STUDENT_LEARNING_STAGE_LABELS: Record<StudentLearningStage, string> = {
+  test: "Học sinh test",
+  trial: "Học thử",
+  official: "Học chính thức",
+};
+
+export const STUDENT_LEARNING_STAGE_OPTIONS: Array<{
+  value: StudentLearningStage;
+  label: string;
+}> = (["test", "trial", "official"] as const).map((value) => ({
+  value,
+  label: STUDENT_LEARNING_STAGE_LABELS[value],
+}));
+
 export const STUDENT_CUSTOMER_SOURCES = [
   "tiktok",
   "fanpage_hoc_tin",
@@ -68,6 +89,8 @@ export interface StudentListItem {
   school?: string | null;
   province?: string | null;
   status?: StudentStatus;
+  /** Instance IT: giai đoạn học (Học sinh test / Học thử / Học chính thức). */
+  learningStage?: StudentLearningStage;
   gender?: StudentGender;
   createdAt?: string;
   updatedAt?: string;
@@ -255,6 +278,8 @@ export interface UpdateStudentPayload {
   customer_care_staff_id?: string | null;
   customer_care_profit_percent?: number | null;
   customer_source?: StudentCustomerSource;
+  /** Instance IT: đổi giai đoạn học → đồng bộ quyền UNIOJ. */
+  learning_stage?: StudentLearningStage;
 }
 
 export interface CreateStudentPayload {
@@ -283,6 +308,19 @@ export interface UpdateStudentAccountBalancePayload {
 
 export interface UpdateStudentClassesPayload {
   class_ids: string[];
+}
+
+/** Lớp đang chạy để chốt lớp học thử — `GET /student/trial-class-options` (không kèm học phí). */
+export interface StudentTrialClassOption {
+  id: string;
+  name: string;
+  courseId: string;
+  courseName: string;
+}
+
+/** Body `PATCH /student/:id/trial-class`: chốt / đổi lớp học thử (sang giai đoạn Học thử). */
+export interface PlaceStudentTrialClassPayload {
+  class_id: string;
 }
 
 /** Response `PATCH /student/:id/email-verified`. */

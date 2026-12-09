@@ -151,6 +151,10 @@ model Class {
   coverImagePath                String?                     @map("cover_image_path")
   trainingManagerStaffId        String?                     @map("training_manager_staff_id")
   trainingManagerRatePercent    Decimal?                    @map("training_manager_rate_percent") @db.Decimal(5, 2)
+  /// Liên kết UNIOJ (instance IT): `role` (mặc định) | `organization` (lớp PRE). Chỉ có hiệu lực khi khoá `uniojLinked = true`.
+  uniojLinkMode                 ClassUniojLinkMode          @default(role) @map("unioj_link_mode")
+  /// Link lớp trên OJ, dạng `https://oj.uniedu.vn/organization/<id>-<slug>`. Chỉ dùng khi `uniojLinkMode = organization`; đổi được bất cứ lúc nào.
+  uniojOrganizationUrl          String?                     @map("unioj_organization_url") @db.VarChar(300)
   createdAt                     DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                     DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
   surveys                       ClassSurvey[]
@@ -188,6 +192,9 @@ model Course {
   /// sang worker lưu Video bảo vệ (R2) và học sinh xem qua player bảo vệ. Tắt thì link
   /// vẫn lưu ở buổi (staff xem / gửi Zalo) nhưng không gửi worker.
   recordSessions      Boolean                  @default(false) @map("record_sessions")
+  /// Liên kết UNIOJ (instance IT). Tắt (vd khoá THPTQG) thì mọi lớp của khoá không gán role,
+  /// không thêm vào lớp OJ — Liên kết OJ của từng lớp bị bỏ qua.
+  uniojLinked         Boolean                  @default(true) @map("unioj_linked")
   createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
   classes             Class[]

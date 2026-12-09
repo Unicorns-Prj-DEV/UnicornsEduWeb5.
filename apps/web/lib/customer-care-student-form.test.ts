@@ -120,3 +120,16 @@ describe("email phụ huynh + Người chăm sóc khi tạo", () => {
     expect("customer_care_profit_percent" in noCare).toBe(false);
   });
 });
+
+describe("giai đoạn học (instance IT, quy trình 07/12)", () => {
+  it("mặc định Học sinh test, chỉ gửi khi instance IT", () => {
+    expect(EMPTY_CUSTOMER_CARE_STUDENT_FORM.learningStage).toBe("test");
+    expect(buildCustomerCareStudentPayload(filledForm)).not.toHaveProperty("learningStage");
+    expect(
+      buildCustomerCareStudentPayload(
+        { ...filledForm, learningStage: "trial" },
+        { includeLearningStage: true },
+      ),
+    ).toMatchObject({ learningStage: "trial" });
+  });
+});

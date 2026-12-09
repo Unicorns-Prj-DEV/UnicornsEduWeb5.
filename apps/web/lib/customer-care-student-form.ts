@@ -1,4 +1,5 @@
 import type { CustomerCareStaffOption } from "@/dtos/staff.dto";
+import type { StudentLearningStage } from "@/dtos/student.dto";
 import type { CreateStudentUserPayload, StudentGender } from "@/dtos/user.dto";
 
 /** Form CSKH tạo học sinh kèm tài khoản: mỗi trường một ô, không xếp lớp. */
@@ -23,11 +24,13 @@ export type CustomerCareStudentFormState = {
   customerCareProfitPercent: string;
   goal: string;
   emailVerified: boolean;
+  /** Instance IT: giai đoạn học lúc tạo (quy trình 07/12 — mặc định Học sinh test). */
+  learningStage: StudentLearningStage;
 };
 
 export type CustomerCareStudentTextField = Exclude<
   keyof CustomerCareStudentFormState,
-  "gender" | "emailVerified" | "customerCareStaff"
+  "gender" | "emailVerified" | "customerCareStaff" | "learningStage"
 >;
 
 /** id DOM của ô nhập, dùng chung cho label và focus ô lỗi đầu tiên. */
@@ -70,6 +73,7 @@ export const EMPTY_CUSTOMER_CARE_STUDENT_FORM: CustomerCareStudentFormState = {
   customerCareProfitPercent: "",
   goal: "",
   emailVerified: false,
+  learningStage: "test",
 };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -125,8 +129,13 @@ export function validateCustomerCareStudentForm(
 
 const optionalText = (value: string) => value.trim() || undefined;
 
+/**
+ * `includeLearningStage`: chỉ instance IT gửi giai đoạn học (quyền UNIOJ);
+ * instance khác bỏ trống → backend để mặc định Học chính thức.
+ */
 export function buildCustomerCareStudentPayload(
   form: CustomerCareStudentFormState,
+  { includeLearningStage = false }: { includeLearningStage?: boolean } = {},
 ): CreateStudentUserPayload {
   const birthYear = form.birthYear.trim();
   const profitPercent = form.customerCareProfitPercent.trim();
@@ -155,6 +164,7 @@ export function buildCustomerCareStudentPayload(
       : {}),
     goal: optionalText(form.goal),
     status: "active",
+    ...(includeLearningStage ? { learningStage: form.learningStage } : {}),
     // CSKH không xếp lớp; admin/trợ lí xếp lớp sau.
     class_ids: [],
     emailVerified: form.emailVerified,

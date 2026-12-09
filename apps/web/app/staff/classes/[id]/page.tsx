@@ -1075,6 +1075,8 @@ export default function StaffClassDetailPage() {
             teachers={classDetail.teachers}
             trainingManager={classDetail.trainingManager}
             trainingManagerRatePercent={classDetail.trainingManagerRatePercent}
+            // 08/12/2026: CSKH không thấy tỷ lệ trợ cấp Quản lý lớp (BE cũng đã bỏ field).
+            showTrainingManagerRate={!isCustomerCareView}
             defaultAllowancePerStudent={classDetail.allowancePerSessionPerStudent}
             defaultScaleAmount={classDetail.scaleAmount}
             showTeacherCompensation={seesAllTeacherCompensation || teacherAssignedToClass}
@@ -1341,7 +1343,8 @@ export default function StaffClassDetailPage() {
           teacherMode={makeupTeacherMode}
           canCreate={canCreateMakeupSchedule}
           canEdit={canManageMakeupSchedule}
-          canViewEventDetails={canOpenReadonlyClassForms}
+          // 08/12/2026: CSKH xem chi tiết buổi bù (chỉ đọc) như Ban Đào tạo.
+          canViewEventDetails={canOpenReadonlyClassForms || isCustomerCareView}
           canDelete={canManageMakeupSchedule}
           canEditEvent={canManageOwnUnlinkedMakeupEvent}
           canDeleteEvent={canManageOwnUnlinkedMakeupEvent}

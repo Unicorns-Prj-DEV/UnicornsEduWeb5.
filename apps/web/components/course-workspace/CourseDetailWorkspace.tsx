@@ -11,6 +11,7 @@ import {
   CourseFormPopup,
   CourseOneTimeBadge,
   CourseRecordingBadge,
+  CourseUniojUnlinkedBadge,
   type CourseFormValues,
 } from "@/components/admin/class";
 import { Switch } from "@/components/ui/switch";
@@ -135,6 +136,11 @@ function CourseDetailWorkspaceInner({
           values.isOneTime !== course.isOneTime
             ? { is_one_time: values.isOneTime }
             : {}),
+          ...(capabilities.canChangeCourseUniojLink &&
+          course &&
+          values.uniojLinked !== (course.uniojLinked ?? true)
+            ? { unioj_linked: values.uniojLinked }
+            : {}),
         }),
       onSuccess: invalidateCourseData,
     });
@@ -241,6 +247,7 @@ function CourseDetailWorkspaceInner({
                 ) : null}
                 <CourseOneTimeBadge isOneTime={course.isOneTime} />
                 <CourseRecordingBadge recordSessions={course.recordSessions} />
+                <CourseUniojUnlinkedBadge uniojLinked={course.uniojLinked} />
               </div>
               <p className="mt-1 text-sm text-text-secondary">
                 Thời hạn mặc định:{" "}
@@ -365,6 +372,7 @@ function CourseDetailWorkspaceInner({
           onClose={() => setFormOpen(false)}
           onSubmit={handleSubmit}
           canChangeSaleMode={capabilities.canChangeCourseSaleMode}
+          canChangeUniojLink={capabilities.canChangeCourseUniojLink}
         />
       ) : null}
       {dialog}

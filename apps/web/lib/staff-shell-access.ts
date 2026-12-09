@@ -433,10 +433,12 @@ export function resolveStaffShellRouteAccess(
                       ? (hasStaffWorkspaceAccess &&
                           isStaffOrAdmin &&
                           // #272: Trưởng phòng Sale & CSKH xem mọi lớp (không lương gia sư).
+                          // 08/12/2026: CSKH xem lớp có học sinh mình chăm sóc.
                           (isAccountantIncome ||
                             isAccountantExpense ||
                             isTraining ||
-                            isAssistant)) ||
+                            isAssistant ||
+                            isCustomerCare)) ||
                         (flags.isStaffClassDetailRoute &&
                           hasStaffWorkspaceAccess &&
                           (isAdmin ||

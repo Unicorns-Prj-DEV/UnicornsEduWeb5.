@@ -1636,6 +1636,7 @@ describe('UserService', () => {
       enabled: true,
       assertUsernameFormat: jest.fn(),
       provisionAccount: jest.fn<Promise<unknown>, [{ external_id: string }]>(),
+      enqueueAccessSync: jest.fn(),
     };
     let itService: UserService;
 

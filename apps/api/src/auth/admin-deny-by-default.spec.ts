@@ -147,6 +147,11 @@ const ASSISTANT_ADMIN_ROUTE_ALLOWLIST = [
   'StudentController.getStudentWalletHistory',
   'StudentController.getStudents',
   'StudentController.searchAssignableUsers',
+  // 16/11: bật/tắt «Email đã xác thực» của học sinh (Admin, Trưởng phòng Sale & CSKH, CSKH).
+  'StudentController.setStudentEmailVerified',
+  // 08/12/2026: chốt / đổi lớp học thử (Admin, Trưởng phòng Sale & CSKH, CSKH).
+  'StudentController.getTrialClassOptions',
+  'StudentController.placeTrialClass',
   'StudentController.updateStudent',
   'StudentController.updateStudentAccountBalance',
   'StudentController.updateStudentById',
@@ -194,6 +199,8 @@ const ASSISTANT_ADMIN_ROUTE_ALLOWLIST = [
   // (chỉ tên, khoá học, sĩ số — service giới hạn trường).
   'ClassController.createClass',
   'ClassController.updateClassBasicInfo',
+  // Liên kết OJ của lớp (instance IT): cùng quyền Thông tin lớp.
+  'ClassController.updateClassUniojLink',
   // Kết thúc lớp, Mở lại lớp (basic-info) và Lịch lớp: Admin + hai trưởng.
   'ClassController.endClass',
   'ClassController.updateClassSchedule',
@@ -263,6 +270,7 @@ const SALE_CS_HEAD_CLASS_ROUTES = [
   // #274: tạo lớp + sửa Thông tin lớp (trường giới hạn ở service).
   'createClass',
   'updateClassBasicInfo',
+  'updateClassUniojLink',
   // Kết thúc lớp / Lịch lớp: Admin + hai trưởng.
   'endClass',
   'updateClassSchedule',
@@ -284,6 +292,8 @@ const TRAINING_HEAD_ADMIN_ROUTE_ALLOWLIST = [
   'ClassController.getStudentsByClassId',
   'ClassController.listMakeupEventsByClassId',
   'ClassController.updateClassBasicInfo',
+  // Liên kết OJ của lớp (instance IT): cùng quyền Thông tin lớp.
+  'ClassController.updateClassUniojLink',
   // Kết thúc lớp, Mở lại lớp (basic-info) và Lịch lớp: Admin + hai trưởng.
   'ClassController.endClass',
   'ClassController.updateClassSchedule',
@@ -595,7 +605,7 @@ describe('Admin routes deny-by-default (#267)', () => {
       expect(allowed.sort()).toEqual(TRAINING_HEAD_ADMIN_ROUTE_ALLOWLIST);
     });
 
-    it.each(['createClass', 'updateClassBasicInfo'])(
+    it.each(['createClass', 'updateClassBasicInfo', 'updateClassUniojLink'])(
       'Admin, Trưởng ban Đào tạo, Trưởng phòng, kiêm hai role vào được %s',
       async (methodName) => {
         await expect(asAdmin(ClassController, methodName)).resolves.toBe(true);
@@ -619,7 +629,7 @@ describe('Admin routes deny-by-default (#267)', () => {
       ['Gia sư', [StaffRole.teacher]],
     ];
     describe.each(otherRoles)('%s', (_label, staffRoles) => {
-      it.each(['createClass', 'updateClassBasicInfo'])(
+      it.each(['createClass', 'updateClassBasicInfo', 'updateClassUniojLink'])(
         'bị 403 ở ClassController.%s',
         async (methodName) => {
           await expect(
@@ -874,6 +884,40 @@ describe('Admin routes deny-by-default (#267)', () => {
         },
       );
     });
+  });
+
+  describe('08/12/2026 CSKH chốt / đổi lớp học thử', () => {
+    const trialRoutes: [ControllerClass, string][] = [
+      [StudentController, 'getTrialClassOptions'],
+      [StudentController, 'placeTrialClass'],
+    ];
+
+    it.each(trialRoutes)(
+      'CSKH + Trưởng phòng vào được %p.%s (service giới hạn học sinh mình chăm sóc)',
+      async (controller, methodName) => {
+        await expect(
+          asStaff(controller, methodName, [StaffRole.customer_care]),
+        ).resolves.toBe(true);
+        await expect(asAssistant(controller, methodName)).resolves.toBe(true);
+      },
+    );
+
+    it('CSKH vẫn bị 403 ở route sửa lớp đầy đủ', async () => {
+      await expect(
+        asStaff(StudentController, 'updateStudentClasses', [
+          StaffRole.customer_care,
+        ]),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it.each(trialRoutes)(
+      'Kế toán thu bị 403 ở %p.%s',
+      async (controller, methodName) => {
+        await expect(
+          asStaff(controller, methodName, [StaffRole.accountant_income]),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      },
+    );
   });
 
   describe('12/2026 CSKH xem + sửa Lịch thi / Thành tích / Feedback học sinh', () => {

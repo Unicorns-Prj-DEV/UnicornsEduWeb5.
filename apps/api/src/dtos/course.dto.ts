@@ -57,6 +57,15 @@ export class CreateCourseDto {
   @IsOptional()
   @IsBoolean()
   record_sessions?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Instance IT — Liên kết OJ của khoá (mặc định true). Tắt (vd khoá THPTQG) thì mọi lớp của khoá không gán role unistudent, không thêm vào lớp OJ; Liên kết OJ từng lớp bị bỏ qua. Chỉ admin đổi được; đổi xong đồng bộ lại quyền UNIOJ của học sinh trong khoá.',
+    example: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  unioj_linked?: boolean;
 }
 
 export class UpdateCourseDto {
@@ -110,6 +119,15 @@ export class UpdateCourseDto {
   @IsOptional()
   @IsBoolean()
   record_sessions?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Instance IT — Liên kết OJ của khoá (mặc định true). Tắt (vd khoá THPTQG) thì mọi lớp của khoá không gán role unistudent, không thêm vào lớp OJ; Liên kết OJ từng lớp bị bỏ qua. Chỉ admin đổi được; đổi xong đồng bộ lại quyền UNIOJ của học sinh trong khoá.',
+    example: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  unioj_linked?: boolean;
 }
 
 export class CreateCourseDifficultyLevelDto {

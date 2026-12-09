@@ -11,6 +11,11 @@ import {
 import { confirmUnsavedClose, useConfirmDialog } from "@/components/ui/ConfirmDialog";
 import UpgradedSelect from "@/components/ui/UpgradedSelect";
 import type { StudentGender } from "@/dtos/user.dto";
+import {
+  STUDENT_LEARNING_STAGE_OPTIONS,
+  type StudentLearningStage,
+} from "@/dtos/student.dto";
+import { useAppConfig } from "@/lib/hooks/useAppConfig";
 import * as userApi from "@/lib/apis/user.api";
 import { getMutationErrorMessage } from "@/lib/mutation-feedback";
 import { useUniojUsernameCheck } from "@/lib/hooks/useUniojUsernameCheck";
@@ -123,9 +128,17 @@ export default function CreateCustomerCareStudentPopup({
   const isDirty = JSON.stringify(form) !== JSON.stringify(EMPTY_CUSTOMER_CARE_STUDENT_FORM);
   // Instance IT: tên đăng nhập LMS cũng là username UNIOJ.
   const uniojCheck = useUniojUsernameCheck(form.accountHandle);
+  // Instance IT: giai đoạn học quyết định quyền UNIOJ (lớp Test / role unistudent).
+  const { data: appConfig } = useAppConfig();
+  const showLearningStage = appConfig?.profile === "it";
 
   const createMutation = useMutation({
-    mutationFn: () => userApi.createStudentUser(buildCustomerCareStudentPayload(form)),
+    mutationFn: () =>
+      userApi.createStudentUser(
+        buildCustomerCareStudentPayload(form, {
+          includeLearningStage: showLearningStage,
+        }),
+      ),
     onSuccess: async (response) => {
       // Danh sách học sinh (trang Học sinh) + summary portfolio CSKH.
       await Promise.all([
@@ -243,6 +256,27 @@ export default function CreateCustomerCareStudentPopup({
                     menuClassName="rounded-2xl border border-border-default bg-bg-surface p-1.5 shadow-2xl"
                   />
                 </label>
+                {showLearningStage ? (
+                  <label className="flex flex-col gap-1 text-sm text-text-secondary">
+                    <span>Giai đoạn học</span>
+                    <UpgradedSelect
+                      name="learningStage"
+                      value={form.learningStage}
+                      onValueChange={(value) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          learningStage: value as StudentLearningStage,
+                        }))
+                      }
+                      options={STUDENT_LEARNING_STAGE_OPTIONS}
+                      buttonClassName="min-h-11 rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+                      menuClassName="rounded-2xl border border-border-default bg-bg-surface p-1.5 shadow-2xl"
+                    />
+                    <span className="text-xs text-text-muted">
+                      Học sinh test vào lớp Test trên OJ; Học thử có role unistudent.
+                    </span>
+                  </label>
+                ) : null}
                 <FormTextField {...textFieldProps("school")} label="Trường" />
                 <FormTextField {...textFieldProps("province")} label="Tỉnh/thành" />
               </div>

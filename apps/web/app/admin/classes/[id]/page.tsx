@@ -16,7 +16,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { ConfirmDialog, useConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { getFullProfile } from "@/lib/apis/auth.api";
 import * as classApi from "@/lib/apis/class.api";
 import * as sessionApi from "@/lib/apis/session.api";
@@ -46,6 +46,7 @@ import StudentClassTuitionPopup from "@/components/admin/student/StudentClassTui
 import QueryRefreshStrip from "@/components/ui/query-refresh-strip";
 import MonthNav from "@/components/admin/MonthNav";
 import ClassModulesTab from "@/components/admin/class/ClassModulesTab";
+import ClassUniojLinkCard from "@/components/admin/class/ClassUniojLinkCard";
 import ClassTabList from "@/components/class-timeline/ClassTabList";
 import {
   ClassDetailHero,
@@ -389,6 +390,7 @@ export default function AdminClassDetailPage() {
       }));
 
   const queryClient = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const missedAlertsQueryKey = useMemo(
     () => ["sessions", "class", id, "missed-teaching-alerts"] as const,
     [id],
@@ -814,6 +816,7 @@ export default function AdminClassDetailPage() {
         <span className="hidden sm:inline">Quay lại danh sách lớp</span>
       </button>
 
+      {confirmDialog}
       <ConfirmDialog
         open={stopTeachingTarget !== null}
         onOpenChange={(open) => {
@@ -1288,13 +1291,15 @@ export default function AdminClassDetailPage() {
                               {canManageClassStudents ? (
                                 <button
                                   type="button"
-                                  onClick={(event) => {
+                                  onClick={async (event) => {
                                     event.stopPropagation();
-                                    if (
-                                      window.confirm(
-                                        `Chuyển ${student.fullName} sang danh sách học sinh đã nghỉ?`,
-                                      )
-                                    ) {
+                                    const ok = await confirm({
+                                      title: `Chuyển ${student.fullName} sang danh sách đã nghỉ?`,
+                                      description: "Học sinh sẽ rời danh sách đang học của lớp này.",
+                                      confirmLabel: "Chuyển sang đã nghỉ",
+                                      variant: "destructive",
+                                    });
+                                    if (ok) {
                                       stopStudentLearningMutation.mutate(student);
                                     }
                                   }}
@@ -1466,13 +1471,15 @@ export default function AdminClassDetailPage() {
                               {canManageClassStudents ? (
                                 <button
                                   type="button"
-                                  onClick={(event) => {
+                                  onClick={async (event) => {
                                     event.stopPropagation();
-                                    if (
-                                      window.confirm(
-                                        `Chuyển ${student.fullName} sang danh sách học sinh đã nghỉ?`,
-                                      )
-                                    ) {
+                                    const ok = await confirm({
+                                      title: `Chuyển ${student.fullName} sang danh sách đã nghỉ?`,
+                                      description: "Học sinh sẽ rời danh sách đang học của lớp này.",
+                                      confirmLabel: "Chuyển sang đã nghỉ",
+                                      variant: "destructive",
+                                    });
+                                    if (ok) {
                                       stopStudentLearningMutation.mutate(student);
                                     }
                                   }}
@@ -1495,6 +1502,8 @@ export default function AdminClassDetailPage() {
             </table>
           </div>
         </ClassRosterCard>
+
+        <ClassUniojLinkCard classDetail={classDetail} canEdit={canEditClassInfo} />
 
         <MakeupScheduleCard
           classId={id}

@@ -10,6 +10,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
 import type { Course } from "@/dtos/class.dto";
+import { useAppConfig } from "@/lib/hooks/useAppConfig";
 
 export type CourseFormValues = {
   name: string;
@@ -20,6 +21,8 @@ export type CourseFormValues = {
   isOneTime: boolean;
   /** Ghi hình buổi học: gửi link recording sang worker lưu Video bảo vệ. */
   recordSessions: boolean;
+  /** Instance IT: khoá có liên kết UNIOJ không (tắt cho THPTQG). */
+  uniojLinked: boolean;
 };
 
 type Props = {
@@ -29,6 +32,8 @@ type Props = {
   onSubmit: (values: CourseFormValues) => Promise<void>;
   /** Admin/trợ lí mới được bật/tắt "Bán một lần". */
   canChangeSaleMode?: boolean;
+  /** Admin/trợ lí mới được bật/tắt "Liên kết OJ" (instance IT). */
+  canChangeUniojLink?: boolean;
 };
 
 export default function CourseFormPopup({
@@ -37,13 +42,17 @@ export default function CourseFormPopup({
   onClose,
   onSubmit,
   canChangeSaleMode = false,
+  canChangeUniojLink = false,
 }: Props) {
+  const { data: appConfig } = useAppConfig();
+  const showUniojLink = appConfig?.profile === "it";
   const isEdit = Boolean(course);
   const [name, setName] = useState("");
   const [sortOrderInput, setSortOrderInput] = useState("0");
   const [durationInput, setDurationInput] = useState("");
   const [isOneTime, setIsOneTime] = useState(false);
   const [recordSessions, setRecordSessions] = useState(false);
+  const [uniojLinked, setUniojLinked] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -55,6 +64,7 @@ export default function CourseFormPopup({
     );
     setIsOneTime(course?.isOneTime ?? false);
     setRecordSessions(course?.recordSessions ?? false);
+    setUniojLinked(course?.uniojLinked ?? true);
   }, [open, course]);
 
   if (!open) return null;
@@ -90,6 +100,7 @@ export default function CourseFormPopup({
         defaultDurationDays,
         isOneTime,
         recordSessions,
+        uniojLinked,
       });
     } finally {
       setSubmitting(false);
@@ -206,6 +217,37 @@ export default function CourseFormPopup({
               </Alert>
             ) : null}
           </div>
+
+          {showUniojLink ? (
+            <div className="space-y-2 rounded-md border border-border-default p-3">
+              <label className="flex items-start justify-between gap-3 text-sm text-text-secondary">
+                <span className="min-w-0">
+                  <span className="block font-medium text-text-primary">Liên kết OJ</span>
+                  <span className="block text-xs text-text-muted">
+                    Bật: học sinh các lớp của khoá được quyền trên OJ theo Liên kết OJ của từng lớp.
+                    Tắt (vd THPTQG): không gán role unistudent, không thêm vào lớp OJ nào.
+                  </span>
+                </span>
+                <Switch
+                  checked={uniojLinked}
+                  onCheckedChange={setUniojLinked}
+                  disabled={!canChangeUniojLink}
+                  aria-label="Liên kết OJ"
+                />
+              </label>
+              {!canChangeUniojLink ? (
+                <p className="text-xs text-text-muted">Chỉ admin được đổi cài đặt này.</p>
+              ) : isEdit && uniojLinked !== (course?.uniojLinked ?? true) ? (
+                <Alert variant="warning">
+                  <AlertDescription>
+                    {uniojLinked
+                      ? "Học sinh đang học các lớp của khoá được đồng bộ lại quyền OJ theo Liên kết OJ của từng lớp."
+                      : "Học sinh đang học các lớp của khoá mất quyền OJ đến từ khoá này (gỡ role unistudent / rời lớp OJ), trừ khi còn học lớp khác có liên kết."}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+            </div>
+          ) : null}
 
           <label className="flex flex-col gap-1 text-sm text-text-secondary">
             <span>Thứ tự hiển thị</span>

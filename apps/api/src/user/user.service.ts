@@ -567,6 +567,10 @@ export class UserService {
         where: { id: unioj.externalId, userId: createdUser.id },
         data: { uniojUsername: unioj.username },
       });
+      // Tài khoản UNIOJ tạo không kèm role: cấp quyền theo hồ sơ (mặc định chính thức, chưa lớp).
+      await this.uniojStudentSync?.enqueueAccessSync(this.prisma, [
+        unioj.externalId,
+      ]);
     }
 
     return response;
@@ -786,6 +790,9 @@ export class UserService {
             parentPhone: normalizeOptionalText(data.parent_phone),
             parentEmail: normalizeOptionalText(data.parent_email),
             status: data.status,
+            ...(data.learningStage
+              ? { learningStage: data.learningStage }
+              : {}),
             gender: data.gender,
             goal: normalizeOptionalText(data.goal),
             userId: createdUser.id,
@@ -867,6 +874,8 @@ export class UserService {
               studentId: student.id,
             })),
           );
+          // Instance IT: cấp quyền UNIOJ theo giai đoạn + lớp vừa xếp (outbox, cron gửi).
+          await this.uniojStudentSync?.enqueueAccessSync(tx, [student.id]);
 
           if (customerCareAssignment) {
             const { staffId, profitPercent, keepExisting } =
@@ -991,6 +1000,8 @@ export class UserService {
       birth_year: data.birth_year ?? null,
       // Gửi email để UNIOJ không bắt học sinh nhập email ở lần đăng nhập đầu.
       email: data.email,
+      // Quyền (role unistudent + lớp OJ) do lệnh `access` cấp ngay sau khi lưu hồ sơ.
+      role_active: false,
     });
     return { externalId, username: created.username || handle };
   }

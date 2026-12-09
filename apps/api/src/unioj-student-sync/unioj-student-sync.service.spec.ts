@@ -6,9 +6,12 @@ import { BadRequestException, HttpException } from '@nestjs/common';
 import { StudentStatus } from 'generated/enums';
 import { UniojStudentSyncError } from './unioj-student-sync.client';
 import {
+  computeUniojAccess,
   enqueueUniojRoleEvent,
   enqueueUniojStatusChange,
   generateUlid,
+  parseUniojOrganizationUrl,
+  resolveUniojTestOrganizationId,
 } from './unioj-student-sync.events';
 import {
   computeNextAttemptAt,
@@ -66,6 +69,39 @@ describe('unioj-student-sync events', () => {
         reason: 'student_reactivated',
       }),
     ]);
+  });
+});
+
+describe('resolveUniojTestOrganizationId (mặc định lớp 25, chốt 08/12/2026)', () => {
+  it('env trống + base URL production (hoặc trống) → lớp 25', () => {
+    expect(resolveUniojTestOrganizationId(undefined, undefined)).toBe(25);
+    expect(resolveUniojTestOrganizationId('  ', 'https://oj.uniedu.vn/')).toBe(
+      25,
+    );
+  });
+
+  it('env trống + base URL production qua IP nội bộ (prod IT) → vẫn lớp 25', () => {
+    expect(
+      resolveUniojTestOrganizationId('', 'http://192.168.160.51'),
+    ).toBe(25);
+  });
+
+  it('env trống + base URL staging → null, không gửi nhầm id production', () => {
+    expect(
+      resolveUniojTestOrganizationId('', 'https://dev.uniedu.vn'),
+    ).toBeNull();
+  });
+
+  it('env có giá trị → dùng env (cả staging); sai dạng → null, không rơi về mặc định', () => {
+    expect(
+      resolveUniojTestOrganizationId(
+        'https://dev.uniedu.vn/organization/7-testdauvao',
+        'https://dev.uniedu.vn',
+      ),
+    ).toBe(7);
+    expect(
+      resolveUniojTestOrganizationId('khong-phai-link', undefined),
+    ).toBeNull();
   });
 });
 
@@ -151,6 +187,7 @@ describe('UniojStudentSyncService', () => {
       province: null,
       birth_year: null,
       email: null,
+      role_active: false,
     };
     client.createStudent.mockRejectedValueOnce(
       new UniojStudentSyncError('taken', 409, 'USERNAME_TAKEN'),
@@ -226,5 +263,254 @@ describe('UniojStudentSyncService', () => {
       'E3',
       expect.objectContaining({ status: 'failed' }),
     ]);
+  });
+});
+
+describe('UNIOJ access (quy trình học sinh 07/12)', () => {
+  const ORG_PRE = 'https://oj.uniedu.vn/organization/31-pre-hsg';
+  const linked = { uniojLinked: true };
+  const roleClass = {
+    uniojLinkMode: 'role' as const,
+    uniojOrganizationUrl: null as string | null,
+    course: linked,
+  };
+  const preClass = {
+    uniojLinkMode: 'organization' as const,
+    uniojOrganizationUrl: ORG_PRE as string | null,
+    course: linked,
+  };
+  /** Khoá THPTQG tắt liên kết OJ: cài đặt lớp (kể cả link lớp OJ) bị bỏ qua. */
+  const thptqgClass = { ...roleClass, course: { uniojLinked: false } };
+  const thptqgOrgClass = { ...preClass, course: { uniojLinked: false } };
+  const base = {
+    status: StudentStatus.active,
+    testOrganizationId: 25,
+  };
+
+  it('parseUniojOrganizationUrl: đọc id + slug, link sai → null', () => {
+    expect(
+      parseUniojOrganizationUrl(
+        'https://oj.uniedu.vn/organization/25-testdauvao/topics/',
+      ),
+    ).toEqual({ id: 25, slug: 'testdauvao' });
+    expect(parseUniojOrganizationUrl('https://oj.uniedu.vn/problems')).toBe(
+      null,
+    );
+    expect(parseUniojOrganizationUrl('')).toBe(null);
+    expect(parseUniojOrganizationUrl(null)).toBe(null);
+  });
+
+  it('Học sinh test → vào lớp Test, chưa có role', () => {
+    expect(
+      computeUniojAccess({
+        ...base,
+        learningStage: 'test',
+        activeClasses: [],
+      }),
+    ).toEqual({
+      role_active: false,
+      organization_ids: [25],
+      leave_all_organizations: false,
+    });
+  });
+
+  it('Học thử → role unistudent, rời lớp Test', () => {
+    expect(
+      computeUniojAccess({
+        ...base,
+        learningStage: 'trial',
+        activeClasses: [],
+      }),
+    ).toEqual({
+      role_active: true,
+      organization_ids: [],
+      leave_all_organizations: false,
+    });
+  });
+
+  it('Học thử lớp PRE → không role, chỉ lớp OJ (như lúc lên chính thức, chốt 08/12)', () => {
+    const trial = (activeClasses: (typeof roleClass | typeof preClass)[]) =>
+      computeUniojAccess({ ...base, learningStage: 'trial', activeClasses });
+    expect(trial([preClass])).toEqual({
+      role_active: false,
+      organization_ids: [31],
+      leave_all_organizations: false,
+    });
+    // Lên chính thức cùng lớp → quyền không đổi.
+    expect(
+      computeUniojAccess({
+        ...base,
+        learningStage: 'official',
+        activeClasses: [preClass],
+      }),
+    ).toEqual(trial([preClass]));
+    expect(trial([roleClass])).toEqual({
+      role_active: true,
+      organization_ids: [],
+      leave_all_organizations: false,
+    });
+    expect(trial([preClass, roleClass])).toEqual({
+      role_active: true,
+      organization_ids: [31],
+      leave_all_organizations: false,
+    });
+    // Lớp PRE thuộc khoá tắt liên kết OJ không tính → như chưa có lớp → còn role.
+    expect(trial([thptqgOrgClass])).toEqual({
+      role_active: true,
+      organization_ids: [],
+      leave_all_organizations: false,
+    });
+  });
+
+  it('Chính thức: basic/adv/1-1 → role; PRE → chỉ lớp OJ; khoá THPTQG → không gì', () => {
+    const official = (activeClasses: (typeof roleClass | typeof preClass)[]) =>
+      computeUniojAccess({ ...base, learningStage: 'official', activeClasses });
+    expect(official([roleClass])).toEqual({
+      role_active: true,
+      organization_ids: [],
+      leave_all_organizations: false,
+    });
+    expect(official([preClass])).toEqual({
+      role_active: false,
+      organization_ids: [31],
+      leave_all_organizations: false,
+    });
+    expect(official([thptqgClass])).toEqual({
+      role_active: false,
+      organization_ids: [],
+      leave_all_organizations: false,
+    });
+    expect(official([thptqgOrgClass])).toEqual({
+      role_active: false,
+      organization_ids: [],
+      leave_all_organizations: false,
+    });
+    expect(official([thptqgClass, preClass])).toEqual({
+      role_active: false,
+      organization_ids: [31],
+      leave_all_organizations: false,
+    });
+    expect(official([preClass, roleClass])).toEqual({
+      role_active: true,
+      organization_ids: [31],
+      leave_all_organizations: false,
+    });
+  });
+
+  it('Nghỉ → gỡ role + rời mọi lớp OJ', () => {
+    expect(
+      computeUniojAccess({
+        ...base,
+        status: StudentStatus.inactive,
+        learningStage: 'official',
+        activeClasses: [roleClass, preClass],
+      }),
+    ).toEqual({
+      role_active: false,
+      organization_ids: [],
+      leave_all_organizations: true,
+    });
+  });
+
+  describe('service', () => {
+    const env: Record<string, string | undefined> = {};
+    const config = { get: (key: string) => env[key] };
+    const client = { isConfigured: true, syncAccess: jest.fn() };
+    const prisma = {
+      uniojStudentSyncEvent: { findMany: jest.fn(), update: jest.fn() },
+    };
+    const service = new UniojStudentSyncService(
+      prisma as never,
+      client as never,
+      { isIt: true } as never,
+      config as never,
+    );
+    const tx = {
+      studentInfo: { findMany: jest.fn() },
+      uniojStudentSyncEvent: { updateMany: jest.fn(), create: jest.fn() },
+    };
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      env.UNIOJ_STUDENT_SYNC_ENABLED = 'true';
+      env.UNIOJ_TEST_ORGANIZATION_URL =
+        'https://oj.uniedu.vn/organization/25-testdauvao';
+    });
+
+    it('công tắc tắt → không đọc, không ghi outbox', async () => {
+      env.UNIOJ_STUDENT_SYNC_ENABLED = 'false';
+      await service.enqueueAccessSync(tx as never, ['UNIST-1']);
+      expect(tx.studentInfo.findMany).not.toHaveBeenCalled();
+      expect(tx.uniojStudentSyncEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('ghi sync_access mới, thay lệnh pending cũ cùng học sinh', async () => {
+      tx.studentInfo.findMany.mockResolvedValue([
+        {
+          id: 'UNIST-1',
+          status: StudentStatus.active,
+          learningStage: 'test',
+          studentClasses: [],
+        },
+      ]);
+      await service.enqueueAccessSync(tx as never, ['UNIST-1', 'UNIST-1']);
+
+      expect(tx.studentInfo.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: { in: ['UNIST-1'] }, uniojUsername: { not: null } },
+        }),
+      );
+      expect(tx.uniojStudentSyncEvent.updateMany).toHaveBeenCalledWith({
+        where: {
+          externalId: 'UNIST-1',
+          action: 'sync_access',
+          status: 'pending',
+        },
+        data: { status: 'done', lastError: 'superseded' },
+      });
+      expect(tx.uniojStudentSyncEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          externalId: 'UNIST-1',
+          action: 'sync_access',
+          reason: 'access_changed',
+          payload: {
+            role_active: false,
+            organization_ids: [25],
+            leave_all_organizations: false,
+          },
+        }) as unknown,
+      });
+    });
+
+    it('syncTick: sync_access gửi PUT access kèm ảnh chụp', async () => {
+      prisma.uniojStudentSyncEvent.findMany.mockResolvedValue([
+        {
+          id: 'E9',
+          externalId: 'UNIST-1',
+          action: 'sync_access',
+          reason: 'access_changed',
+          occurredAt: new Date('2026-12-07T08:00:00Z'),
+          attempts: 0,
+          payload: {
+            role_active: true,
+            organization_ids: [31],
+            leave_all_organizations: false,
+          },
+        },
+      ]);
+      client.syncAccess.mockResolvedValue({});
+
+      const res = await service.syncTick(new Date('2026-12-07T08:01:00Z'));
+
+      expect(res).toEqual({ sent: 1, failed: 0 });
+      expect(client.syncAccess).toHaveBeenCalledWith('UNIST-1', {
+        reason: 'access_changed',
+        event_id: 'E9',
+        occurred_at: '2026-12-07T08:00:00.000Z',
+        role_active: true,
+        organization_ids: [31],
+        leave_all_organizations: false,
+      });
+    });
   });
 });

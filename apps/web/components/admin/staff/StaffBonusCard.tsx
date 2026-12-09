@@ -2,6 +2,7 @@
 
 import { TrashIcon } from "@heroicons/react/24/outline";
 import { formatCurrency } from "@/lib/class.helpers";
+import { useConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 export type MockBonus = {
   id: string;
@@ -71,6 +72,17 @@ export default function StaffBonusCard({
   const canCreateBonus = allowCreate ?? canManage;
   const canDeleteBonus = allowDelete ?? canManage;
   const isInteractive = canEditBonus && Boolean(onEditBonus);
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
+
+  const requestDeleteBonus = async (bonusId: string) => {
+    const ok = await confirm({
+      title: "Xóa thưởng này?",
+      description: "Khoản thưởng sẽ bị xóa khỏi danh sách của nhân sự.",
+      confirmLabel: "Xóa",
+      variant: "destructive",
+    });
+    if (ok) onDeleteBonus?.(bonusId);
+  };
 
   return (
     <section
@@ -163,9 +175,7 @@ export default function StaffBonusCard({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (window.confirm("Bạn có chắc muốn xóa thưởng này?")) {
-                            onDeleteBonus(b.id);
-                          }
+                          void requestDeleteBonus(b.id);
                         }}
                         className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-text-muted opacity-100 transition-[opacity,border-color,background-color,color] hover:border-error/25 hover:bg-error/10 hover:text-error focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:opacity-0 sm:group-hover/bonus-item:opacity-100 sm:group-focus-within/bonus-item:opacity-100"
                         aria-label={`Xóa thưởng ${b.workType}`}
@@ -244,9 +254,7 @@ export default function StaffBonusCard({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (window.confirm("Bạn có chắc muốn xóa thưởng này?")) {
-                                  onDeleteBonus(b.id);
-                                }
+                                void requestDeleteBonus(b.id);
                               }}
                               className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-text-muted opacity-0 transition-[opacity,border-color,background-color,color] hover:border-error/25 hover:bg-error/10 hover:text-error focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus group-hover/bonus-item:opacity-100 group-focus-within/bonus-item:opacity-100"
                               aria-label={`Xóa thưởng ${b.workType}`}
@@ -278,6 +286,7 @@ export default function StaffBonusCard({
           </div>
         )}
       </div>
+      {confirmDialog}
     </section>
   );
 }

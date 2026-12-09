@@ -1,6 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import type { Prisma } from 'generated/client';
-import { StudentStatus } from 'generated/enums';
+import {
+  ClassUniojLinkMode,
+  StudentLearningStage,
+  StudentStatus,
+} from 'generated/enums';
 
 /** Luật username UNIOJ (tài liệu partner-students): chặt hơn luật account handle LMS. */
 export const UNIOJ_USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,50}$/;
@@ -84,4 +88,157 @@ export async function enqueueUniojStatusChange(
       ? 'student_inactive'
       : 'student_reactivated',
   );
+}
+
+/** Lớp OJ nhận dạng từ link `…/organization/<id>-<slug>` (DMOJ: `id` là khoá, slug chỉ để đọc). */
+export interface UniojOrganizationRef {
+  id: number;
+  slug: string;
+}
+
+const UNIOJ_ORGANIZATION_PATH = /\/organization\/(\d+)-([A-Za-z0-9_-]+)/;
+
+export const UNIOJ_ORGANIZATION_URL_RULE =
+  'Link lớp OJ phải có dạng https://oj.uniedu.vn/organization/<số>-<tên>, ví dụ https://oj.uniedu.vn/organization/25-testdauvao';
+
+/**
+ * Đọc link lớp OJ do admin dán (cả trang con như `/topics/`, `/users/`). Trả null nếu
+ * không đúng dạng. Không kiểm tra domain: UNIOJ đã từng đổi domain.
+ */
+export function parseUniojOrganizationUrl(
+  raw: string | null | undefined,
+): UniojOrganizationRef | null {
+  const value = (raw ?? '').trim();
+  if (!value) return null;
+  const match = UNIOJ_ORGANIZATION_PATH.exec(value);
+  if (!match) return null;
+  const id = Number(match[1]);
+  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  return { id, slug: match[2] };
+}
+
+export const UNIOJ_PRODUCTION_BASE_URL = 'https://oj.uniedu.vn';
+
+/** Staging UNIOJ (DB riêng, id lớp khác production) — không được rơi về lớp Test mặc định. */
+export const UNIOJ_STAGING_BASE_URL = 'https://dev.uniedu.vn';
+
+/**
+ * Lớp Test đầu vào trên OJ production (UNIOJ chốt 08/12/2026): id 25 «Test Đầu Vào Miễn Phí».
+ * Chỉ là giá trị mặc định cho production; staging có DB riêng nên phải đặt env.
+ */
+export const UNIOJ_DEFAULT_TEST_ORGANIZATION_URL =
+  'https://oj.uniedu.vn/organization/25-testdauvao';
+
+function uniojHost(url: string): string | null {
+  try {
+    return new URL(url).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Id lớp Test đầu vào. Env `UNIOJ_TEST_ORGANIZATION_URL` có giá trị → dùng env (sai dạng → null).
+ * Env trống → lớp mặc định 25 cho mọi base URL production, kể cả IP nội bộ (prod IT gọi OJ qua
+ * `http://192.168.160.51`, 09/12/2026). Chỉ staging `dev.uniedu.vn` mà quên đặt env thì trả null
+ * (không gửi lớp Test) thay vì gửi nhầm id của production.
+ */
+export function resolveUniojTestOrganizationId(
+  rawOrganizationUrl: string | null | undefined,
+  rawBaseUrl: string | null | undefined,
+): number | null {
+  if ((rawOrganizationUrl ?? '').trim()) {
+    return parseUniojOrganizationUrl(rawOrganizationUrl)?.id ?? null;
+  }
+  const baseUrl = (rawBaseUrl ?? '').trim() || UNIOJ_PRODUCTION_BASE_URL;
+  if (uniojHost(baseUrl) === uniojHost(UNIOJ_STAGING_BASE_URL)) return null;
+  return (
+    parseUniojOrganizationUrl(UNIOJ_DEFAULT_TEST_ORGANIZATION_URL)?.id ?? null
+  );
+}
+
+/** Quyền mong muốn của một học sinh trên UNIOJ — body lệnh `sync_access`. */
+export interface UniojAccessSnapshot {
+  /** Có role unistudent hay không. */
+  role_active: boolean;
+  /** Toàn bộ lớp OJ do LMS quản lý mà học sinh phải là thành viên (đã sắp xếp, không trùng). */
+  organization_ids: number[];
+  /** true = xoá khỏi MỌI lớp trên OJ, kể cả lớp học sinh tự tham gia (nghỉ học / xoá hồ sơ). */
+  leave_all_organizations: boolean;
+}
+
+export interface UniojAccessInput {
+  /** null = hồ sơ đã bị xoá. */
+  status: StudentStatus | null;
+  learningStage: StudentLearningStage;
+  /** Các lớp học sinh đang học (`student_class.status = active`). */
+  activeClasses: Array<{
+    uniojLinkMode: ClassUniojLinkMode;
+    uniojOrganizationUrl: string | null;
+    /** `courses.unioj_linked` của khoá chứa lớp. false (vd THPTQG) = lớp không tính cho OJ. */
+    course: { uniojLinked: boolean };
+  }>;
+  /** Lớp Test đầu vào (`UNIOJ_TEST_ORGANIZATION_URL`); null = chưa cấu hình. */
+  testOrganizationId: number | null;
+}
+
+/**
+ * Luật quy trình học sinh ↔ UNIOJ (chốt 07/12/2026, CONTEXT «Đồng bộ học sinh UNIOJ»):
+ * - Nghỉ học / xoá hồ sơ → không role, rời mọi lớp OJ.
+ * - Học sinh test → chỉ ở lớp Test, chưa có role unistudent.
+ * - Học thử → rời lớp Test; có role unistudent, trừ khi lớp liên kết OJ đang học đều là lớp
+ *   `organization` (PRE): khi đó chỉ vào lớp OJ, giống hệt lúc lên chính thức (chốt 08/12/2026,
+ *   tránh «đóng tiền xong lại mất role»). Học thử chưa có lớp nào vẫn có role.
+ * - Học chính thức → theo lớp đang học: lớp `role` (Basic/Adv/1-1) cho role unistudent,
+ *   lớp `organization` (PRE) chỉ thêm vào lớp OJ tương ứng.
+ * - Lớp thuộc khoá không liên kết OJ (`uniojLinked = false`, vd THPTQG) bị bỏ qua hoàn toàn.
+ * Lớp `organization` áp ở mọi giai đoạn còn học (học sinh đã được xếp lớp PRE thì vào lớp OJ đó).
+ */
+export function computeUniojAccess(
+  input: UniojAccessInput,
+): UniojAccessSnapshot {
+  if (input.status === null || input.status === StudentStatus.inactive) {
+    return {
+      role_active: false,
+      organization_ids: [],
+      leave_all_organizations: true,
+    };
+  }
+
+  const organizationIds = new Set<number>();
+  let hasRoleClass = false;
+  let hasOrganizationClass = false;
+  for (const cls of input.activeClasses) {
+    if (!cls.course.uniojLinked) continue;
+    if (cls.uniojLinkMode === ClassUniojLinkMode.role) {
+      hasRoleClass = true;
+    } else if (cls.uniojLinkMode === ClassUniojLinkMode.organization) {
+      hasOrganizationClass = true;
+      const org = parseUniojOrganizationUrl(cls.uniojOrganizationUrl);
+      if (org) organizationIds.add(org.id);
+    }
+  }
+
+  let roleActive: boolean;
+  switch (input.learningStage) {
+    case StudentLearningStage.test:
+      roleActive = false;
+      if (input.testOrganizationId !== null) {
+        organizationIds.add(input.testOrganizationId);
+      }
+      break;
+    case StudentLearningStage.trial:
+      // Chỉ học lớp PRE → không role (như chính thức); chưa xếp lớp → vẫn có role.
+      roleActive = hasRoleClass || !hasOrganizationClass;
+      break;
+    default:
+      roleActive = hasRoleClass;
+      break;
+  }
+
+  return {
+    role_active: roleActive,
+    organization_ids: [...organizationIds].sort((a, b) => a - b),
+    leave_all_organizations: false,
+  };
 }

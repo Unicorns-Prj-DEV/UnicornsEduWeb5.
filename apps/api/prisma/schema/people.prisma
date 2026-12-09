@@ -87,6 +87,8 @@ model StudentInfo {
   /// Username tài khoản UNIOJ (chỉ instance IT): bằng account handle LMS lúc tạo tài khoản, sau đó cố định.
   /// null = chưa có tài khoản UNIOJ (instance khác, học sinh tạo trước khi bật đồng bộ, hoặc chưa có tài khoản LMS).
   uniojUsername             String?                           @map("unioj_username") @db.VarChar(50)
+  /// Giai đoạn học: Học sinh test / Học thử / Học chính thức. Học sinh cũ mặc định chính thức.
+  learningStage             StudentLearningStage              @default(official) @map("learning_stage")
   createdAt                 DateTime                          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                 DateTime                          @updatedAt @map("updated_at") @db.Timestamptz(6)
   userId                    String?                           @unique @map("user_id")
