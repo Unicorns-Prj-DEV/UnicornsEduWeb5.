@@ -50,9 +50,9 @@ import {
   grantTrainingRoleForManager,
   resolveTrainingManagerAssignment,
 } from 'src/training-manager/training-manager-assignment';
+import { assertTrainingManagerRateRequired } from 'src/training-manager/class-manager-allowance-policy';
 import {
   assertCreateClassAllowed,
-import { assertTrainingManagerRateRequired } from 'src/training-manager/class-manager-allowance-policy';
   assertUpdateClassBasicInfoAllowed,
 } from './class-write-field-policy';
 import { assertTeacherPayUpdateExcludesOwnPay } from './class-teacher-pay-policy';
@@ -1669,6 +1669,10 @@ export class ClassService {
       const trainingManagerRatePercent = normalizeTrainingManagerRatePercent(
         data.training_manager_rate_percent,
       );
+      assertTrainingManagerRateRequired(
+        trainingManagerStaffId,
+        trainingManagerRatePercent,
+      );
       const trainingManagerAssignment = trainingManagerStaffId
         ? await resolveTrainingManagerAssignment(tx, trainingManagerStaffId)
         : null;
@@ -1798,10 +1802,6 @@ export class ClassService {
     }
 
     return classDetail;
-      assertTrainingManagerRateRequired(
-        trainingManagerStaffId,
-        trainingManagerRatePercent,
-      );
   }
 
   private async withEntityIdRetry<T>(operation: () => Promise<T>): Promise<T> {

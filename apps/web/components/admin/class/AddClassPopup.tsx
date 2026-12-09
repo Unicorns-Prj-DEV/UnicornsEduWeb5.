@@ -116,10 +116,6 @@ function parseTimeToSeconds(value: string): number | null {
   return hours * 3600 + minutes * 60 + seconds;
 }
 
-/**
- * % trợ cấp quản lý lớp: trống → `null` (chưa đặt); sai định dạng hoặc ngoài
- * 0–100 → `"invalid"`. Nhận cả dấu phẩy thập phân kiểu VN ("7,5").
- */
 function parseOptionalInt(value: string): number | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
