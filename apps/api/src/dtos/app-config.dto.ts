@@ -92,4 +92,10 @@ export class AppConfigResponseDto implements LmsProfileConfig {
       'Đề in: xuất PDF đề trắng của tiết thực hành theo form đề tốt nghiệp THPT (IT bật; JP/ENG tắt)',
   })
   examPrint!: boolean;
+
+  @ApiProperty({
+    description:
+      'Câu lớn: yêu cầu chung + các ý (câu ngân hàng) trong tiết thực hành / bài tập ôn nhẹ (JP bật; IT/ENG tắt)',
+  })
+  compoundQuestions!: boolean;
 }

@@ -197,6 +197,12 @@ export interface AttemptQuestionDto {
   /** Câu sắp xếp: thứ tự đúng — chỉ khi đã nộp. */
   orderingKey?: string[] | null;
   /**
+   * Câu lớn chứa câu này (bản chụp lúc start; CONTEXT.md — Câu lớn). Các ý cùng
+   * `id` đứng liền nhau — web hiện yêu cầu một lần và đánh số 3.1, 3.2. null =
+   * câu đứng riêng hoặc câu của bộ.
+   */
+  compound: { id: string; prompt: string } | null;
+  /**
    * Tư liệu dùng chung (bản chụp lúc start). Các câu cùng `id` đứng liền nhau —
    * web hiện nội dung một lần trước câu đầu của khối.
    */
@@ -305,6 +311,10 @@ export interface PracticeStatsQuestionRateDto {
   questionId: string;
   /** Vị trí câu trong đề (1-based). */
   order: number;
+  /** Nhãn số câu trong đề gốc: "4", hoặc "3.1" với ý của câu lớn. */
+  label: string;
+  /** Câu lớn chứa câu này; null = câu đứng riêng / câu của bộ. */
+  compoundId: string | null;
   type:
     | 'single_choice'
     | 'essay'
@@ -337,6 +347,19 @@ export interface PracticeStatsStudentRowDto {
   status: PracticeStatsStudentStatus;
 }
 
+/** Thống kê một câu lớn: điểm đạt trung bình trên tổng điểm các ý. */
+export interface PracticeStatsCompoundRateDto {
+  compoundId: string;
+  /** Số câu lớn trong đề gốc: "3". */
+  label: string;
+  /** Yêu cầu (HTML). */
+  prompt: string;
+  /** Số học sinh có lượt đã chấm xong gần nhất chứa câu lớn này. */
+  sampleCount: number;
+  /** 0..1 — trung bình (điểm đạt / điểm tối đa của câu lớn) trên các học sinh đó. */
+  scoreRate: number;
+}
+
 export interface PracticeStatsDto {
   classId: string;
   assignmentId: string;
@@ -354,6 +377,8 @@ export interface PracticeStatsDto {
   scoreMax: number | null;
   pendingEssayCount: number;
   questions: PracticeStatsQuestionRateDto[];
+  /** Thống kê cấp câu lớn (rỗng khi tiết không có câu lớn). */
+  compounds: PracticeStatsCompoundRateDto[];
   students: PracticeStatsStudentRowDto[];
 }
 

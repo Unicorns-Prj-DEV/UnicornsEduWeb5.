@@ -34,6 +34,10 @@ describe('CourseContentService — ClassContent methods', () => {
 
   beforeEach(() => {
     mockPrisma = {
+      compoundQuestion: {
+        findMany: jest.fn().mockResolvedValue([]),
+        aggregate: jest.fn().mockResolvedValue({ _max: { order: null } }),
+      },
       class: { findUnique: jest.fn() },
       staffInfo: { findFirst: jest.fn(), findUnique: jest.fn() },
       classTeacher: { findFirst: jest.fn() },
@@ -1852,7 +1856,12 @@ describe('CourseContentService — ClassContent methods', () => {
         await quizService.linkQuizQuestions('lecture-1', ['q-1'], adminActor);
 
         expect(mockPrisma.lessonQuiz.create).toHaveBeenCalledWith({
-          data: { lessonId: 'lecture-1', questionId: 'q-1', order: 0 },
+          data: {
+            lessonId: 'lecture-1',
+            questionId: 'q-1',
+            compoundId: null,
+            order: 0,
+          },
         });
         expect(mockActionHistory.recordCreate).toHaveBeenCalledTimes(1);
       });
@@ -2090,7 +2099,13 @@ describe('CourseContentService — ClassContent methods', () => {
           },
         ]);
         mockPrisma.lessonQuiz.findMany.mockResolvedValue([
-          { questionId: 'q-1', order: 0 },
+          {
+            id: 'lq-1',
+            questionId: 'q-1',
+            order: 0,
+            compoundId: null,
+            question: { sharedMaterialId: null, setPosition: null },
+          },
         ]);
 
         const result = await quizService.getQuizAnswers(

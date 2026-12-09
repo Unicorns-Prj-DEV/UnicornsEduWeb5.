@@ -43,6 +43,16 @@ describe('SessionUpdateService', () => {
     staffInfo: {
       findMany: jest.fn(),
     },
+    makeupScheduleEvent: {
+      updateMany: jest.fn(),
+    },
+    classScheduleEntry: {
+      findMany: jest.fn(),
+    },
+    classTimelineItem: {
+      findMany: jest.fn(),
+      update: jest.fn(),
+    },
   };
 
   const accessService = {
@@ -103,6 +113,9 @@ describe('SessionUpdateService', () => {
     mockPrisma.studentInfo.findMany.mockResolvedValue([]);
     mockPrisma.attendance.findMany.mockResolvedValue([]);
     mockPrisma.staffInfo.findMany.mockResolvedValue([]);
+    mockPrisma.makeupScheduleEvent.updateMany.mockResolvedValue({ count: 0 });
+    mockPrisma.classScheduleEntry.findMany.mockResolvedValue([]);
+    mockPrisma.classTimelineItem.findMany.mockResolvedValue([]);
     service = new SessionUpdateService(
       mockPrisma as never,
       accessService as never,
@@ -509,6 +522,56 @@ describe('SessionUpdateService', () => {
       where: { id: 'session-1' },
       data: { recordingUrl: null },
     });
+  });
+
+  it('đổi giờ buổi học → buổi bù link với buổi đổi giờ theo', async () => {
+    mockPrisma.session.findUnique
+      .mockResolvedValueOnce({
+        id: 'session-1',
+        classId: 'class-1',
+        teacherId: 'teacher-1',
+        date: new Date('2026-12-09T00:00:00.000Z'),
+        startTime: new Date('1970-01-01T19:00:00.000Z'),
+        endTime: new Date('1970-01-01T21:00:00.000Z'),
+        teacherPaymentStatus: SessionPaymentStatus.unpaid,
+        recordingUrl: null,
+        class: { name: 'Toán 10A' },
+        attendance: [],
+      })
+      .mockResolvedValueOnce({ id: 'session-1', attendance: [] });
+
+    await service.updateSession({
+      id: 'session-1',
+      startTime: '20:00',
+      endTime: '22:00',
+    });
+
+    expect(mockPrisma.makeupScheduleEvent.updateMany).toHaveBeenCalledWith({
+      where: { linkedSessionId: 'session-1' },
+      data: {
+        startTime: expect.any(Date) as Date,
+        endTime: expect.any(Date) as Date,
+      },
+    });
+  });
+
+  it('không đổi ngày/giờ → không đụng buổi bù', async () => {
+    mockPrisma.session.findUnique
+      .mockResolvedValueOnce({
+        id: 'session-1',
+        classId: 'class-1',
+        teacherId: 'teacher-1',
+        date: new Date('2026-12-09T00:00:00.000Z'),
+        teacherPaymentStatus: SessionPaymentStatus.unpaid,
+        recordingUrl: null,
+        class: { name: 'Toán 10A' },
+        attendance: [],
+      })
+      .mockResolvedValueOnce({ id: 'session-1', attendance: [] });
+
+    await service.updateSession({ id: 'session-1', recordingUrl: '' });
+
+    expect(mockPrisma.makeupScheduleEvent.updateMany).not.toHaveBeenCalled();
   });
 
   it('rejects update when payload has startTime but endTime is missing on the session', async () => {

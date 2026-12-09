@@ -66,6 +66,7 @@ import type {
   SessionItem,
   SessionUpdatePayload,
 } from "@/dtos/session.dto";
+import type { SessionMakeupLink } from "@/dtos/staff-ops.dto";
 import { getFullProfile } from "@/lib/apis/auth.api";
 import * as staffOpsApi from "@/lib/apis/staff-ops.api";
 import * as surveysApi from "@/lib/apis/surveys.api";
@@ -138,6 +139,12 @@ const staffOpsKeys = {
   updateSchedule: (classId: string) => ["staff-ops", "class", "schedule", "update", classId] as const,
   resyncSchedule: (classId: string) => ["staff-ops", "class", "schedule", "resync", classId] as const,
   createSession: (classId: string) => ["staff-ops", "sessions", "create", classId] as const,
+  createMakeupSession: (classId: string) =>
+    ["staff-ops", "sessions", "create-makeup", classId] as const,
+  sessionScheduleMatch: (
+    classId: string,
+    params: { date: string; startTime?: string; teacherId?: string },
+  ) => ["staff-ops", "sessions", "schedule-match", classId, params] as const,
   updateSession: (classId: string) => ["staff-ops", "sessions", "update", classId] as const,
 };
 
@@ -634,8 +641,6 @@ export default function StaffClassDetailPage() {
     canWorkOnAllClassSessions ||
     (hasTeacherSelfServiceAccess &&
       scheduleItems.some((item) => item.teacherId === actorStaffId));
-  const canResyncMakeupSchedule =
-    canWorkOnAllClassSessions || hasTeacherSelfServiceAccess;
   const makeupTeacherMode =
     hasTeacherSelfServiceAccess && !canWorkOnAllClassSessions ? "readOnly" : "select";
   const defaultMakeupTeacherId = teacherAssignedToClass
@@ -730,6 +735,36 @@ export default function StaffClassDetailPage() {
     onSuccess: invalidateSessionQueries,
   });
 
+  // Buổi lệch lịch xác nhận là buổi bù: BE lưu giải trình + tạo buổi bù + buổi học.
+  const createMakeupSessionMutation = useMutation({
+    mutationKey: staffOpsKeys.createMakeupSession(id),
+    mutationFn: ({
+      payload,
+      makeup,
+    }: {
+      payload: SessionCreatePayload;
+      makeup: SessionMakeupLink;
+    }) =>
+      staffOpsApi.createMakeupSession(id, {
+        ...toStaffCreateSessionPayload(payload, {
+          includeTeacherId: canWorkOnAllClassSessions,
+        }),
+        makeupBaselineScheduleEntryId: makeup.scheduleEntryId,
+        makeupOriginalDate: makeup.originalDate,
+        ...(makeup.explanationReason
+          ? { makeupExplanationReason: makeup.explanationReason }
+          : {}),
+      }),
+    onSuccess: async (result) => {
+      toastWarnings(result.makeupEvent?.warnings);
+      await Promise.all([
+        invalidateClassOpsQueries(),
+        invalidateSessionQueries(),
+        invalidateCalendarScopedQueries(queryClient),
+      ]);
+    },
+  });
+
   const updateSessionMutation = useMutation({
     mutationKey: staffOpsKeys.updateSession(id),
     mutationFn: ({
@@ -754,6 +789,36 @@ export default function StaffClassDetailPage() {
   const handleCreateSession = useCallback(
     (payload: SessionCreatePayload) => createSessionMutation.mutateAsync(payload),
     [createSessionMutation],
+  );
+
+  const handleCheckSessionScheduleMatch = useCallback(
+    (params: { date: string; startTime?: string; teacherId?: string }) => {
+      // Gia sư thuần để BE tự gán chính mình (cùng luật toStaffCreateSessionPayload).
+      const queryParams = {
+        date: params.date,
+        ...(params.startTime ? { startTime: params.startTime } : {}),
+        ...(canWorkOnAllClassSessions && params.teacherId
+          ? { teacherId: params.teacherId }
+          : {}),
+      };
+      return queryClient.fetchQuery({
+        queryKey: staffOpsKeys.sessionScheduleMatch(id, queryParams),
+        queryFn: () => staffOpsApi.checkSessionScheduleMatch(id, queryParams),
+        staleTime: 0,
+      });
+    },
+    [canWorkOnAllClassSessions, id, queryClient],
+  );
+
+  const handleCreateMakeupSession = useCallback(
+    async (payload: SessionCreatePayload, makeup: SessionMakeupLink) => {
+      const result = await createMakeupSessionMutation.mutateAsync({
+        payload,
+        makeup,
+      });
+      return result.session;
+    },
+    [createMakeupSessionMutation],
   );
 
   const handleUpdateSession = useCallback(
@@ -1061,6 +1126,9 @@ export default function StaffClassDetailPage() {
           showAllowancePreview={isAdmin || teacherAssignedToClass}
           allowTrialTeachingToggle={!isManagingTrainer || isAdmin}
           createSessionFn={handleCreateSession}
+          checkScheduleMatchFn={handleCheckSessionScheduleMatch}
+          createMakeupSessionFn={handleCreateMakeupSession}
+          missedTeachingAlerts={missedTeachingAlerts}
           onClose={() => setAddSessionPopupOpen(false)}
         />
       ) : null}
@@ -1348,11 +1416,6 @@ export default function StaffClassDetailPage() {
           canDelete={canManageMakeupSchedule}
           canEditEvent={canManageOwnUnlinkedMakeupEvent}
           canDeleteEvent={canManageOwnUnlinkedMakeupEvent}
-          canResync={canResyncMakeupSchedule}
-          canResyncEvent={(event) =>
-            canWorkOnAllClassSessions ||
-            (Boolean(actorStaffId) && event.teacherId === actorStaffId)
-          }
           showPastEvents
           disabledCreateMessage={makeupScheduleDisabledMessage}
           month={selectedMonth}
@@ -1362,7 +1425,6 @@ export default function StaffClassDetailPage() {
           createFn={staffOpsApi.createClassMakeupEvent}
           updateFn={staffOpsApi.updateClassMakeupEvent}
           deleteFn={staffOpsApi.deleteClassMakeupEvent}
-          resyncFn={staffOpsApi.resyncClassMakeupGoogleCalendar}
           saveExplanationFn={staffOpsApi.createMissedTeachingExplanation}
           updateExplanationFn={staffOpsApi.updateMissedTeachingExplanation}
           onChanged={async () => {
