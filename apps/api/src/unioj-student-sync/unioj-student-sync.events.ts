@@ -117,6 +117,34 @@ export function parseUniojOrganizationUrl(
   return { id, slug: match[2] };
 }
 
+/** Số lớp OJ tối đa một lớp LMS được liên kết (Combo PRE hiện dùng 2). */
+export const UNIOJ_MAX_ORGANIZATIONS_PER_CLASS = 10;
+
+/**
+ * Chuẩn hoá danh sách link lớp OJ của một lớp LMS: trim, bỏ dòng trống, bỏ link trùng id lớp OJ
+ * (giữ link đầu tiên). `invalid` = các link sai dạng (caller trả 400).
+ */
+export function normalizeUniojOrganizationUrls(
+  rawUrls: ReadonlyArray<string | null | undefined>,
+): { urls: string[]; invalid: string[] } {
+  const urls: string[] = [];
+  const invalid: string[] = [];
+  const seenIds = new Set<number>();
+  for (const raw of rawUrls) {
+    const url = (raw ?? '').trim();
+    if (!url) continue;
+    const org = parseUniojOrganizationUrl(url);
+    if (!org) {
+      invalid.push(url);
+      continue;
+    }
+    if (seenIds.has(org.id)) continue;
+    seenIds.add(org.id);
+    urls.push(url);
+  }
+  return { urls, invalid };
+}
+
 export const UNIOJ_PRODUCTION_BASE_URL = 'https://oj.uniedu.vn';
 
 /** Staging UNIOJ (DB riêng, id lớp khác production) — không được rơi về lớp Test mặc định. */
@@ -174,7 +202,8 @@ export interface UniojAccessInput {
   /** Các lớp học sinh đang học (`student_class.status = active`). */
   activeClasses: Array<{
     uniojLinkMode: ClassUniojLinkMode;
-    uniojOrganizationUrl: string | null;
+    /** Các link lớp OJ (Combo PRE = nhiều lớp). */
+    uniojOrganizationUrls: string[];
     /** `courses.unioj_linked` của khoá chứa lớp. false (vd THPTQG) = lớp không tính cho OJ. */
     course: { uniojLinked: boolean };
   }>;
@@ -214,8 +243,10 @@ export function computeUniojAccess(
       hasRoleClass = true;
     } else if (cls.uniojLinkMode === ClassUniojLinkMode.organization) {
       hasOrganizationClass = true;
-      const org = parseUniojOrganizationUrl(cls.uniojOrganizationUrl);
-      if (org) organizationIds.add(org.id);
+      for (const url of cls.uniojOrganizationUrls) {
+        const org = parseUniojOrganizationUrl(url);
+        if (org) organizationIds.add(org.id);
+      }
     }
   }
 

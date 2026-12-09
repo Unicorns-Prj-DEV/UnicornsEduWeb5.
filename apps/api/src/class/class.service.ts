@@ -139,7 +139,8 @@ import {
 import { SessionTrialCatchUpService } from '../session/session-trial-catch-up.service';
 import { UniojStudentSyncService } from 'src/unioj-student-sync/unioj-student-sync.service';
 import {
-  parseUniojOrganizationUrl,
+  normalizeUniojOrganizationUrls,
+  UNIOJ_MAX_ORGANIZATIONS_PER_CLASS,
   UNIOJ_ORGANIZATION_URL_RULE,
 } from 'src/unioj-student-sync/unioj-student-sync.events';
 import { syncLessonPlanHeadCommissions } from 'src/payroll/lesson-plan-head-commission.util';
@@ -267,27 +268,46 @@ export class ClassService {
   }
 
   /**
-   * **Liên kết OJ** của lớp (instance IT): `role` | `organization` (kèm link lớp OJ).
-   * Khoá tắt Liên kết OJ (THPTQG) thì cài đặt này bị bỏ qua. Đổi xong đồng bộ lại quyền
-   * UNIOJ của học sinh trong lớp.
+   * **Liên kết OJ** của lớp (instance IT): `role` | `organization` (kèm ≥ 1 link lớp OJ; Combo PRE
+   * = nhiều lớp OJ, 09/12/2026). Khoá tắt Liên kết OJ (THPTQG) thì cài đặt này bị bỏ qua. Đổi xong
+   * đồng bộ lại quyền UNIOJ của học sinh trong lớp.
+   * `organization_url` (một link) là dạng cũ, vẫn nhận cho web bản trước còn cache.
    */
   async updateClassUniojLink(
     id: string,
-    dto: { mode: ClassUniojLinkMode; organization_url?: string | null },
+    dto: {
+      mode: ClassUniojLinkMode;
+      organization_urls?: string[] | null;
+      organization_url?: string | null;
+    },
     auditActor?: ActionHistoryActor,
   ) {
-    let organizationUrl: string | null = null;
+    let organizationUrls: string[] = [];
     if (dto.mode === ClassUniojLinkMode.organization) {
-      organizationUrl = (dto.organization_url ?? '').trim();
-      if (!parseUniojOrganizationUrl(organizationUrl)) {
-        throw new BadRequestException(UNIOJ_ORGANIZATION_URL_RULE);
+      const rawUrls = dto.organization_urls ?? [dto.organization_url];
+      const { urls, invalid } = normalizeUniojOrganizationUrls(rawUrls);
+      if (invalid.length > 0) {
+        throw new BadRequestException(
+          `${UNIOJ_ORGANIZATION_URL_RULE} Link sai: ${invalid.join(', ')}`,
+        );
       }
+      if (urls.length === 0) {
+        throw new BadRequestException(
+          `Lớp liên kết lớp trên OJ phải có ít nhất 1 link. ${UNIOJ_ORGANIZATION_URL_RULE}`,
+        );
+      }
+      if (urls.length > UNIOJ_MAX_ORGANIZATIONS_PER_CLASS) {
+        throw new BadRequestException(
+          `Tối đa ${UNIOJ_MAX_ORGANIZATIONS_PER_CLASS} lớp OJ cho một lớp.`,
+        );
+      }
+      organizationUrls = urls;
     }
 
     return this.prisma.$transaction(async (tx) => {
       const before = await tx.class.findUnique({
         where: { id },
-        select: { id: true, uniojLinkMode: true, uniojOrganizationUrl: true },
+        select: { id: true, uniojLinkMode: true, uniojOrganizationUrls: true },
       });
       if (!before) {
         throw new NotFoundException('Class not found');
@@ -296,13 +316,14 @@ export class ClassService {
         where: { id },
         data: {
           uniojLinkMode: dto.mode,
-          uniojOrganizationUrl: organizationUrl,
+          uniojOrganizationUrls: organizationUrls,
         },
-        select: { id: true, uniojLinkMode: true, uniojOrganizationUrl: true },
+        select: { id: true, uniojLinkMode: true, uniojOrganizationUrls: true },
       });
       const changed =
         before.uniojLinkMode !== after.uniojLinkMode ||
-        before.uniojOrganizationUrl !== after.uniojOrganizationUrl;
+        before.uniojOrganizationUrls.join('\n') !==
+          after.uniojOrganizationUrls.join('\n');
       if (changed) {
         await this.enqueueUniojAccessForClass(tx, id);
         if (auditActor) {

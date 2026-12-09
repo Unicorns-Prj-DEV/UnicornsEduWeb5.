@@ -26,17 +26,23 @@ export const CLASS_UNIOJ_LINK_MODE_OPTIONS: Array<{
     label: CLASS_UNIOJ_LINK_MODE_LABELS[value],
 }));
 
+/** Tối đa số lớp OJ cho một lớp LMS (cùng `UNIOJ_MAX_ORGANIZATIONS_PER_CLASS` ở backend). */
+export const UNIOJ_MAX_ORGANIZATIONS_PER_CLASS = 10;
+
 /** Payload for PATCH /class/:id/unioj-link. */
 export interface UpdateClassUniojLinkPayload {
     mode: ClassUniojLinkMode;
-    /** Bắt buộc khi `mode = organization`, dạng https://oj.uniedu.vn/organization/<số>-<tên>. */
-    organization_url?: string | null;
+    /**
+     * `mode = organization`: ≥ 1 link (Combo PRE = nhiều lớp OJ), dạng
+     * https://oj.uniedu.vn/organization/<số>-<tên>. Mode khác: gửi null/[].
+     */
+    organization_urls?: string[] | null;
 }
 
 export interface UpdateClassUniojLinkResponse {
     id: string;
     uniojLinkMode: ClassUniojLinkMode;
-    uniojOrganizationUrl: string | null;
+    uniojOrganizationUrls: string[];
 }
 
 /** Khoá học — chương trình học độc lập có nội dung học thuật riêng. */
@@ -259,8 +265,8 @@ export interface ClassDetail extends ClassListItem {
     trainingManager?: ClassTrainingManagerRef | null;
     /** Instance IT: cách lớp liên kết UNIOJ (mặc định `role`). */
     uniojLinkMode?: ClassUniojLinkMode;
-    /** Link lớp OJ khi `uniojLinkMode = organization`. */
-    uniojOrganizationUrl?: string | null;
+    /** Các link lớp OJ khi `uniojLinkMode = organization` (Combo PRE = nhiều lớp). */
+    uniojOrganizationUrls?: string[];
 }
 
 export interface CreateClassPayload {

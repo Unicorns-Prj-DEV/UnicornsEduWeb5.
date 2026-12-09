@@ -382,7 +382,7 @@ Lệnh idempotent: gửi lại cùng ảnh chụp không đổi gì. LMS gửi l
 ### 8.4 Phía LMS (đã code, đang tắt)
 
 - Code: `computeUniojAccess` trong `apps/api/src/unioj-student-sync/unioj-student-sync.events.ts` (luật bảng 8.1), `UniojStudentSyncService.enqueueAccessSync`, client `syncAccess`.
-- Dữ liệu: `student_info.learning_stage`, `classes.unioj_link_mode` / `unioj_organization_url`, `courses.unioj_linked`, outbox `payload` (xem `docs/Database Schema.md`).
+- Dữ liệu: `student_info.learning_stage`, `classes.unioj_link_mode` / `unioj_organization_urls` (nhiều lớp OJ cho Combo PRE, 09/12), `courses.unioj_linked`, outbox `payload` (xem `docs/Database Schema.md`).
 - UI: chọn **Giai đoạn học** ở form tạo học sinh / sửa hồ sơ; card **Liên kết OJ** trên trang chi tiết lớp; Switch **Liên kết OJ** ở form thêm/sửa khoá (THPTQG tắt).
 - Bật: UNIOJ làm xong 8.2 + 8.3 → đặt `UNIOJ_STUDENT_SYNC_ENABLED=true` (`UNIOJ_TEST_ORGANIZATION_URL` không cần trên production, mặc định lớp 25). Thay đổi lúc công tắc tắt không gửi bù.
 

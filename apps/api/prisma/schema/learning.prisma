@@ -153,8 +153,10 @@ model Class {
   trainingManagerRatePercent    Decimal?                    @map("training_manager_rate_percent") @db.Decimal(5, 2)
   /// Liên kết UNIOJ (instance IT): `role` (mặc định) | `organization` (lớp PRE). Chỉ có hiệu lực khi khoá `uniojLinked = true`.
   uniojLinkMode                 ClassUniojLinkMode          @default(role) @map("unioj_link_mode")
-  /// Link lớp trên OJ, dạng `https://oj.uniedu.vn/organization/<id>-<slug>`. Chỉ dùng khi `uniojLinkMode = organization`; đổi được bất cứ lúc nào.
+  /// @deprecated Thay bằng `uniojOrganizationUrls` (09/12/2026, Combo PRE nhiều lớp OJ). Code không đọc/ghi; giữ 1 bản phát hành cho container cũ lúc deploy rồi xoá.
   uniojOrganizationUrl          String?                     @map("unioj_organization_url") @db.VarChar(300)
+  /// Các link lớp trên OJ, dạng `https://oj.uniedu.vn/organization/<id>-<slug>` (Combo PRE = nhiều lớp). Chỉ dùng khi `uniojLinkMode = organization` (≥ 1 link); đổi được bất cứ lúc nào.
+  uniojOrganizationUrls         String[]                    @default([]) @map("unioj_organization_urls")
   createdAt                     DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                     DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
   surveys                       ClassSurvey[]
@@ -336,57 +338,57 @@ model StudentClass {
 }
 
 model Session {
-  id                                     String               @id @default(uuid())
-  teacherId                              String               @map("teacher_id")
-  classId                                String               @map("class_id")
-  allowanceAmount                        Int?                 @map("allowance_amount")
-  snapshotPerStudentAllowance            Int?                 @map("snapshot_per_student_allowance")
-  snapshotScaleAmount                    Int?                 @map("snapshot_scale_amount")
+  id                                     String                 @id @default(uuid())
+  teacherId                              String                 @map("teacher_id")
+  classId                                String                 @map("class_id")
+  allowanceAmount                        Int?                   @map("allowance_amount")
+  snapshotPerStudentAllowance            Int?                   @map("snapshot_per_student_allowance")
+  snapshotScaleAmount                    Int?                   @map("snapshot_scale_amount")
   /// Số block 30 phút của buổi tại thời điểm tạo. Không suy lại từ giờ buổi khi tính payroll lịch sử.
-  snapshotBlockCount                     Int?                 @map("snapshot_block_count")
-  teacherOperatingDeductionRatePercent   Decimal              @default(0) @map("teacher_tax_rate_percent") @db.Decimal(5, 2)
-  teacherTaxDeductionRatePercent         Decimal              @default(0) @map("teacher_tax_deduction_rate_percent") @db.Decimal(5, 2)
-  teacherPaymentStatus                   String               @default("unpaid") @map("teacher_payment_status")
-  trainingManagerStaffId                 String?              @map("training_manager_staff_id")
-  trainingManagerRatePercent             Decimal              @default(0) @map("training_manager_rate_percent") @db.Decimal(5, 2)
-  trainingManagerAllowanceAmount         Int?                 @map("training_manager_allowance_amount")
-  trainingManagerPaymentStatus           PaymentStatus?       @map("training_manager_payment_status")
-  trainingManagerTaxDeductionRatePercent Decimal              @default(0) @map("training_manager_tax_deduction_rate_percent") @db.Decimal(5, 2)
-  date                                   DateTime             @db.Date
-  startTime                              DateTime?            @map("start_time") @db.Time(6)
-  endTime                                DateTime?            @map("end_time") @db.Time(6)
+  snapshotBlockCount                     Int?                   @map("snapshot_block_count")
+  teacherOperatingDeductionRatePercent   Decimal                @default(0) @map("teacher_tax_rate_percent") @db.Decimal(5, 2)
+  teacherTaxDeductionRatePercent         Decimal                @default(0) @map("teacher_tax_deduction_rate_percent") @db.Decimal(5, 2)
+  teacherPaymentStatus                   String                 @default("unpaid") @map("teacher_payment_status")
+  trainingManagerStaffId                 String?                @map("training_manager_staff_id")
+  trainingManagerRatePercent             Decimal                @default(0) @map("training_manager_rate_percent") @db.Decimal(5, 2)
+  trainingManagerAllowanceAmount         Int?                   @map("training_manager_allowance_amount")
+  trainingManagerPaymentStatus           PaymentStatus?         @map("training_manager_payment_status")
+  trainingManagerTaxDeductionRatePercent Decimal                @default(0) @map("training_manager_tax_deduction_rate_percent") @db.Decimal(5, 2)
+  date                                   DateTime               @db.Date
+  startTime                              DateTime?              @map("start_time") @db.Time(6)
+  endTime                                DateTime?              @map("end_time") @db.Time(6)
   /// Frozen at create from Class.noAttendance. Not overridable on the session payload.
-  snapshotNoAttendance                   Boolean              @default(false) @map("snapshot_no_attendance")
-  coefficient                            Decimal              @default(1.0) @db.Decimal(3, 1)
+  snapshotNoAttendance                   Boolean                @default(false) @map("snapshot_no_attendance")
+  coefficient                            Decimal                @default(1.0) @db.Decimal(3, 1)
   notes                                  String?
-  lessonContent                          String?              @map("lesson_content")
+  lessonContent                          String?                @map("lesson_content")
   homework                               String?
   tutorial                               String?
   /// Null = buổi tạo trước nhận xét có cấu trúc (legacy, đọc `attendance.notes`).
   progressStatus                         SessionProgressStatus? @map("progress_status")
-  progressDone                           String?              @map("progress_done")
-  progressRemaining                      String?              @map("progress_remaining")
-  hasInClassTest                         Boolean              @default(false) @map("has_in_class_test")
-  inClassTestContent                     String?              @map("in_class_test_content")
-  inClassTestTotal                       Int?                 @map("in_class_test_total")
-  homeworkDueAt                          DateTime?            @map("homework_due_at") @db.Timestamptz(6)
-  nextSessionPlan                        String?              @map("next_session_plan")
-  hasRetest                              Boolean              @default(false) @map("has_retest")
-  retestContent                          String?              @map("retest_content")
-  recordingUrl                           String?              @map("recording_url")
-  tuitionFee                             Int?                 @map("tuition_fee")
-  googleMeetLink                         String?              @map("google_meet_link")
-  googleCalendarEventId                  String?              @map("google_calendar_event_id")
-  calendarSyncedAt                       DateTime?            @map("calendar_synced_at") @db.Timestamptz(6)
-  calendarSyncError                      String?              @map("calendar_sync_error")
-  createdAt                              DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                              DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  progressDone                           String?                @map("progress_done")
+  progressRemaining                      String?                @map("progress_remaining")
+  hasInClassTest                         Boolean                @default(false) @map("has_in_class_test")
+  inClassTestContent                     String?                @map("in_class_test_content")
+  inClassTestTotal                       Int?                   @map("in_class_test_total")
+  homeworkDueAt                          DateTime?              @map("homework_due_at") @db.Timestamptz(6)
+  nextSessionPlan                        String?                @map("next_session_plan")
+  hasRetest                              Boolean                @default(false) @map("has_retest")
+  retestContent                          String?                @map("retest_content")
+  recordingUrl                           String?                @map("recording_url")
+  tuitionFee                             Int?                   @map("tuition_fee")
+  googleMeetLink                         String?                @map("google_meet_link")
+  googleCalendarEventId                  String?                @map("google_calendar_event_id")
+  calendarSyncedAt                       DateTime?              @map("calendar_synced_at") @db.Timestamptz(6)
+  calendarSyncError                      String?                @map("calendar_sync_error")
+  createdAt                              DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                              DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
   attendance                             Attendance[]
-  class                                  Class                @relation(fields: [classId], references: [id], onDelete: Cascade)
+  class                                  Class                  @relation(fields: [classId], references: [id], onDelete: Cascade)
   timelineItem                           ClassTimelineItem?
   makeupScheduleEvent                    MakeupScheduleEvent?
-  teacher                                StaffInfo            @relation("SessionTeacher", fields: [teacherId], references: [id])
-  trainingManager                        StaffInfo?           @relation("SessionTrainingManager", fields: [trainingManagerStaffId], references: [id])
+  teacher                                StaffInfo              @relation("SessionTeacher", fields: [teacherId], references: [id])
+  trainingManager                        StaffInfo?             @relation("SessionTrainingManager", fields: [trainingManagerStaffId], references: [id])
 
   @@index([teacherId])
   @@index([classId])
@@ -541,27 +543,27 @@ model CfProblemTutorial {
 /// (`course_id` + `module_id`) hoặc thuộc riêng một lớp (`class_id`) — không bao giờ cả hai.
 /// Tiết riêng của lớp đã ngừng tạo mới qua chuyên đề lớp; dữ liệu cũ được lưu trữ (`archived_at`).
 model Lesson {
-  id            String     @id @default(dbgenerated("gen_random_uuid()"))
-  kind          LessonKind
-  courseId      String?    @map("course_id")
-  moduleId      String?    @map("module_id")
-  classId       String?    @map("class_id")
-  title         String
-  videoUrl      String?    @map("video_url")
-  content       String?
-  order         Int        @default(0)
+  id              String     @id @default(dbgenerated("gen_random_uuid()"))
+  kind            LessonKind
+  courseId        String?    @map("course_id")
+  moduleId        String?    @map("module_id")
+  classId         String?    @map("class_id")
+  title           String
+  videoUrl        String?    @map("video_url")
+  content         String?
+  order           Int        @default(0)
   /// Tên hai nhóm tự chọn của tiết thực hành (hồ sơ IT).
-  elective1Name String?    @map("elective_1_name")
-  elective2Name String?    @map("elective_2_name")
+  elective1Name   String?    @map("elective_1_name")
+  elective2Name   String?    @map("elective_2_name")
   /// Thời lượng làm bài (phút/lượt, 1–720) của tiết thực hành; null với tiết lý thuyết.
   /// Lượt mới của mọi lần giao đọc từ đây (trừ lần giao cũ đã chốt `class_content_items.duration_minutes`).
-  durationMinutes Int?     @map("duration_minutes")
+  durationMinutes Int?       @map("duration_minutes")
   /// Lưu trữ mềm (không xoá). Tiết riêng của lớp cũ bị lưu trữ khi chuyển sang nội dung theo chuyên đề.
-  archivedAt    DateTime?  @map("archived_at") @db.Timestamptz(6)
-  createdBy     String?    @map("created_by")
-  updatedBy     String?    @map("updated_by")
-  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  archivedAt      DateTime?  @map("archived_at") @db.Timestamptz(6)
+  createdBy       String?    @map("created_by")
+  updatedBy       String?    @map("updated_by")
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   course        Course?            @relation(fields: [courseId], references: [id], onDelete: Cascade)
   module        Module?            @relation(fields: [moduleId], references: [id], onDelete: Cascade)
