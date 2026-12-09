@@ -818,6 +818,7 @@ describe('ClassService', () => {
           course_id: 'basic-category-id',
           max_students: 12,
           training_manager_staff_id: 'UNISTAFF-manager0001',
+          training_manager_rate_percent: 3,
         },
         headActor,
       );
@@ -826,6 +827,7 @@ describe('ClassService', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             trainingManagerStaffId: 'UNISTAFF-manager0001',
+            trainingManagerRatePercent: 3,
           }),
         }),
       );
@@ -891,10 +893,28 @@ describe('ClassService', () => {
           name: 'Math 10A',
           course_id: 'basic-category-id',
           training_manager_staff_id: 'UNISTAFF-manager0001',
+          training_manager_rate_percent: 5,
         }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).rejects.toThrow(
+        'Quản lý lớp phải là nhân sự Đào Tạo hoặc gia sư đang hoạt động.',
+      );
       expect(mockTx.class.create).not.toHaveBeenCalled();
     });
+
+    it.each([[undefined], [0]])(
+      'giao Quản lý lớp với %% trợ cấp %p → 400, không tạo lớp',
+      async (rate) => {
+        await expect(
+          service.createClass({
+            name: 'Math 10A',
+            course_id: 'basic-category-id',
+            training_manager_staff_id: 'UNISTAFF-manager0001',
+            training_manager_rate_percent: rate,
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(mockTx.class.create).not.toHaveBeenCalled();
+      },
+    );
 
     it('Trưởng ban Đào tạo gửi học phí → 403, không tạo lớp', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce(
@@ -938,7 +958,6 @@ describe('ClassService', () => {
       );
 
       await expect(
-          training_manager_rate_percent: 3,
         service.createClass(
           {
             name: 'Math 10A',
@@ -947,7 +966,6 @@ describe('ClassService', () => {
           },
           headActor,
         ),
-            trainingManagerRatePercent: 3,
       ).resolves.toMatchObject({ id: 'class-1' });
     });
 
@@ -1001,21 +1019,6 @@ describe('ClassService', () => {
             ...extra,
           } as never,
           headActor,
-    it.each([[undefined], [0]])(
-      'giao Quản lý lớp với %% trợ cấp %p → 400, không tạo lớp',
-      async (rate) => {
-        await expect(
-          service.createClass({
-            name: 'Math 10A',
-            course_id: 'basic-category-id',
-            training_manager_staff_id: 'UNISTAFF-manager0001',
-            training_manager_rate_percent: rate,
-          }),
-        ).rejects.toBeInstanceOf(BadRequestException);
-        expect(mockTx.class.create).not.toHaveBeenCalled();
-      },
-    );
-
         ),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(mockPrisma.$transaction).not.toHaveBeenCalled();
@@ -1028,7 +1031,6 @@ describe('ClassService', () => {
       roleType: UserRole.staff,
       staffInfo: { id: 'UNISTAFF-self000001', roles },
     });
-          training_manager_rate_percent: 5,
 
     it.each([
       ['Trưởng ban Đào tạo', [StaffRole.training_head]],
@@ -1084,7 +1086,7 @@ describe('ClassService', () => {
           { status: ClassStatus.ended },
           headActor,
         ),
-      ).rejects.toThrow('Quản lý lớp');
+      ).rejects.toBeInstanceOf(BadRequestException);
       expect(mockTx.class.update).not.toHaveBeenCalled();
     });
 
