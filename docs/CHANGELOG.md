@@ -21,6 +21,16 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Tạo buổi lệch lịch → hỏi «có phải buổi bù» và tạo buổi bù ngay (09/12)
+
+- **API mới:** `GET /staff-ops/classes/:classId/sessions/schedule-match` (buổi dự định có khớp lịch cố định / lịch bù không) và `POST /staff-ops/classes/:id/makeup-sessions` (một request: giải trình nếu chưa có + buổi bù đúng ngày/giờ **chỉ lưu DB, không gọi Google Calendar** + buổi học link `linkedSessionId`, lỗi bước sau thì hoàn tác).
+- **Web `/staff/classes/[id]`:** popup **Thêm buổi học** kiểm tra lịch trước khi tạo; lệch lịch → `SessionMakeupPromptDialog` chọn buổi gốc chưa dạy (chưa xếp bù), nhập lý do giải trình, tạo luôn — không cần thao tác ở card **Cảnh báo chưa dạy** trước.
+- **Hoàn tác khi lỗi:** `rollbackMakeupArtifacts` xoá buổi bù vừa tạo rồi mới xoá giải trình vừa tạo trong request; xoá buổi bù lỗi thì giữ giải trình (buổi bù có baseline bắt buộc có giải trình). Giải trình có từ trước không bao giờ bị xoá.
+- **Buổi bù đi theo buổi học đã link (`session-update.service.ts` → `syncLinkedMakeupEventSchedule`):** sửa ngày/giờ buổi học có `makeupScheduleEvent.linkedSessionId` → cập nhật ngày/giờ buổi bù trong cùng transaction (mọi đường sửa: admin, staff-ops, Trưởng ban). Không đồng bộ lại Google Calendar/Meet (bấm **Đồng bộ Google** trên thẻ buổi bù nếu cần đẩy giờ mới). Giờ bị xoá (`null`) thì giữ giờ buổi bù. Giữ nguyên chặn sửa trực tiếp buổi bù đã link.
+- **`CalendarService.createMakeupScheduleEvent(dto, actor, { syncCalendar })`:** option mới, `false` = chỉ ghi DB. Các đường tạo buổi bù cũ (card **Cảnh báo chưa dạy**, admin) giữ mặc định đồng bộ Google.
+- **Fix API chạy ngoài UTC (`src/main.ts`):** ép `process.env.TZ = 'UTC'` khi chưa đặt `TZ`. Giờ `@db.Time` parse theo local nhưng `assertSessionMatchesDeclaredSchedule` đọc buổi bù bằng `toISOString()` → máy dev +07 lưu buổi bù 19:00 thành 12:00, tạo buổi học báo «lệch quá 3 tiếng». Prod (`node:24-alpine`, UTC) không đổi hành vi. Dữ liệu tạo bằng API local trước bản fix sẽ hiển thị lệch −7 giờ.
+- **Refactor:** `toStaffSessionCreateInput` (`src/session/staff-ops-session.mapper.ts`) dùng chung cho 2 controller; `AlertStatusBadge` export để tái dùng.
+
 ### Ngân hàng câu hỏi: tab Bộ câu hỏi / Câu hỏi lẻ + infinite scroll (09/12)
 
 - **Web `QuestionBankTab`:** instance bật `sharedMaterials` chia danh sách thành 2 tab shadcn **Bộ câu hỏi (n)** / **Câu hỏi lẻ** (mặc định tab Bộ), thay cho việc xếp bộ trên câu lẻ ở trang 1.

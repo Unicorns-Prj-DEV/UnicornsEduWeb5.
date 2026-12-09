@@ -1598,6 +1598,12 @@ export class SessionUpdateService {
           },
         });
 
+        await this.syncLinkedMakeupEventSchedule(tx, sessionId, {
+          date: sessionDate,
+          startTime: canWriteSessionTimes ? sessionStartTime : undefined,
+          endTime: canWriteSessionTimes ? sessionEndTime : undefined,
+        });
+
         const balanceChanges = Array.from(
           studentBalanceDeltaByStudentId.entries(),
         )
@@ -1841,6 +1847,37 @@ export class SessionUpdateService {
       );
     }
     return updatedSession;
+  }
+
+  /**
+   * Buổi học được tạo từ lịch bù (`makeupScheduleEvent.linkedSessionId`) đổi
+   * ngày/giờ → buổi bù đi theo để lịch dạy bù khớp buổi thực dạy. Buổi bù đã
+   * link bị khoá sửa trực tiếp nên đây là đường duy nhất cập nhật nó.
+   * Cố ý không đồng bộ lại Google Calendar / Meet. Giờ `null` (lớp không bắt
+   * buộc giờ, xoá giờ) bỏ qua vì buổi bù luôn cần giờ.
+   */
+  private async syncLinkedMakeupEventSchedule(
+    tx: Prisma.TransactionClient,
+    sessionId: string,
+    next: {
+      date: Date | undefined;
+      startTime: Date | null | undefined;
+      endTime: Date | null | undefined;
+    },
+  ): Promise<void> {
+    const data: Prisma.MakeupScheduleEventUpdateManyMutationInput = {
+      ...(next.date !== undefined && { date: next.date }),
+      ...(next.startTime instanceof Date && { startTime: next.startTime }),
+      ...(next.endTime instanceof Date && { endTime: next.endTime }),
+    };
+    if (Object.keys(data).length === 0) {
+      return;
+    }
+
+    await tx.makeupScheduleEvent.updateMany({
+      where: { linkedSessionId: sessionId },
+      data,
+    });
   }
 
   async updateSessionForStaff(
