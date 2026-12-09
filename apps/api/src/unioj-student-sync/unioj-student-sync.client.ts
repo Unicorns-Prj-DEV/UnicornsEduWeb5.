@@ -68,6 +68,19 @@ export interface UniojAccessEventData {
   ignored?: boolean;
 }
 
+/** Body `POST /api/partner-students/<external_id>/link/` (8.7 hướng A). */
+export interface UniojLinkStudentInput {
+  username: string;
+  full_name: string;
+}
+
+/** `201 created: true` gắn mới; `200 created: false` cặp này đã gắn từ trước. */
+export interface UniojLinkStudentData {
+  external_id?: string;
+  username?: string;
+  created?: boolean;
+}
+
 /**
  * Lỗi gọi UNIOJ. `code` = `error.code` của UNIOJ (USERNAME_TAKEN, STUDENT_NOT_FOUND…),
  * null khi lỗi mạng hoặc body không phải JSON (nginx 405/5xx trả HTML).
@@ -142,6 +155,21 @@ export class UniojStudentSyncClient {
     return this.request<UniojRoleEventData>(
       'POST',
       `/api/partner-students/${encodeURIComponent(externalId)}/${action}/`,
+      { data: input, timeout: WRITE_TIMEOUT_MS },
+    );
+  }
+
+  /**
+   * Gắn `external_id` vào tài khoản UNIOJ học sinh tự tạo từ trước. Không đổi mật khẩu,
+   * role, lớp hay lịch sử. Gọi lại cùng cặp → `200 created: false`.
+   */
+  linkStudent(
+    externalId: string,
+    input: UniojLinkStudentInput,
+  ): Promise<UniojLinkStudentData> {
+    return this.request<UniojLinkStudentData>(
+      'POST',
+      `/api/partner-students/${encodeURIComponent(externalId)}/link/`,
       { data: input, timeout: WRITE_TIMEOUT_MS },
     );
   }

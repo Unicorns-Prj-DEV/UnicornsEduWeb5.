@@ -15,3 +15,4 @@ export { default as StudentExamCard } from "./StudentExamCard";
 export { default as StudentClassTuitionPopup } from "./StudentClassTuitionPopup";
 export { default as StudentDevicePopup } from "./StudentDevicePopup";
 export { default as PlaceTrialClassPopup } from "./PlaceTrialClassPopup";
+export { default as LinkUniojAccountPopup } from "./LinkUniojAccountPopup";

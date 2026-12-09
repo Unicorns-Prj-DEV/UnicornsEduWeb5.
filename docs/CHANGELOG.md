@@ -35,6 +35,12 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 - **Web soạn — dialog Thêm câu vào tiết thực hành:** mỗi câu mặc định thu gọn (~2 dòng, mờ dần), bấm vào đề hoặc **Xem chi tiết** để mở đủ đề + phương án (tô đáp án đúng) / đáp án ô trống (`CollapsibleQuestionPreview`). Dialog rộng hơn (`4xl`); ô **Chuyên đề** thành combobox gõ để lọc (`UpgradedSelect searchable`, lọc không dấu). Danh sách câu của tiết thực hành mặc định chế độ **Gọn** (trước là Đầy đủ).
 - **Test:** jest `compound-layout`, `compound-question.service` (setLayout); vitest `practice-units` (bố cục câu lớn), `exam-layout` (đánh số câu lớn).
 
+### UNIOJ: ghép tài khoản OJ có sẵn vào hồ sơ học sinh (10/12)
+
+- **API:** `POST /student/:id/unioj-link` body `{ username }` (Admin, Trưởng phòng Sale & CSKH, CSKH của học sinh; chỉ instance IT). Gọi UNIOJ `POST /api/partner-students/<id>/link/` (8.7 hướng A), lưu `unioj_username`, ghi lệnh `sync_access` khi công tắc đồng bộ bật, action history «Ghép tài khoản UNIOJ có sẵn». Chặn sớm trên LMS: hồ sơ đã có tài khoản / username đã gắn học sinh khác → `409`. Lỗi UNIOJ map sang `400` / `409` / `503`. Ghép được cả khi `UNIOJ_STUDENT_SYNC_ENABLED` tắt (lệnh link không đổi quyền).
+- **Web:** nút **Ghép tài khoản UNIOJ** trên hồ sơ học sinh chưa có tài khoản UNIOJ (`LinkUniojAccountPopup`, xác nhận trước khi gửi).
+- **Test:** jest `student.service` (7 ca `linkUniojAccount`), `unioj-student-sync.service` (map lỗi link); staging `dev.uniedu.vn` 4/4 ca.
+
 ### Tạo buổi lệch lịch → hỏi «có phải buổi bù» và tạo buổi bù ngay (09/12)
 
 - **API mới:** `GET /staff-ops/classes/:classId/sessions/schedule-match` (buổi dự định có khớp lịch cố định / lịch bù không) và `POST /staff-ops/classes/:id/makeup-sessions` (một request: giải trình nếu chưa có + buổi bù đúng ngày/giờ **chỉ lưu DB, không gọi Google Calendar** + buổi học link `linkedSessionId`, lỗi bước sau thì hoàn tác).

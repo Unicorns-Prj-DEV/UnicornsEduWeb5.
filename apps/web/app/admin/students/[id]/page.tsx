@@ -18,6 +18,7 @@ import {
     StudentClassTuitionPopup,
     StudentDevicePopup,
     PlaceTrialClassPopup,
+    LinkUniojAccountPopup,
 } from "@/components/admin/student";
 import {
     SetAccountHandleDialog,
@@ -130,6 +131,7 @@ export default function AdminStudentDetailPage() {
     const [balancePopupMode, setBalancePopupMode] = useState<"topup" | "withdraw" | null>(null);
     const [walletHistoryOpen, setWalletHistoryOpen] = useState(false);
     const [devicePopupOpen, setDevicePopupOpen] = useState(false);
+    const [uniojLinkPopupOpen, setUniojLinkPopupOpen] = useState(false);
     const [forceLogoutConfirmOpen, setForceLogoutConfirmOpen] = useState(false);
     const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
     const [accountHandleDialogOpen, setAccountHandleDialogOpen] = useState(false);
@@ -427,6 +429,8 @@ export default function AdminStudentDetailPage() {
     const avatarBusy =
         uploadAvatarMutation.isPending || deleteAvatarMutation.isPending;
     const canEditAvatar = canEditStudentProfile && Boolean(student.userId);
+    // Instance IT: hồ sơ chưa có tài khoản UNIOJ gắn LMS → ghép tài khoản OJ em tự tạo.
+    const canLinkUniojAccount = isItInstance && canEditStudentProfile && !student.uniojUsername;
     const contactEmail = student.email?.trim() || "Chưa có email";
     const sePayStaticQrErrorMessage =
         (sePayStaticQrError as { response?: { data?: { message?: string } } } | null)?.response?.data?.message ??
@@ -584,6 +588,13 @@ export default function AdminStudentDetailPage() {
                         onConfirm={() => forceLogoutMutation.mutate()}
                     />
                 </>
+            ) : null}
+            {uniojLinkPopupOpen && canLinkUniojAccount ? (
+                <LinkUniojAccountPopup
+                    studentId={student.id}
+                    studentName={student.fullName?.trim() || "Học sinh"}
+                    onClose={() => setUniojLinkPopupOpen(false)}
+                />
             ) : null}
             {canManageStudent ? (
                 <StudentDevicePopup
@@ -784,6 +795,16 @@ export default function AdminStudentDetailPage() {
                                             >
                                                 UNIOJ: {student.uniojUsername}
                                             </span>
+                                        ) : null}
+                                        {canLinkUniojAccount ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setUniojLinkPopupOpen(true)}
+                                                className="inline-flex min-h-8 items-center rounded-full border border-dashed border-primary/40 px-2.5 py-1 text-xs font-medium text-primary transition hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+                                                title="Học sinh đã có tài khoản trên OJ nhưng chưa gắn với LMS"
+                                            >
+                                                Ghép tài khoản UNIOJ
+                                            </button>
                                         ) : null}
                                         {isCustomerCareReadOnlyView ? (
                                             <span className="inline-flex rounded-full border border-primary/20 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
