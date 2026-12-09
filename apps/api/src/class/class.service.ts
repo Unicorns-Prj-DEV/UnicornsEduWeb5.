@@ -52,6 +52,7 @@ import {
 } from 'src/training-manager/training-manager-assignment';
 import {
   assertCreateClassAllowed,
+import { assertTrainingManagerRateRequired } from 'src/training-manager/class-manager-allowance-policy';
   assertUpdateClassBasicInfoAllowed,
 } from './class-write-field-policy';
 import { assertTeacherPayUpdateExcludesOwnPay } from './class-teacher-pay-policy';
@@ -1661,8 +1662,9 @@ export class ClassService {
       });
 
       // #274: giao Quản lý lớp ngay khi tạo (cùng kiểm tra với
-      // PATCH /class/:id/training-manager). % trợ cấp quản lý chỉ Admin gửi
-      // được — `assertCreateClassAllowed` đã 403 role khác trước khi tới đây.
+      // PATCH /class/:id/training-manager). % trợ cấp quản lý: Admin + Trưởng
+      // ban Đào tạo (`assertCreateClassAllowed` đã 403 role khác). Có quản lý
+      // thì % phải > 0.
       const trainingManagerStaffId = data.training_manager_staff_id ?? null;
       const trainingManagerRatePercent = normalizeTrainingManagerRatePercent(
         data.training_manager_rate_percent,
@@ -1796,6 +1798,10 @@ export class ClassService {
     }
 
     return classDetail;
+      assertTrainingManagerRateRequired(
+        trainingManagerStaffId,
+        trainingManagerRatePercent,
+      );
   }
 
   private async withEntityIdRetry<T>(operation: () => Promise<T>): Promise<T> {

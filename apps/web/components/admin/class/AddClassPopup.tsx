@@ -22,6 +22,7 @@ import * as studentApi from "@/lib/apis/student.api";
 import * as trainingManagerApi from "@/lib/apis/training-manager.api";
 import type { ClassWriteAccess } from "@/lib/class-write-access";
 import { runBackgroundSave } from "@/lib/mutation-feedback";
+import { resolveTrainingManagerRateForSave } from "@/lib/training-manager-rate";
 import { classKeys } from "@/lib/query-keys";
 import {
   CLASS_SCHEDULE_DAY_OPTIONS,
@@ -119,14 +120,6 @@ function parseTimeToSeconds(value: string): number | null {
  * % trợ cấp quản lý lớp: trống → `null` (chưa đặt); sai định dạng hoặc ngoài
  * 0–100 → `"invalid"`. Nhận cả dấu phẩy thập phân kiểu VN ("7,5").
  */
-function parseClassManagerRateInput(value: string): number | null | "invalid" {
-  const trimmed = value.trim();
-  if (trimmed === "") return null;
-  const numeric = Number(trimmed.replace(",", "."));
-  if (!Number.isFinite(numeric) || numeric < 0 || numeric > 100) return "invalid";
-  return Math.round(numeric * 100) / 100;
-}
-
 function parseOptionalInt(value: string): number | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
@@ -164,8 +157,12 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [trainingManagerId, setTrainingManagerId] = useState(NO_TRAINING_MANAGER);
   const [trainingManagerRateInput, setTrainingManagerRateInput] = useState("");
-  // #276: % trợ cấp quản lý lớp chỉ Admin đặt (backend 403 role khác).
-  const canSetTrainingManagerRate = access.isAdmin;
+  // % trợ cấp quản lý lớp: Admin + Trưởng ban Đào tạo (cùng quyền gia sư/lương),
+  // trừ khi Trưởng ban chọn chính mình làm Quản lý lớp (không tự đặt thu nhập).
+  const managerIsSelf =
+    !access.isAdmin &&
+    !!access.staffId &&
+    trainingManagerId === access.staffId;
 
   const [name, setName] = useState("");
   const [courseId, setCourseId] = useState("");
@@ -335,13 +332,25 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
       return;
     }
 
-    const trainingManagerRate =
-      canSetTrainingManagerRate && trainingManagerId !== NO_TRAINING_MANAGER
-        ? parseClassManagerRateInput(trainingManagerRateInput)
-        : null;
-    if (trainingManagerRate === "invalid") {
-      toast.error("% trợ cấp quản lý lớp phải trong khoảng 0–100%.");
-      return;
+    // Giao Quản lý lớp thì % bắt buộc > 0 (BE 400 nếu thiếu) — tránh buổi học
+    // tạo ra khi % trống không có trợ cấp quản lý.
+    let trainingManagerRate: number | null = null;
+    if (showTeachersAndPay && trainingManagerId !== NO_TRAINING_MANAGER) {
+      if (managerIsSelf) {
+        toast.error(
+          "Không tự đặt % trợ cấp quản lý lớp cho chính mình — chọn Quản lý lớp khác hoặc nhờ Admin.",
+        );
+        return;
+      }
+      const rateResult = resolveTrainingManagerRateForSave(
+        trainingManagerId,
+        trainingManagerRateInput,
+      );
+      if (!rateResult.ok) {
+        toast.error(rateResult.message);
+        return;
+      }
+      trainingManagerRate = rateResult.rate;
     }
 
     const tuitionPkg = parseTuitionPackageInputs(tuitionPackageTotalInput, tuitionPackageSessionInput);
@@ -826,23 +835,31 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
                   options={trainingManagerSelectOptions}
                   buttonClassName="rounded-md border border-border-default bg-bg-surface px-3 py-2 text-text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
                 />
-                {canSetTrainingManagerRate ? null : (
-                  <span className="text-xs text-text-muted">
-                    % trợ cấp quản lý lớp do Admin chỉnh sau khi tạo lớp.
+                {managerIsSelf ? (
+                  <span className="text-xs text-warning">
+                    Không tự đặt % trợ cấp quản lý lớp cho chính mình — chọn người khác hoặc nhờ Admin.
                   </span>
-                )}
+                ) : null}
               </div>
-              {canSetTrainingManagerRate ? (
+              {showTeachersAndPay ? (
                 <label className="flex flex-col gap-1 text-sm text-text-secondary">
-                  <span>% trợ cấp quản lý lớp</span>
+                  <span>
+                    % trợ cấp quản lý lớp
+                    {trainingManagerId !== NO_TRAINING_MANAGER ? (
+                      <span className="text-error" aria-hidden>
+                        {" "}*
+                      </span>
+                    ) : null}
+                  </span>
                   <div className="flex items-center gap-1.5 rounded-md border border-border-default bg-bg-surface px-3 py-2 focus-within:border-border-focus focus-within:ring-2 focus-within:ring-border-focus">
                     <input
                       type="text"
                       inputMode="decimal"
                       name="add-class-training-manager-rate"
+                      aria-required={trainingManagerId !== NO_TRAINING_MANAGER}
                       value={trainingManagerRateInput}
                       onChange={(e) => setTrainingManagerRateInput(e.target.value)}
-                      disabled={trainingManagerId === NO_TRAINING_MANAGER}
+                      disabled={trainingManagerId === NO_TRAINING_MANAGER || managerIsSelf}
                       placeholder={
                         trainingManagerId === NO_TRAINING_MANAGER ? "Chọn Quản lý lớp trước" : "VD: 5"
                       }
@@ -851,7 +868,7 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
                     <span className="shrink-0 text-xs font-medium text-text-muted">%</span>
                   </div>
                   <span className="text-xs text-text-muted">
-                    Để trống nếu chưa chốt; sửa sau ở mục Gia sư của lớp.
+                    Bắt buộc khi giao Quản lý lớp (lớn hơn 0).
                   </span>
                 </label>
               ) : null}

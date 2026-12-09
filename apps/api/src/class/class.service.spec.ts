@@ -860,7 +860,7 @@ describe('ClassService', () => {
       );
     });
 
-    it('Trưởng ban Đào tạo gửi % trợ cấp quản lý lớp → 403, không tạo lớp', async () => {
+    it('Trưởng ban Đào tạo tự gán mình làm Quản lý lớp kèm % → 403, không tạo lớp', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce(
         staffUserWith([StaffRole.training_head]),
       );
@@ -870,7 +870,7 @@ describe('ClassService', () => {
           {
             name: 'Math 10A',
             course_id: 'basic-category-id',
-            training_manager_staff_id: 'UNISTAFF-manager0001',
+            training_manager_staff_id: 'UNISTAFF-self000001',
             training_manager_rate_percent: 10,
           },
           headActor,
@@ -938,6 +938,7 @@ describe('ClassService', () => {
       );
 
       await expect(
+          training_manager_rate_percent: 3,
         service.createClass(
           {
             name: 'Math 10A',
@@ -946,6 +947,7 @@ describe('ClassService', () => {
           },
           headActor,
         ),
+            trainingManagerRatePercent: 3,
       ).resolves.toMatchObject({ id: 'class-1' });
     });
 
@@ -999,6 +1001,21 @@ describe('ClassService', () => {
             ...extra,
           } as never,
           headActor,
+    it.each([[undefined], [0]])(
+      'giao Quản lý lớp với %% trợ cấp %p → 400, không tạo lớp',
+      async (rate) => {
+        await expect(
+          service.createClass({
+            name: 'Math 10A',
+            course_id: 'basic-category-id',
+            training_manager_staff_id: 'UNISTAFF-manager0001',
+            training_manager_rate_percent: rate,
+          }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(mockTx.class.create).not.toHaveBeenCalled();
+      },
+    );
+
         ),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(mockPrisma.$transaction).not.toHaveBeenCalled();
@@ -1011,6 +1028,7 @@ describe('ClassService', () => {
       roleType: UserRole.staff,
       staffInfo: { id: 'UNISTAFF-self000001', roles },
     });
+          training_manager_rate_percent: 5,
 
     it.each([
       ['Trưởng ban Đào tạo', [StaffRole.training_head]],
@@ -1066,7 +1084,7 @@ describe('ClassService', () => {
           { status: ClassStatus.ended },
           headActor,
         ),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      ).rejects.toThrow('Quản lý lớp');
       expect(mockTx.class.update).not.toHaveBeenCalled();
     });
 

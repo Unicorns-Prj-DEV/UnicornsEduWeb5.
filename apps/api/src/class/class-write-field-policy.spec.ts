@@ -73,6 +73,7 @@ const TRAINING_HEAD_GROUPS = new Set([
   'gia sư + lương riêng + % vận hành',
   'lương gia sư mặc định',
   'Quản lý lớp',
+  '% trợ cấp quản lý lớp',
 ]);
 const SALE_HEAD_GROUPS = new Set([
   'học phí theo buổi',
@@ -177,11 +178,24 @@ describe('#274 assertCreateClassAllowed', () => {
       );
     });
 
-    it('Trưởng ban Đào tạo tự làm Quản lý lớp được (% quản lý chỉ Admin)', () => {
+    it('Trưởng ban Đào tạo tự đặt % trợ cấp quản lý lớp cho mình → 403', () => {
       expect(() =>
         assertCreateClassAllowed(trainingHead, {
           ...base,
           training_manager_staff_id: SELF_STAFF_ID,
+          training_manager_rate_percent: 5,
+        }),
+      ).toThrow(
+        'Không được tự chỉnh lương, trợ cấp hoặc thanh toán của chính mình.',
+      );
+    });
+
+    it('Trưởng ban Đào tạo đặt % trợ cấp cho Quản lý lớp khác được', () => {
+      expect(() =>
+        assertCreateClassAllowed(trainingHead, {
+          ...base,
+          training_manager_staff_id: OTHER_STAFF_ID,
+          training_manager_rate_percent: 5,
         }),
       ).not.toThrow();
     });
