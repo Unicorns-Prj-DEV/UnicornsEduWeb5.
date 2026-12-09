@@ -53,6 +53,8 @@ export interface LmsProfileConfig {
   inClassTest: boolean;
   /** Đề in: xuất PDF đề trắng của tiết thực hành theo form đề tốt nghiệp THPT (chỉ IT). */
   examPrint: boolean;
+  /** Câu lớn: yêu cầu chung + các ý trong tiết thực hành / bài tập ôn nhẹ (chỉ JP). */
+  compoundQuestions: boolean;
 }
 
 const OPTION_COUNT = { min: 2, max: 6, default: 4 };
@@ -72,6 +74,7 @@ const PROFILE_CONFIGS: Record<LmsProfile, LmsProfileConfig> = {
     questionAudio: false,
     inClassTest: false,
     examPrint: true,
+    compoundQuestions: false,
   },
   jp: {
     profile: 'jp',
@@ -93,6 +96,7 @@ const PROFILE_CONFIGS: Record<LmsProfile, LmsProfileConfig> = {
     questionAudio: true,
     inClassTest: true,
     examPrint: false,
+    compoundQuestions: true,
   },
   eng: {
     profile: 'eng',
@@ -108,6 +112,7 @@ const PROFILE_CONFIGS: Record<LmsProfile, LmsProfileConfig> = {
     questionAudio: false,
     inClassTest: true,
     examPrint: false,
+    compoundQuestions: false,
   },
   /** Vật lý: tạm dùng luật như ENG, chưa có tính năng LMS riêng. */
   physics: {
@@ -124,6 +129,7 @@ const PROFILE_CONFIGS: Record<LmsProfile, LmsProfileConfig> = {
     questionAudio: false,
     inClassTest: true,
     examPrint: false,
+    compoundQuestions: false,
   },
 };
 

@@ -64,6 +64,7 @@ function toLinkResponse(link: LinkWithQuestion): QuestionLinkResponseDto {
     id: link.id,
     lessonId: link.lessonId,
     questionId: link.questionId,
+    compoundId: link.compoundId,
     order: link.order,
     points: link.points,
     slot: link.slot,
@@ -169,6 +170,43 @@ export class PracticeQuestionLinkService extends CourseContentSupportService {
     }
   }
 
+  /**
+   * Thứ tự kế tiếp ở cấp ngoài cùng của tiết: sau mọi câu đứng riêng và mọi câu
+   * lớn (ý có `order` riêng trong câu lớn nên không tính).
+   */
+  private async nextTopOrder(lessonId: string): Promise<number> {
+    const [links, compounds] = await Promise.all([
+      this.prisma.questionLink.aggregate({
+        where: { lessonId, compoundId: null },
+        _max: { order: true },
+      }),
+      this.prisma.compoundQuestion.aggregate({
+        where: { lessonId },
+        _max: { order: true },
+      }),
+    ]);
+    return Math.max(links._max.order ?? -1, compounds._max.order ?? -1) + 1;
+  }
+
+  /** Câu lớn đích (hồ sơ JP) + thứ tự kế tiếp trong câu lớn. */
+  private async compoundTarget(lessonId: string, compoundId: string) {
+    if (!loadLmsProfile(process.env).compoundQuestions) {
+      throw new BadRequestException('Hồ sơ môn của hệ thống không có câu lớn.');
+    }
+    const compound = await this.prisma.compoundQuestion.findUnique({
+      where: { id: compoundId },
+      select: { lessonId: true },
+    });
+    if (!compound || compound.lessonId !== lessonId) {
+      throw new NotFoundException('Câu lớn không có trong tiết.');
+    }
+    const { _max } = await this.prisma.questionLink.aggregate({
+      where: { lessonId, compoundId },
+      _max: { order: true },
+    });
+    return (_max.order ?? -1) + 1;
+  }
+
   async getQuestionsByLessonId(
     lessonId: string,
     actor: ActionHistoryActor,
@@ -219,17 +257,17 @@ export class PracticeQuestionLinkService extends CourseContentSupportService {
       throw new BadRequestException('Câu hỏi đã được thêm vào chuyên đề này');
     }
 
-    // Determine order: append at end
-    const maxOrder = await this.prisma.questionLink.aggregate({
-      where: { lessonId },
-      _max: { order: true },
-    });
-    const nextOrder = (maxOrder._max.order ?? -1) + 1;
+    // Nối cuối tiết, hoặc cuối câu lớn khi thêm làm ý.
+    const compoundId = dto.compoundId ?? null;
+    const nextOrder = compoundId
+      ? await this.compoundTarget(lessonId, compoundId)
+      : await this.nextTopOrder(lessonId);
 
     const link = await this.prisma.questionLink.create({
       data: {
         lessonId,
         questionId: dto.questionId,
+        compoundId,
         order: dto.order ?? nextOrder,
         points: dto.points ?? null,
         slot: this.resolveSlot(dto.slot),
@@ -365,11 +403,7 @@ export class PracticeQuestionLinkService extends CourseContentSupportService {
     });
     if (already > 0) throw new BadRequestException('Bộ đã có trong tiết.');
 
-    const { _max } = await this.prisma.questionLink.aggregate({
-      where: { lessonId },
-      _max: { order: true },
-    });
-    const start = (_max.order ?? -1) + 1;
+    const start = await this.nextTopOrder(lessonId);
     await this.prisma.questionLink.createMany({
       data: questionIds.map((questionId, i) => ({
         lessonId,

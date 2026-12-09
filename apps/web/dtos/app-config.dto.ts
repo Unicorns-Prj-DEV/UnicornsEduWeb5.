@@ -37,4 +37,6 @@ export interface AppConfig {
   inClassTest: boolean;
   /** Đề in: xuất PDF đề trắng của tiết thực hành theo form đề Bộ (chỉ IT). */
   examPrint: boolean;
+  /** Câu lớn: yêu cầu chung + các ý trong tiết thực hành / ôn nhẹ (chỉ JP). */
+  compoundQuestions: boolean;
 }

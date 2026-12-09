@@ -565,15 +565,16 @@ model Lesson {
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  course        Course?            @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  module        Module?            @relation(fields: [moduleId], references: [id], onDelete: Cascade)
-  class         Class?             @relation(fields: [classId], references: [id], onDelete: Cascade)
-  contentItems  ClassContentItem[]
-  createdByUser User?              @relation("LessonCreatedBy", fields: [createdBy], references: [id])
-  updatedByUser User?              @relation("LessonUpdatedBy", fields: [updatedBy], references: [id])
-  quizzes       LessonQuiz[]
-  quizAnswers   LessonQuizAnswer[]
-  questionLinks QuestionLink[]
+  course            Course?            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  module            Module?            @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  class             Class?             @relation(fields: [classId], references: [id], onDelete: Cascade)
+  contentItems      ClassContentItem[]
+  createdByUser     User?              @relation("LessonCreatedBy", fields: [createdBy], references: [id])
+  updatedByUser     User?              @relation("LessonUpdatedBy", fields: [updatedBy], references: [id])
+  quizzes           LessonQuiz[]
+  quizAnswers       LessonQuizAnswer[]
+  questionLinks     QuestionLink[]
+  compoundQuestions CompoundQuestion[]
 
   @@index([courseId])
   @@index([moduleId])
@@ -583,18 +584,44 @@ model Lesson {
 
 /// Liên kết câu hỏi từ ngân hàng vào bài tập ôn nhẹ của một tiết lý thuyết.
 model LessonQuiz {
-  id         String @id @default(uuid())
-  lessonId   String @map("lesson_id")
-  questionId String @map("question_id")
-  order      Int    @default(0)
+  id         String  @id @default(uuid())
+  lessonId   String  @map("lesson_id")
+  questionId String  @map("question_id")
+  order      Int     @default(0)
+  /// Câu lớn chứa câu này (ý); null = câu đứng riêng. Khi có, `order` là thứ tự trong câu lớn.
+  compoundId String? @map("compound_id")
 
-  lesson   Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  lesson   Lesson            @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  question Question          @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  compound CompoundQuestion? @relation(fields: [compoundId], references: [id], onDelete: Cascade)
 
   @@unique([lessonId, questionId])
   @@index([lessonId])
   @@index([questionId])
+  @@index([compoundId])
   @@map("lesson_quizzes")
+}
+
+/// Câu lớn (CONTEXT.md — Câu lớn, hồ sơ JP): yêu cầu chung + các ý (câu ngân hàng) trong một
+/// tiết. Thuộc riêng tiết đó. Tiết thực hành: ý là `question_links`; tiết lý thuyết (ôn nhẹ):
+/// ý là `lesson_quizzes`. `order` cùng không gian thứ tự với câu đứng riêng của tiết.
+model CompoundQuestion {
+  id        String   @id @default(uuid())
+  lessonId  String   @map("lesson_id")
+  /// Yêu cầu chung (HTML chữ có định dạng).
+  prompt    String   @db.Text
+  order     Int      @default(0)
+  /// Trọng số câu lớn trong tiết (hồ sơ JP); null = mặc định 1. Ôn nhẹ bỏ qua.
+  points    Int?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lesson        Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  questionLinks QuestionLink[]
+  quizzes       LessonQuiz[]
+
+  @@index([lessonId])
+  @@map("compound_questions")
 }
 
 /// Trả lời bài tập ôn nhẹ — KHÔNG sinh Attempt, KHÔNG tính điểm.
@@ -754,13 +781,18 @@ model QuestionLink {
   points     Int?         @map("points")
   /// Vị trí trong đề (hồ sơ IT): Bắt buộc / Tự chọn 1 / Tự chọn 2.
   slot       QuestionSlot @default(required)
+  /// Câu lớn chứa câu này (ý); null = câu đứng riêng. Khi có: `order` là thứ tự trong câu
+  /// lớn, `points` là trọng số tương đối của ý trong câu lớn.
+  compoundId String?      @map("compound_id")
 
-  lesson   Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  lesson   Lesson            @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  question Question          @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  compound CompoundQuestion? @relation(fields: [compoundId], references: [id], onDelete: Cascade)
 
   @@unique([lessonId, questionId])
   @@index([lessonId])
   @@index([questionId])
+  @@index([compoundId])
   @@map("question_links")
 }
 
@@ -897,6 +929,9 @@ model AttemptAnswer {
   /// Snapshot audio lúc start (id của audio_assets, không FK — asset bất biến).
   audioId               String?              @map("audio_id")
   sharedMaterialAudioId String?              @map("shared_material_audio_id")
+  /// Snapshot câu lớn lúc start (id để gom khối, không FK; prompt để hiển thị). null = không thuộc câu lớn.
+  compoundId            String?              @map("compound_id")
+  compoundPrompt        String?              @map("compound_prompt") @db.Text
   essayAnswer           String?              @map("essay_answer") @db.Text
   /// Học sinh đánh dấu quay lại xem trước nộp — không ảnh hưởng chấm điểm.
   markedForReview       Boolean              @default(false) @map("marked_for_review")

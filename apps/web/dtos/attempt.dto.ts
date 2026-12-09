@@ -46,6 +46,11 @@ export interface AttemptQuestionDto {
   /** Câu sắp xếp: chữ thẻ theo thứ tự học sinh xếp. Loại khác = null. */
   orderAnswer?: string[] | null;
   markedForReview: boolean;
+  /**
+   * Câu lớn chứa câu này (bản chụp lúc start). Các ý cùng `id` đứng liền nhau —
+   * hiện yêu cầu một lần, đánh số 3.1, 3.2. null = câu đứng riêng / câu của bộ.
+   */
+  compound?: { id: string; prompt: string } | null;
   correctIndex?: number | null;
   tfAnswerKey?: boolean[];
   /** Đáp án hợp lệ từng ô — chỉ có khi xem lại. */

@@ -77,6 +77,7 @@ export function PracticeQuestionLinkItem({
   onMove,
   confirm,
   onSaved,
+  extraActions,
 }: {
   link: QuestionLink;
   /** Nhãn theo bố cục đề, vd "Câu 3". */
@@ -97,6 +98,8 @@ export function PracticeQuestionLinkItem({
   onMove: (direction: -1 | 1) => void;
   confirm: (opts: ConfirmRequest) => Promise<boolean>;
   onSaved: () => void;
+  /** Thao tác thêm trên thanh câu (vd đưa vào / ra câu lớn — JP). */
+  extraActions?: React.ReactNode;
 }) {
   const [editingPoints, setEditingPoints] = useState(false);
   const [showQuestionForm, setShowQuestionForm] = useState(false);
@@ -231,6 +234,7 @@ export function PracticeQuestionLinkItem({
                 </IconButton>
               </>
             )}
+            {extraActions}
             <IconButton
               label="Sửa câu hỏi trong ngân hàng"
               onClick={() => void openQuestionForm()}

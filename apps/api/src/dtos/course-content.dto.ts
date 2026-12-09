@@ -15,9 +15,12 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   Validate,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { LessonKind } from 'generated/enums';
 import { BlankAnswerConstraint } from './attempt.dto';
 import { CONTENT_LIMITS, HTTP_URL_OPTIONS } from './content-limits';
@@ -396,6 +399,14 @@ export class QuestionLinkCreateDto {
   @IsOptional()
   @IsIn(['required', 'elective_1', 'elective_2'])
   slot?: 'required' | 'elective_1' | 'elective_2';
+
+  @ApiPropertyOptional({
+    description:
+      'Thêm câu làm ý của câu lớn này (hồ sơ JP); `points` khi đó là trọng số tương đối của ý trong câu lớn. Bỏ trống = câu đứng riêng.',
+  })
+  @IsOptional()
+  @IsUUID()
+  compoundId?: string;
 }
 
 export class QuestionLinkUpdateDto {
@@ -447,6 +458,8 @@ export interface QuestionLinkResponseDto {
   id: string;
   lessonId: string;
   questionId: string;
+  /** Câu lớn chứa câu này (ý); null = câu đứng riêng. */
+  compoundId: string | null;
   order: number | null;
   points: number | null;
   slot: 'required' | 'elective_1' | 'elective_2';
@@ -486,6 +499,94 @@ export class LessonQuizLinkDto {
   @IsArray()
   @IsString({ each: true })
   questionIds: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Gắn các câu làm ý của câu lớn này (hồ sơ JP). Bỏ trống = câu đứng riêng.',
+  })
+  @IsOptional()
+  @IsUUID()
+  compoundId?: string;
+}
+
+// ─── Câu lớn (CONTEXT.md — Câu lớn, Ý; hồ sơ JP) ───
+
+export class CompoundQuestionCreateDto {
+  @ApiProperty({ description: 'Yêu cầu chung (HTML chữ có định dạng)' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(CONTENT_LIMITS.sessionRichText)
+  prompt: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Trọng số câu lớn trong tiết thực hành (≥ 1, null = 1). Ôn nhẹ bỏ qua.',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  points?: number | null;
+}
+
+export class CompoundQuestionUpdateDto {
+  @ApiPropertyOptional({ description: 'Yêu cầu chung (HTML chữ có định dạng)' })
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(CONTENT_LIMITS.sessionRichText)
+  prompt?: string;
+
+  @ApiPropertyOptional({
+    description: 'Trọng số câu lớn trong tiết (≥ 1, null = 1)',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  points?: number | null;
+}
+
+export interface CompoundQuestionResponseDto {
+  id: string;
+  lessonId: string;
+  prompt: string;
+  order: number;
+  points: number | null;
+}
+
+/** Một mục ở cấp ngoài cùng của tiết: câu đứng riêng (hoặc câu của bộ) / câu lớn. */
+export class LessonLayoutItemDto {
+  @ApiPropertyOptional({ description: 'ID câu đứng riêng / câu của bộ' })
+  @IsOptional()
+  @IsUUID()
+  questionId?: string;
+
+  @ApiPropertyOptional({ description: 'ID câu lớn' })
+  @IsOptional()
+  @IsUUID()
+  compoundId?: string;
+
+  @ApiPropertyOptional({
+    description: 'ID các ý của câu lớn theo thứ tự (chỉ khi có compoundId)',
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('all', { each: true })
+  questionIds?: string[];
+}
+
+export class LessonLayoutDto {
+  @ApiProperty({
+    description:
+      'Toàn bộ bố cục tiết theo thứ tự mới: mọi câu và mọi câu lớn của tiết, mỗi thứ đúng một lần.',
+    type: [LessonLayoutItemDto],
+  })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => LessonLayoutItemDto)
+  items: LessonLayoutItemDto[];
 }
 
 export class LessonQuizAnswerDto {
