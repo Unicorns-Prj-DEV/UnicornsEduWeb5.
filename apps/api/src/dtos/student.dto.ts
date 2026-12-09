@@ -324,6 +324,18 @@ export class UpdateStudentDto extends UpdateStudentBodyDto {
   id: string;
 }
 
+/** 10/12: ghép tài khoản UNIOJ có sẵn vào hồ sơ học sinh (instance IT). */
+export class LinkStudentUniojAccountDto {
+  @ApiProperty({
+    example: 'minh.nguyen',
+    description:
+      'Tên đăng nhập học sinh đang dùng trên UNIOJ (3–50 ký tự: chữ, số, dấu chấm, gạch dưới, gạch ngang; không phân biệt hoa thường).',
+  })
+  @IsString()
+  @MaxLength(50)
+  username: string;
+}
+
 /** 16/11: bật/tắt cờ «Email đã xác thực» của tài khoản học sinh. */
 export class SetStudentEmailVerifiedDto {
   @ApiProperty({

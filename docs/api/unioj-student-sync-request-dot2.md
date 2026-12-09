@@ -207,7 +207,17 @@ LMS đề xuất hai hướng, cần UNIOJ chọn (câu hỏi 5 ở 8.9):
 - **(A) Ghép tài khoản có sẵn**: endpoint mới, ví dụ `POST /api/partner-students/<external_id>/link/` body `{ "username": "..." }`, gắn `external_id` vào tài khoản UNIOJ đang có (không đổi mật khẩu, không đổi lịch sử). `404` nếu không có username, `409` nếu username đã gắn `external_id` khác hoặc `external_id` đã gắn tài khoản khác. LMS sẽ thêm ô nhập username OJ trên hồ sơ học sinh để vận hành ghép.
 - **(B) Tạo tài khoản mới không cần mật khẩu từ LMS**: `POST /api/partner-students/` cho phép bỏ `password`; UNIOJ sinh mật khẩu tạm hoặc gửi link đặt mật khẩu qua email. Phù hợp nhóm 2, 3.
 
-Phía LMS **chưa làm** phần này; chờ chốt hướng.
+UNIOJ chọn (A) (08/12, docs API v1.3 mục VI.3); không làm (B).
+
+**LMS đã làm (A) (10/12/2026):** hồ sơ học sinh chưa có `uniojUsername` (instance IT) có nút **Ghép tài khoản UNIOJ** → nhập tên đăng nhập OJ → xác nhận → `POST /student/:id/unioj-link` body `{ "username" }`. Backend:
+
+1. Chặn trên LMS: hồ sơ đã có tài khoản UNIOJ → `409`; username (không phân biệt hoa thường) đã gắn học sinh khác trên LMS → `409` nêu tên học sinh đó.
+2. Gọi UNIOJ `POST /api/partner-students/<mã hồ sơ>/link/` body `{ username, full_name }`. Map lỗi: `404 USER_NOT_FOUND` → `400` «Không có tài khoản UNIOJ tên …»; `409 USERNAME_LINKED` / `EXTERNAL_ID_LINKED` → `409`; `409 ACCOUNT_NOT_ALLOWED` → `400`; 5xx / mạng / sai key → `503 UNIOJ_UNAVAILABLE`.
+3. Thành công (`201 created: true` hoặc `200 created: false`) → lưu `student_info.unioj_username` = username UNIOJ trả về, ghi lệnh `sync_access` (chỉ khi công tắc bật), action history «Ghép tài khoản UNIOJ có sẵn». UNIOJ đã gắn mà LMS ghi lỗi thì bấm lại an toàn (UNIOJ trả `200 created: false`).
+
+Ghép **không** phụ thuộc công tắc `UNIOJ_STUDENT_SYNC_ENABLED` (chỉ cần instance IT + `UNIOJ_API_KEY`): lệnh `link` không đổi role / lớp / mật khẩu, nên vận hành ghép dần các học sinh nhóm 1 trước khi bật đồng bộ. Khi công tắc tắt, quyền OJ của em chưa đổi; bật công tắc xong cần gửi bù `sync_access` cho các học sinh đã ghép (chưa làm, xem 8.10). Không có thao tác gỡ ghép (UNIOJ không có endpoint).
+
+Nghiệm thu trên staging `https://dev.uniedu.vn` 10/12 (gọi `linkExistingAccount` của LMS): cùng cặp đã gắn → `created: false`; `EXTERNAL_ID_LINKED` → `409`; `USERNAME_LINKED` → `409`; username không tồn tại → `400`. Chưa thử `201 created: true` (staging chưa có tài khoản tự tạo chưa gắn) và `ACCOUNT_NOT_ALLOWED`.
 
 ## 8.8 Kịch bản nghiệm thu
 

@@ -21,6 +21,12 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### UNIOJ: ghép tài khoản OJ có sẵn vào hồ sơ học sinh (10/12)
+
+- **API:** `POST /student/:id/unioj-link` body `{ username }` (Admin, Trưởng phòng Sale & CSKH, CSKH của học sinh; chỉ instance IT). Gọi UNIOJ `POST /api/partner-students/<id>/link/` (8.7 hướng A), lưu `unioj_username`, ghi lệnh `sync_access` khi công tắc đồng bộ bật, action history «Ghép tài khoản UNIOJ có sẵn». Chặn sớm trên LMS: hồ sơ đã có tài khoản / username đã gắn học sinh khác → `409`. Lỗi UNIOJ map sang `400` / `409` / `503`. Ghép được cả khi `UNIOJ_STUDENT_SYNC_ENABLED` tắt (lệnh link không đổi quyền).
+- **Web:** nút **Ghép tài khoản UNIOJ** trên hồ sơ học sinh chưa có tài khoản UNIOJ (`LinkUniojAccountPopup`, xác nhận trước khi gửi).
+- **Test:** jest `student.service` (7 ca `linkUniojAccount`), `unioj-student-sync.service` (map lỗi link); staging `dev.uniedu.vn` 4/4 ca.
+
 ### UNIOJ: Combo PRE — một lớp liên kết nhiều lớp OJ (09/12)
 
 - **Prisma / migration `20261209090000_class_unioj_organization_urls`:** thêm `classes.unioj_organization_urls` (`TEXT[]`, mặc định `{}`), chép link cũ `unioj_organization_url` sang. Cột cũ deprecated, giữ một bản phát hành (expand/contract) để container cũ chạy được lúc deploy, xoá ở bản sau.
