@@ -76,6 +76,8 @@ LMS thêm **giai đoạn học** cho học sinh (`test` / `trial` / `official`) 
 
 Học sinh chính thức học nhiều lớp: có role nếu **ít nhất một** lớp kiểu role; danh sách lớp OJ là **hợp** các link của các lớp kiểu organization. Ví dụ PRE-HSG + THPTQG → không role, chỉ lớp OJ của PRE-HSG; thêm lớp basic → có thêm role.
 
+**Combo PRE (09/12/2026):** một lớp LMS kiểu organization lưu được **nhiều** link lớp OJ (tối đa 10), vd lớp Combo PRE = PRE-HSG (`/organization/18-prehsg`) + PRE-VOI (`/organization/17-prevoi`). Học sinh của lớp được gửi `organization_ids: [17, 18]`. Không cần đổi gì phía UNIOJ: payload vẫn là danh sách id.
+
 LMS là nguồn gốc. Lớp Test lấy từ cấu hình phía LMS; lớp PRE lấy từ link lưu trên từng lớp LMS. Không cố định id lớp nào trong code. UNIOJ không cần biết giai đoạn hay lớp LMS — chỉ cần làm theo ảnh chụp ở 8.3.
 
 ## 8.2 Thay đổi endpoint tạo tài khoản (4.2)

@@ -12,6 +12,7 @@ import {
 } from 'generated/enums';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsEnum,
@@ -337,8 +338,27 @@ export class UpdateClassUniojLinkDto {
 
   @ApiPropertyOptional({
     description:
-      'Link lớp trên OJ (bắt buộc khi mode = organization), dạng https://oj.uniedu.vn/organization/<id>-<slug>. Mode khác: bỏ qua và xoá link đã lưu.',
-    example: 'https://oj.uniedu.vn/organization/31-pre-hsg',
+      'Các link lớp trên OJ (mode = organization: ≥ 1, tối đa 10; Combo PRE = nhiều lớp), dạng https://oj.uniedu.vn/organization/<id>-<slug>. Link trùng id lớp OJ bị gộp. Mode khác: bỏ qua và xoá link đã lưu.',
+    example: [
+      'https://oj.uniedu.vn/organization/18-prehsg',
+      'https://oj.uniedu.vn/organization/17-prevoi',
+    ],
+    type: [String],
+    nullable: true,
+  })
+  @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  @MaxLength(300, { each: true })
+  organization_urls?: string[] | null;
+
+  @ApiPropertyOptional({
+    deprecated: true,
+    description:
+      'Dạng cũ (một link). Dùng `organization_urls`; chỉ đọc khi `organization_urls` không gửi.',
+    example: 'https://oj.uniedu.vn/organization/18-prehsg',
     nullable: true,
   })
   @IsOptional()

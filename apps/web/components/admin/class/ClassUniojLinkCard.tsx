@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { Plus, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ClassCard from "@/components/admin/class/ClassCard";
@@ -16,14 +17,16 @@ import {
   CLASS_UNIOJ_LINK_MODE_OPTIONS,
   type ClassDetail,
   type ClassUniojLinkMode,
+  UNIOJ_MAX_ORGANIZATIONS_PER_CLASS,
 } from "@/dtos/class.dto";
 import * as classApi from "@/lib/apis/class.api";
 import { useAppConfig } from "@/lib/hooks/useAppConfig";
 import { getMutationErrorMessage } from "@/lib/mutation-feedback";
+import {
+  cleanUniojOrganizationUrls as cleanUrls,
+  validateUniojOrganizationUrls,
+} from "@/lib/unioj-organization-url";
 import { classKeys } from "@/lib/query-keys";
-
-/** Cùng luật backend (`parseUniojOrganizationUrl`): /organization/<số>-<tên>. */
-const UNIOJ_ORGANIZATION_URL_PATTERN = /\/organization\/\d+-[A-Za-z0-9_-]+/;
 
 const INPUT_CLASS =
   "min-h-11 w-full rounded-xl border border-border-default bg-bg-surface px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus/40";
@@ -31,11 +34,11 @@ const INPUT_CLASS =
 const MODE_HINTS: Record<ClassUniojLinkMode, string> = {
   role: "Học sinh chính thức của lớp được role unistudent trên OJ, không vào lớp OJ nào.",
   organization:
-    "Học sinh chính thức được thêm vào lớp OJ theo link bên dưới, không gán role unistudent. Đổi link sau vẫn được.",
+    "Học sinh được thêm vào các lớp OJ theo link bên dưới, không gán role unistudent. Combo (vd PRE-HSG + PRE-VOI) thì thêm nhiều link. Đổi link sau vẫn được.",
 };
 
 type Props = {
-  classDetail: Pick<ClassDetail, "id" | "uniojLinkMode" | "uniojOrganizationUrl" | "course">;
+  classDetail: Pick<ClassDetail, "id" | "uniojLinkMode" | "uniojOrganizationUrls" | "course">;
   /** Admin + Trưởng ban Đào tạo + Trưởng phòng Sale & CSKH (cùng quyền Thông tin lớp). */
   canEdit: boolean;
 };
@@ -47,7 +50,7 @@ export default function ClassUniojLinkCard({ classDetail, canEdit }: Props) {
   if (appConfig?.profile !== "it") return null;
 
   const mode = classDetail.uniojLinkMode ?? "role";
-  const url = classDetail.uniojOrganizationUrl ?? null;
+  const urls = classDetail.uniojOrganizationUrls ?? [];
   // Không liên kết OJ (THPTQG) đặt ở cấp khoá; khi tắt, cài đặt của lớp không có hiệu lực.
   const courseUnlinked = classDetail.course?.uniojLinked === false;
 
@@ -81,15 +84,21 @@ export default function ClassUniojLinkCard({ classDetail, canEdit }: Props) {
     >
       <p className="font-medium">{CLASS_UNIOJ_LINK_MODE_LABELS[mode]}</p>
       {mode === "organization" ? (
-        url ? (
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-1 block break-all text-xs text-primary underline-offset-2 hover:underline"
-          >
-            {url}
-          </a>
+        urls.length > 0 ? (
+          <ul className="mt-1 space-y-0.5">
+            {urls.map((url) => (
+              <li key={url}>
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block break-all text-xs text-primary underline-offset-2 hover:underline"
+                >
+                  {url}
+                </a>
+              </li>
+            ))}
+          </ul>
         ) : (
           <p className="mt-1 text-xs text-error">Chưa có link lớp OJ.</p>
         )
@@ -99,7 +108,7 @@ export default function ClassUniojLinkCard({ classDetail, canEdit }: Props) {
         <EditClassUniojLinkDialog
           classId={classDetail.id}
           initialMode={mode}
-          initialUrl={url ?? ""}
+          initialUrls={urls}
           onClose={() => setOpen(false)}
         />
       ) : null}
@@ -110,26 +119,29 @@ export default function ClassUniojLinkCard({ classDetail, canEdit }: Props) {
 function EditClassUniojLinkDialog({
   classId,
   initialMode,
-  initialUrl,
+  initialUrls,
   onClose,
 }: {
   classId: string;
   initialMode: ClassUniojLinkMode;
-  initialUrl: string;
+  initialUrls: string[];
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
   const { confirm, dialog } = useConfirmDialog();
   const [mode, setMode] = useState<ClassUniojLinkMode>(initialMode);
-  const [url, setUrl] = useState(initialUrl);
-  const [urlError, setUrlError] = useState<string | null>(null);
-  const isDirty = mode !== initialMode || url.trim() !== initialUrl;
+  const [urls, setUrls] = useState<string[]>(initialUrls.length > 0 ? initialUrls : [""]);
+  const [urlErrors, setUrlErrors] = useState<(string | null)[]>([]);
+  const [listError, setListError] = useState<string | null>(null);
+  const isDirty =
+    mode !== initialMode || cleanUrls(urls).join("\n") !== cleanUrls(initialUrls).join("\n");
+  const canAddRow = urls.length < UNIOJ_MAX_ORGANIZATIONS_PER_CLASS;
 
   const mutation = useMutation({
     mutationFn: () =>
       classApi.updateClassUniojLink(classId, {
         mode,
-        organization_url: mode === "organization" ? url.trim() : null,
+        organization_urls: mode === "organization" ? cleanUrls(urls) : [],
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: classKeys.detail(classId) });
@@ -141,6 +153,25 @@ function EditClassUniojLinkDialog({
     },
   });
 
+  const updateUrl = (index: number, value: string) => {
+    setUrls((current) => current.map((url, i) => (i === index ? value : url)));
+    setUrlErrors((current) => current.map((error, i) => (i === index ? null : error)));
+  };
+
+  const removeUrl = (index: number) => {
+    setUrls((current) => {
+      const next = current.filter((_, i) => i !== index);
+      return next.length > 0 ? next : [""];
+    });
+    setUrlErrors((current) => current.filter((_, i) => i !== index));
+  };
+
+  const addUrl = () => {
+    if (!canAddRow) return;
+    setUrls((current) => [...current, ""]);
+    setListError(null);
+  };
+
   const requestClose = async () => {
     if (mutation.isPending) return;
     if (await confirmUnsavedClose(confirm, isDirty)) onClose();
@@ -148,13 +179,17 @@ function EditClassUniojLinkDialog({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (mode === "organization" && !UNIOJ_ORGANIZATION_URL_PATTERN.test(url.trim())) {
-      setUrlError(
-        "Link lớp OJ phải có dạng https://oj.uniedu.vn/organization/<số>-<tên>.",
-      );
-      return;
+    if (mode === "organization") {
+      const errors = validateUniojOrganizationUrls(urls);
+      setUrlErrors(errors);
+      if (errors.some(Boolean)) return;
+      if (cleanUrls(urls).length === 0) {
+        setListError("Cần ít nhất 1 link lớp OJ.");
+        return;
+      }
     }
-    setUrlError(null);
+    setUrlErrors([]);
+    setListError(null);
     mutation.mutate();
   };
 
@@ -188,24 +223,59 @@ function EditClassUniojLinkDialog({
               <span className="text-xs text-text-muted">{MODE_HINTS[mode]}</span>
             </label>
             {mode === "organization" ? (
-              <label htmlFor="unioj-organization-url" className="flex flex-col gap-1 text-sm text-text-secondary">
-                <span>
+              <fieldset className="flex flex-col gap-2 text-sm text-text-secondary">
+                <legend className="mb-1">
                   Link lớp OJ<span className="text-error"> *</span>
-                </span>
-                <input
-                  id="unioj-organization-url"
-                  name="organization_url"
-                  type="url"
-                  inputMode="url"
-                  autoComplete="off"
-                  value={url}
-                  onChange={(event) => setUrl(event.target.value)}
-                  placeholder="https://oj.uniedu.vn/organization/<số>-<tên>"
-                  aria-invalid={Boolean(urlError)}
-                  className={INPUT_CLASS}
-                />
-                {urlError ? <span className="text-xs text-error">{urlError}</span> : null}
-              </label>
+                  <span className="ml-1 text-xs text-text-muted">
+                    (tối đa {UNIOJ_MAX_ORGANIZATIONS_PER_CLASS})
+                  </span>
+                </legend>
+                {urls.map((url, index) => {
+                  const error = urlErrors[index] ?? null;
+                  const inputId = `unioj-organization-url-${index}`;
+                  return (
+                    <div key={index} className="flex flex-col gap-1">
+                      <div className="flex items-center gap-2">
+                        <label htmlFor={inputId} className="sr-only">
+                          Link lớp OJ {index + 1}
+                        </label>
+                        <input
+                          id={inputId}
+                          name="organization_urls"
+                          type="url"
+                          inputMode="url"
+                          autoComplete="off"
+                          value={url}
+                          onChange={(event) => updateUrl(index, event.target.value)}
+                          placeholder="https://oj.uniedu.vn/organization/<số>-<tên>"
+                          aria-invalid={Boolean(error)}
+                          className={`${INPUT_CLASS} min-w-0 flex-1`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeUrl(index)}
+                          disabled={urls.length === 1 && !url}
+                          aria-label={`Xoá link lớp OJ ${index + 1}`}
+                          className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-border-default text-text-muted hover:bg-bg-secondary/40 hover:text-error focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:opacity-40"
+                        >
+                          <X className="size-4" aria-hidden />
+                        </button>
+                      </div>
+                      {error ? <span className="text-xs text-error">{error}</span> : null}
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={addUrl}
+                  disabled={!canAddRow}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-default px-3 py-2 text-sm text-text-secondary hover:bg-bg-secondary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:opacity-50 sm:w-auto sm:self-start"
+                >
+                  <Plus className="size-4" aria-hidden />
+                  Thêm lớp OJ
+                </button>
+                {listError ? <span className="text-xs text-error">{listError}</span> : null}
+              </fieldset>
             ) : null}
           </ResponsiveDialogBody>
           <ResponsiveActionFooter>

@@ -41,6 +41,7 @@ import {
 import {
   ClassPricingMode,
   ClassStatus,
+  ClassUniojLinkMode,
   StaffRole,
   StaffStatus,
   StudentClassStatus,
@@ -1799,6 +1800,130 @@ describe('ClassService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
 
       expect(mockTx.class.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateClassUniojLink (Combo PRE nhiều lớp OJ, 09/12)', () => {
+    const HSG = 'https://oj.uniedu.vn/organization/18-prehsg';
+    const VOI = 'https://oj.uniedu.vn/organization/17-prevoi';
+    const actor = {
+      userId: 'admin-1',
+      userEmail: 'a@x',
+      roleType: UserRole.admin,
+    };
+
+    beforeEach(() => {
+      mockTx.class.findUnique.mockResolvedValue({
+        id: 'class-1',
+        uniojLinkMode: ClassUniojLinkMode.role,
+        uniojOrganizationUrls: [],
+      });
+      mockTx.class.update.mockImplementation(
+        (args: {
+          data: {
+            uniojLinkMode: ClassUniojLinkMode;
+            uniojOrganizationUrls: string[];
+          };
+        }) => ({
+          id: 'class-1',
+          uniojLinkMode: args.data.uniojLinkMode,
+          uniojOrganizationUrls: args.data.uniojOrganizationUrls,
+        }),
+      );
+    });
+
+    it('lưu nhiều link, trim + gộp trùng id lớp OJ, ghi lịch sử', async () => {
+      const result = await service.updateClassUniojLink(
+        'class-1',
+        {
+          mode: ClassUniojLinkMode.organization,
+          organization_urls: [` ${HSG} `, VOI, '', `${HSG}-cu`],
+        },
+        actor as never,
+      );
+
+      expect(mockTx.class.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            uniojLinkMode: ClassUniojLinkMode.organization,
+            uniojOrganizationUrls: [HSG, VOI],
+          },
+        }),
+      );
+      expect(result.uniojOrganizationUrls).toEqual([HSG, VOI]);
+      expect(mockActionHistoryService.recordUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('vẫn nhận organization_url (dạng cũ) khi không gửi organization_urls', async () => {
+      await service.updateClassUniojLink('class-1', {
+        mode: ClassUniojLinkMode.organization,
+        organization_url: VOI,
+      });
+      expect(mockTx.class.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            uniojLinkMode: ClassUniojLinkMode.organization,
+            uniojOrganizationUrls: [VOI],
+          },
+        }),
+      );
+    });
+
+    it('mode role → xoá hết link', async () => {
+      mockTx.class.findUnique.mockResolvedValue({
+        id: 'class-1',
+        uniojLinkMode: ClassUniojLinkMode.organization,
+        uniojOrganizationUrls: [HSG, VOI],
+      });
+      await service.updateClassUniojLink('class-1', {
+        mode: ClassUniojLinkMode.role,
+        organization_urls: [HSG],
+      });
+      expect(mockTx.class.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            uniojLinkMode: ClassUniojLinkMode.role,
+            uniojOrganizationUrls: [],
+          },
+        }),
+      );
+    });
+
+    it.each([
+      ['không có link', []],
+      ['link sai dạng', [HSG, 'https://oj.uniedu.vn/problems']],
+      [
+        'quá 10 lớp OJ',
+        Array.from(
+          { length: 11 },
+          (_, i) => `https://oj.uniedu.vn/organization/${i + 1}-lop`,
+        ),
+      ],
+    ])('mode organization %s → 400', async (_label, urls) => {
+      await expect(
+        service.updateClassUniojLink('class-1', {
+          mode: ClassUniojLinkMode.organization,
+          organization_urls: urls,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockTx.class.update).not.toHaveBeenCalled();
+    });
+
+    it('không đổi gì (chỉ khác thứ tự trùng) → không ghi lịch sử', async () => {
+      mockTx.class.findUnique.mockResolvedValue({
+        id: 'class-1',
+        uniojLinkMode: ClassUniojLinkMode.organization,
+        uniojOrganizationUrls: [HSG, VOI],
+      });
+      await service.updateClassUniojLink(
+        'class-1',
+        {
+          mode: ClassUniojLinkMode.organization,
+          organization_urls: [HSG, VOI, HSG],
+        },
+        actor as never,
+      );
+      expect(mockActionHistoryService.recordUpdate).not.toHaveBeenCalled();
     });
   });
 

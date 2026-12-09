@@ -10,6 +10,7 @@ import {
   enqueueUniojRoleEvent,
   enqueueUniojStatusChange,
   generateUlid,
+  normalizeUniojOrganizationUrls,
   parseUniojOrganizationUrl,
   resolveUniojTestOrganizationId,
 } from './unioj-student-sync.events';
@@ -81,9 +82,9 @@ describe('resolveUniojTestOrganizationId (mặc định lớp 25, chốt 08/12/2
   });
 
   it('env trống + base URL production qua IP nội bộ (prod IT) → vẫn lớp 25', () => {
-    expect(
-      resolveUniojTestOrganizationId('', 'http://192.168.160.51'),
-    ).toBe(25);
+    expect(resolveUniojTestOrganizationId('', 'http://192.168.160.51')).toBe(
+      25,
+    );
   });
 
   it('env trống + base URL staging → null, không gửi nhầm id production', () => {
@@ -271,12 +272,12 @@ describe('UNIOJ access (quy trình học sinh 07/12)', () => {
   const linked = { uniojLinked: true };
   const roleClass = {
     uniojLinkMode: 'role' as const,
-    uniojOrganizationUrl: null as string | null,
+    uniojOrganizationUrls: [] as string[],
     course: linked,
   };
   const preClass = {
     uniojLinkMode: 'organization' as const,
-    uniojOrganizationUrl: ORG_PRE as string | null,
+    uniojOrganizationUrls: [ORG_PRE],
     course: linked,
   };
   /** Khoá THPTQG tắt liên kết OJ: cài đặt lớp (kể cả link lớp OJ) bị bỏ qua. */
@@ -394,6 +395,60 @@ describe('UNIOJ access (quy trình học sinh 07/12)', () => {
       role_active: true,
       organization_ids: [31],
       leave_all_organizations: false,
+    });
+  });
+
+  it('Combo PRE: một lớp LMS nhiều lớp OJ → vào đủ các lớp, không role (09/12)', () => {
+    const comboClass = {
+      ...preClass,
+      uniojOrganizationUrls: [
+        'https://oj.uniedu.vn/organization/18-prehsg',
+        'https://oj.uniedu.vn/organization/17-prevoi',
+      ],
+    };
+    expect(
+      computeUniojAccess({
+        ...base,
+        learningStage: 'official',
+        activeClasses: [comboClass],
+      }),
+    ).toEqual({
+      role_active: false,
+      organization_ids: [17, 18],
+      leave_all_organizations: false,
+    });
+    // Trùng lớp OJ giữa 2 lớp LMS → chỉ một id.
+    expect(
+      computeUniojAccess({
+        ...base,
+        learningStage: 'official',
+        activeClasses: [
+          comboClass,
+          {
+            ...preClass,
+            uniojOrganizationUrls: ['https://oj.uniedu.vn/organization/18-x'],
+          },
+        ],
+      }).organization_ids,
+    ).toEqual([17, 18]);
+  });
+
+  it('normalizeUniojOrganizationUrls: trim, bỏ trống, gộp trùng id, tách link sai', () => {
+    expect(
+      normalizeUniojOrganizationUrls([
+        '  https://oj.uniedu.vn/organization/18-prehsg ',
+        '',
+        null,
+        'https://oj.uniedu.vn/organization/17-prevoi/',
+        'https://oj.uniedu.vn/organization/18-prehsg-cu',
+        'https://oj.uniedu.vn/problems',
+      ]),
+    ).toEqual({
+      urls: [
+        'https://oj.uniedu.vn/organization/18-prehsg',
+        'https://oj.uniedu.vn/organization/17-prevoi/',
+      ],
+      invalid: ['https://oj.uniedu.vn/problems'],
     });
   });
 

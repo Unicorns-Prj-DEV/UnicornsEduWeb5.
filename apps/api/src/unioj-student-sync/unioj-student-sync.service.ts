@@ -146,7 +146,7 @@ export class UniojStudentSyncService {
             class: {
               select: {
                 uniojLinkMode: true,
-                uniojOrganizationUrl: true,
+                uniojOrganizationUrls: true,
                 course: { select: { uniojLinked: true } },
               },
             },

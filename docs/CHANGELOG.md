@@ -21,6 +21,14 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### UNIOJ: Combo PRE — một lớp liên kết nhiều lớp OJ (09/12)
+
+- **Prisma / migration `20261209090000_class_unioj_organization_urls`:** thêm `classes.unioj_organization_urls` (`TEXT[]`, mặc định `{}`), chép link cũ `unioj_organization_url` sang. Cột cũ deprecated, giữ một bản phát hành (expand/contract) để container cũ chạy được lúc deploy, xoá ở bản sau.
+- **API `PATCH /class/:id/unioj-link`:** body mới `{ mode, organization_urls: string[] }`; vẫn nhận `organization_url` (một link) khi không gửi `organization_urls`. Chế độ `organization` cần ≥ 1 link, tối đa 10; trim, bỏ trống, gộp trùng id lớp OJ; link sai → `400`. Response `{ id, uniojLinkMode, uniojOrganizationUrls }`.
+- **Đồng bộ UNIOJ:** `computeUniojAccess` gom id của **mọi** link trong lớp → học sinh Combo PRE vào cả PRE-HSG và PRE-VOI. Helper `normalizeUniojOrganizationUrls`, hằng `UNIOJ_MAX_ORGANIZATIONS_PER_CLASS = 10`.
+- **Web `ClassUniojLinkCard`:** danh sách ô link + nút **Thêm lớp OJ** / ✕ xoá dòng, báo lỗi từng dòng (sai dạng, trùng lớp OJ); card hiện mọi link. Logic kiểm ở `apps/web/lib/unioj-organization-url.ts` (+ vitest).
+- **Test:** jest `updateClassUniojLink` (nhiều link, dạng cũ, role xoá link, 400 trống/sai/quá 10, không đổi → không ghi lịch sử), `computeUniojAccess` Combo PRE, `normalizeUniojOrganizationUrls`; chạy thử service trên DB local rồi trả lớp về như cũ.
+
 ### Web: font tiếng Nhật UD Digi Kyokasho (教科書体) (09/12)
 
 #### Changed
