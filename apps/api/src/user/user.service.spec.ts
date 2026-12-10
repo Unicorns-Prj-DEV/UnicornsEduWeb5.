@@ -1663,6 +1663,8 @@ describe('UserService', () => {
           studentInfo: null,
         });
       mockPrisma.studentInfo.findUnique.mockResolvedValue(null);
+      // Sinh mã hồ sơ: chưa trùng `id` / `unioj_external_id` nào.
+      mockPrisma.studentInfo.findFirst.mockResolvedValue(null);
       mockPrisma.studentInfo.create.mockImplementation(
         ({ data }: { data: { id: string } }) =>
           Promise.resolve({ id: data.id }),

@@ -26,6 +26,7 @@ import {
   UNIOJ_EXTERNAL_ID_PATTERN,
   UNIOJ_USERNAME_PATTERN,
   UNIOJ_USERNAME_RULE,
+  uniojExternalIdOf,
 } from './unioj-student-sync.events';
 
 export interface UniojUsernameCheckResult {
@@ -139,6 +140,7 @@ export class UniojStudentSyncService {
       where: { id: { in: ids }, uniojUsername: { not: null } },
       select: {
         id: true,
+        uniojExternalId: true,
         status: true,
         learningStage: true,
         studentClasses: {
@@ -159,7 +161,7 @@ export class UniojStudentSyncService {
     for (const student of students) {
       await this.writeAccessEvent(
         tx,
-        student.id,
+        uniojExternalIdOf(student),
         computeUniojAccess({
           status: student.status,
           learningStage: student.learningStage,
@@ -175,13 +177,17 @@ export class UniojStudentSyncService {
   /** Hồ sơ đã xoá: gỡ role + rời mọi lớp OJ. Gọi trong transaction xoá hồ sơ. */
   async enqueueAccessRevokeForDeleted(
     tx: UniojAccessSyncTx,
-    student: { id: string; uniojUsername: string | null },
+    student: {
+      id: string;
+      uniojUsername: string | null;
+      uniojExternalId?: string | null;
+    },
     occurredAt: Date = new Date(),
   ): Promise<void> {
     if (!this.enabled || !student.uniojUsername) return;
     await this.writeAccessEvent(
       tx,
-      student.id,
+      uniojExternalIdOf(student),
       computeUniojAccess({
         status: null,
         learningStage: 'official',
@@ -191,6 +197,31 @@ export class UniojStudentSyncService {
       'student_deleted',
       occurredAt,
     );
+  }
+
+  /**
+   * Tài khoản UNIOJ cũ vừa bị đổi ra khỏi hồ sơ (`externalId` cũ): gỡ role + rời các lớp OJ do
+   * LMS thêm. Không `leave_all`: lớp em tự tham gia trên OJ giữ nguyên. Sau lệnh này LMS
+   * không gửi gì tới mã cũ nữa. Công tắc tắt → không ghi (vận hành tự gỡ trên OJ).
+   */
+  async enqueueAccessRevokeForUnlinked(
+    tx: UniojAccessSyncTx,
+    externalId: string,
+    occurredAt: Date = new Date(),
+  ): Promise<boolean> {
+    if (!this.enabled) return false;
+    await this.writeAccessEvent(
+      tx,
+      externalId,
+      {
+        role_active: false,
+        organization_ids: [],
+        leave_all_organizations: false,
+      },
+      'access_changed',
+      occurredAt,
+    );
+    return true;
   }
 
   private async writeAccessEvent(
@@ -315,27 +346,79 @@ export class UniojStudentSyncService {
     }
     this.assertConfigured();
     try {
-      const data = await this.client.linkStudent(externalId, {
-        username,
-        full_name: fullName,
-      });
-      return {
-        username: data.username || username,
-        created: data.created !== false,
-      };
+      return await this.callLink(externalId, username, fullName);
     } catch (error) {
-      const mapped =
-        error instanceof UniojStudentSyncError
-          ? this.mapLinkError(error, username)
-          : null;
-      if (mapped) {
-        this.logger.warn(
-          `UNIOJ ghép tài khoản: ${(error as Error).message}`,
-        );
-        throw mapped;
-      }
-      throw this.toHttpError(error, 'ghép tài khoản');
+      throw this.toLinkHttpError(error, username);
     }
+  }
+
+  /**
+   * Đổi tài khoản UNIOJ đã ghép: UNIOJ không gỡ ghép được, nên gắn `username` vào một
+   * `external_id` khác. Thử lần lượt `candidates`; mã nào đã gắn tài khoản khác
+   * (`EXTERNAL_ID_LINKED`) thì thử mã sau. Trả mã đã gắn thành công. Lỗi → HttpException.
+   */
+  async relinkAccount(
+    candidates: string[],
+    username: string,
+    fullName: string,
+  ): Promise<{ externalId: string; username: string; created: boolean }> {
+    if (!this.linkAvailable) {
+      throw new BadRequestException(
+        'Chỉ instance IT mới đổi được tài khoản UNIOJ.',
+      );
+    }
+    if (!UNIOJ_USERNAME_PATTERN.test(username)) {
+      throw new BadRequestException(UNIOJ_USERNAME_RULE);
+    }
+    const ids = candidates.filter((id) => UNIOJ_EXTERNAL_ID_PATTERN.test(id));
+    if (ids.length === 0) {
+      throw new BadRequestException('Không sinh được mã UNIOJ mới cho hồ sơ.');
+    }
+    this.assertConfigured();
+    let lastError: unknown = null;
+    for (const externalId of ids) {
+      try {
+        const linked = await this.callLink(externalId, username, fullName);
+        return { externalId, ...linked };
+      } catch (error) {
+        lastError = error;
+        if (
+          error instanceof UniojStudentSyncError &&
+          error.code === 'EXTERNAL_ID_LINKED'
+        ) {
+          continue;
+        }
+        throw this.toLinkHttpError(error, username);
+      }
+    }
+    throw this.toLinkHttpError(lastError, username);
+  }
+
+  private async callLink(
+    externalId: string,
+    username: string,
+    fullName: string,
+  ): Promise<{ username: string; created: boolean }> {
+    const data = await this.client.linkStudent(externalId, {
+      username,
+      full_name: fullName,
+    });
+    return {
+      username: data.username || username,
+      created: data.created !== false,
+    };
+  }
+
+  private toLinkHttpError(error: unknown, username: string): HttpException {
+    const mapped =
+      error instanceof UniojStudentSyncError
+        ? this.mapLinkError(error, username)
+        : null;
+    if (mapped) {
+      this.logger.warn(`UNIOJ ghép tài khoản: ${(error as Error).message}`);
+      return mapped;
+    }
+    return this.toHttpError(error, 'ghép tài khoản');
   }
 
   private mapLinkError(

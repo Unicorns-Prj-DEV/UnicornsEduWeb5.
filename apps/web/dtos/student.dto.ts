@@ -331,6 +331,12 @@ export interface LinkStudentUniojAccountResult {
   accessSyncQueued: boolean;
 }
 
+/** Kết quả PUT /student/:id/unioj-link (đổi tài khoản UNIOJ đã ghép). */
+export interface ChangeStudentUniojAccountResult extends LinkStudentUniojAccountResult {
+  /** Tài khoản UNIOJ vừa bị đổi ra khỏi hồ sơ. */
+  previousUniojUsername: string;
+}
+
 export interface SetStudentEmailVerifiedResult {
   studentId: string;
   userId: string;

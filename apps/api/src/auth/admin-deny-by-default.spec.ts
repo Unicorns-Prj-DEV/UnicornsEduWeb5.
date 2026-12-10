@@ -151,6 +151,7 @@ const ASSISTANT_ADMIN_ROUTE_ALLOWLIST = [
   'StudentController.setStudentEmailVerified',
   // 10/12/2026: ghép tài khoản UNIOJ có sẵn (Admin, Trưởng phòng Sale & CSKH, CSKH).
   'StudentController.linkUniojAccount',
+  'StudentController.changeUniojAccount',
   'StudentController.updateStudent',
   'StudentController.updateStudentAccountBalance',
   'StudentController.updateStudentById',

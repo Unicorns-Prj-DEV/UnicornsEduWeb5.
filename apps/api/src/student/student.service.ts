@@ -1,4 +1,8 @@
 import { UniojStudentSyncService } from 'src/unioj-student-sync/unioj-student-sync.service';
+import {
+  deriveUniojRelinkExternalId,
+  uniojExternalIdOf,
+} from 'src/unioj-student-sync/unioj-student-sync.events';
 import { lockOneTimeStudentPackages } from 'src/common/one-time-package-lock';
 import { hasSaleCsHeadAccess } from 'src/common/sale-cs-head-access';
 import { assertNotEditingOwnCompensation } from 'src/common/staff-role-policy';
@@ -2869,7 +2873,12 @@ export class StudentService {
 
     const student = await this.prisma.studentInfo.findUnique({
       where: { id: studentId },
-      select: { id: true, fullName: true, uniojUsername: true },
+      select: {
+        id: true,
+        fullName: true,
+        uniojUsername: true,
+        uniojExternalId: true,
+      },
     });
     if (!student) {
       throw new NotFoundException('Student not found');
@@ -2894,7 +2903,7 @@ export class StudentService {
     }
 
     const linked = await sync.linkExistingAccount(
-      studentId,
+      uniojExternalIdOf(student),
       username,
       student.fullName,
     );
@@ -2926,6 +2935,144 @@ export class StudentService {
     return {
       studentId,
       uniojUsername: linked.username,
+      created: linked.created,
+      accessSyncQueued: sync.enabled,
+    };
+  }
+
+  /**
+   * Đổi tài khoản UNIOJ đã ghép của hồ sơ sang tài khoản `rawUsername` (vd LMS lỡ tạo tài khoản
+   * trùng, tài khoản thật của em là tài khoản khác). UNIOJ không gỡ ghép được nên gắn tài khoản
+   * mới vào **mã `external_id` khác** (mã hồ sơ nếu còn trống, không thì mã sinh tất định),
+   * rồi: lưu username + mã mới, gỡ role / lớp OJ do LMS thêm ở tài khoản cũ, đồng bộ quyền cho
+   * tài khoản mới (hai lệnh cuối chỉ ghi khi công tắc đồng bộ bật).
+   */
+  async changeUniojAccount(
+    studentId: string,
+    rawUsername: string,
+    auditActor?: ActionHistoryActor,
+  ): Promise<{
+    studentId: string;
+    uniojUsername: string;
+    previousUniojUsername: string;
+    created: boolean;
+    accessSyncQueued: boolean;
+  }> {
+    await this.assertCanMutateStudentProfile(studentId, undefined, auditActor);
+    const sync = this.uniojStudentSync;
+    if (!sync?.linkAvailable) {
+      throw new BadRequestException(
+        'Chỉ instance IT mới đổi được tài khoản UNIOJ.',
+      );
+    }
+    const username = (rawUsername ?? '').trim();
+
+    const student = await this.prisma.studentInfo.findUnique({
+      where: { id: studentId },
+      select: {
+        id: true,
+        fullName: true,
+        uniojUsername: true,
+        uniojExternalId: true,
+      },
+    });
+    if (!student) {
+      throw new NotFoundException('Student not found');
+    }
+    const previousUsername = student.uniojUsername;
+    if (!previousUsername) {
+      throw new BadRequestException(
+        'Học sinh chưa có tài khoản UNIOJ — dùng «Ghép tài khoản UNIOJ».',
+      );
+    }
+    if (previousUsername.toLowerCase() === username.toLowerCase()) {
+      throw new BadRequestException(
+        `Học sinh đang dùng đúng tài khoản UNIOJ «${previousUsername}».`,
+      );
+    }
+    const holder = await this.prisma.studentInfo.findFirst({
+      where: {
+        id: { not: studentId },
+        uniojUsername: { equals: username, mode: 'insensitive' },
+      },
+      select: { fullName: true },
+    });
+    if (holder) {
+      throw new ConflictException(
+        `Tài khoản UNIOJ «${username}» đã gắn với học sinh ${holder.fullName}.`,
+      );
+    }
+
+    const previousExternalId = uniojExternalIdOf(student);
+    // Mã hồ sơ trước (đổi về đúng tài khoản ban đầu thì UNIOJ trả 200), rồi mã sinh tất định.
+    const candidates: string[] = [];
+    for (const candidate of [
+      studentId,
+      deriveUniojRelinkExternalId(studentId, username),
+    ]) {
+      if (candidate === previousExternalId || candidates.includes(candidate)) {
+        continue;
+      }
+      if (candidate !== studentId) {
+        const taken = await this.prisma.studentInfo.findFirst({
+          where: { OR: [{ id: candidate }, { uniojExternalId: candidate }] },
+          select: { id: true },
+        });
+        if (taken) continue;
+      }
+      candidates.push(candidate);
+    }
+
+    const linked = await sync.relinkAccount(
+      candidates,
+      username,
+      student.fullName,
+    );
+    const nextExternalId =
+      linked.externalId === studentId ? null : linked.externalId;
+
+    // UNIOJ đã gắn (idempotent với cùng cặp) — ghi LMS; lỗi ở đây thì bấm lại an toàn.
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.studentInfo.updateMany({
+        where: {
+          id: studentId,
+          uniojUsername: previousUsername,
+          uniojExternalId: student.uniojExternalId,
+        },
+        data: {
+          uniojUsername: linked.username,
+          uniojExternalId: nextExternalId,
+        },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'Tài khoản UNIOJ của học sinh vừa đổi ở thao tác khác. Tải lại trang.',
+        );
+      }
+      await sync.enqueueAccessRevokeForUnlinked(tx, previousExternalId);
+      await sync.enqueueAccessSync(tx, [studentId]);
+      if (auditActor) {
+        await this.actionHistoryService.recordUpdate(tx, {
+          actor: auditActor,
+          entityType: 'student',
+          entityId: studentId,
+          description: 'Đổi tài khoản UNIOJ đã ghép',
+          beforeValue: {
+            uniojUsername: previousUsername,
+            uniojExternalId: previousExternalId,
+          },
+          afterValue: {
+            uniojUsername: linked.username,
+            uniojExternalId: linked.externalId,
+          },
+        });
+      }
+    });
+
+    return {
+      studentId,
+      uniojUsername: linked.username,
+      previousUniojUsername: previousUsername,
       created: linked.created,
       accessSyncQueued: sync.enabled,
     };

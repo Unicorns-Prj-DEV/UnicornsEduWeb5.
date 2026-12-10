@@ -218,9 +218,23 @@ UNIOJ chọn (A) (08/12, docs API v1.3 mục VI.3); không làm (B).
 2. Gọi UNIOJ `POST /api/partner-students/<mã hồ sơ>/link/` body `{ username, full_name }`. Map lỗi: `404 USER_NOT_FOUND` → `400` «Không có tài khoản UNIOJ tên …»; `409 USERNAME_LINKED` / `EXTERNAL_ID_LINKED` → `409`; `409 ACCOUNT_NOT_ALLOWED` → `400`; 5xx / mạng / sai key → `503 UNIOJ_UNAVAILABLE`.
 3. Thành công (`201 created: true` hoặc `200 created: false`) → lưu `student_info.unioj_username` = username UNIOJ trả về, ghi lệnh `sync_access` (chỉ khi công tắc bật), action history «Ghép tài khoản UNIOJ có sẵn». UNIOJ đã gắn mà LMS ghi lỗi thì bấm lại an toàn (UNIOJ trả `200 created: false`).
 
-Ghép **không** phụ thuộc công tắc `UNIOJ_STUDENT_SYNC_ENABLED` (chỉ cần instance IT + `UNIOJ_API_KEY`): lệnh `link` không đổi role / lớp / mật khẩu, nên vận hành ghép dần các học sinh nhóm 1 trước khi bật đồng bộ. Khi công tắc tắt, quyền OJ của em chưa đổi; bật công tắc xong cần gửi bù `sync_access` cho các học sinh đã ghép (chưa làm, xem 8.10). Không có thao tác gỡ ghép (UNIOJ không có endpoint).
+Ghép **không** phụ thuộc công tắc `UNIOJ_STUDENT_SYNC_ENABLED` (chỉ cần instance IT + `UNIOJ_API_KEY`): lệnh `link` không đổi role / lớp / mật khẩu, nên vận hành ghép dần các học sinh nhóm 1 trước khi bật đồng bộ. Khi công tắc tắt, quyền OJ của em chưa đổi; bật công tắc xong cần gửi bù `sync_access` cho các học sinh đã ghép (chưa làm, xem 8.10). Không có thao tác gỡ ghép riêng (UNIOJ không có endpoint); muốn đổi tài khoản thì dùng 8.7a.
 
 Nghiệm thu trên staging `https://dev.uniedu.vn` 10/12 (gọi `linkExistingAccount` của LMS): cùng cặp đã gắn → `created: false`; `EXTERNAL_ID_LINKED` → `409`; `USERNAME_LINKED` → `409`; username không tồn tại → `400`. Chưa thử `201 created: true` (staging chưa có tài khoản tự tạo chưa gắn) và `ACCOUNT_NOT_ALLOWED`.
+
+### 8.7a Đổi tài khoản UNIOJ đã ghép (LMS, 10/12/2026)
+
+Tình huống thật (10/12, prod IT): bật đồng bộ xong, LMS tạo học sinh mới kèm tài khoản OJ mới (username = handle LMS) trong khi em đã có tài khoản OJ riêng (đang giữ role unistudent). Hồ sơ gắn nhầm tài khoản trùng; tài khoản thật của em không được LMS quản (nghỉ học vẫn còn role).
+
+UNIOJ **không** có endpoint gỡ / gắn lại: `external_id` đã gắn thì `link` trả `409 EXTERNAL_ID_LINKED`. Vì vậy LMS đổi phía mình — hồ sơ dùng một `external_id` khác cho tài khoản mới (`student_info.unioj_external_id`, `null` = mã hồ sơ):
+
+1. Hồ sơ đã có `uniojUsername` → nút **Đổi tài khoản UNIOJ** cạnh badge «UNIOJ: …» → nhập tên đăng nhập OJ mới → xác nhận → `PUT /student/:id/unioj-link` body `{ "username" }` (Admin, Trưởng phòng Sale & CSKH, CSKH của học sinh; chỉ IT).
+2. Chặn trên LMS: hồ sơ chưa ghép → `400` (dùng «Ghép»); trùng tài khoản đang dùng (không phân biệt hoa thường) → `400`; username đã gắn học sinh khác trên LMS → `409`.
+3. Mã ứng viên, theo thứ tự, bỏ mã đang dùng: **mã hồ sơ** (đổi về tài khoản ban đầu → UNIOJ trả `200 created: false`), rồi **mã sinh tất định** `UNIST-` + 10 hex đầu `sha256("<mã hồ sơ>:<username thường>")` (bỏ nếu trùng mã hồ sơ / `unioj_external_id` của học sinh khác). Gọi `POST /api/partner-students/<mã>/link/`; mã nào `409 EXTERNAL_ID_LINKED` thì thử mã sau; lỗi khác map như 8.7. Tất định → bấm lại sau lỗi mạng gặp đúng cặp đã gắn (`200`), không sinh mã rác.
+4. UNIOJ gắn xong → một transaction LMS: lưu `unioj_username` + `unioj_external_id` (khoá lạc quan theo giá trị cũ, lệch → `409`), ghi `sync_access` cho **mã cũ** `{ role_active: false, organization_ids: [], leave_all_organizations: false }` — gỡ role unistudent + rời các lớp OJ do LMS thêm, **giữ** lớp em tự vào (không `leave_all`); ghi `sync_access` cho mã mới theo trạng thái hiện tại; action history «Đổi tài khoản UNIOJ đã ghép». Hai lệnh chỉ ghi khi công tắc bật (`accessSyncQueued`); công tắc tắt → tài khoản cũ giữ nguyên quyền, vận hành tự gỡ trên OJ.
+5. Sau đó LMS không gửi gì tới mã cũ. Tài khoản cũ vẫn tồn tại trên OJ (không xoá được qua API).
+
+> **Nghiệm thu staging 10/12/2026** (LMS local → `https://dev.uniedu.vn`, công tắc bật): 16/16. Học sinh chính thức có lớp PRE (18) ở tài khoản A → đổi sang B (`created: true`, mã dẫn xuất mới): A `false`/`[]`, B `true`/`[18]` → đổi về A (`created: false`, mã = mã hồ sơ): B thu hồi, A khôi phục → đổi sang B lần 2 (`created: false`, cùng mã dẫn xuất) → Nghỉ học / Xoá hồ sơ đi đúng mã của B. Lỗi: trùng tài khoản (khác hoa thường) `400`, username đã gắn `external_id` khác `409`, username không có trên OJ `400`, sai định dạng `400`. Mỗi lần đổi có một dòng lịch sử «Đổi tài khoản UNIOJ đã ghép».
 
 ## 8.8 Kịch bản nghiệm thu
 

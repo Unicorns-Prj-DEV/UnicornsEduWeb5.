@@ -7,12 +7,14 @@ import { StudentStatus } from 'generated/enums';
 import { UniojStudentSyncError } from './unioj-student-sync.client';
 import {
   computeUniojAccess,
+  deriveUniojRelinkExternalId,
   enqueueUniojRoleEvent,
   enqueueUniojStatusChange,
   generateUlid,
   normalizeUniojOrganizationUrls,
   parseUniojOrganizationUrl,
   resolveUniojTestOrganizationId,
+  UNIOJ_EXTERNAL_ID_PATTERN,
 } from './unioj-student-sync.events';
 import {
   computeNextAttemptAt,
@@ -573,6 +575,140 @@ describe('UNIOJ access (quy trình học sinh 07/12)', () => {
         leave_all_organizations: false,
       });
     });
+
+    it('hồ sơ đã đổi tài khoản UNIOJ → lệnh gửi theo uniojExternalId', async () => {
+      tx.studentInfo.findMany.mockResolvedValue([
+        {
+          id: 'UNIST-1',
+          uniojExternalId: 'UNIST-abcdef0123',
+          status: StudentStatus.active,
+          learningStage: 'official',
+          studentClasses: [],
+        },
+      ]);
+      await service.enqueueAccessSync(tx as never, ['UNIST-1']);
+
+      expect(tx.uniojStudentSyncEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          externalId: 'UNIST-abcdef0123',
+          payload: {
+            role_active: true,
+            organization_ids: [],
+            leave_all_organizations: false,
+          },
+        }) as unknown,
+      });
+    });
+
+    it('enqueueAccessRevokeForUnlinked: gỡ role + lớp LMS thêm, không leave_all; công tắc tắt → không ghi', async () => {
+      await expect(
+        service.enqueueAccessRevokeForUnlinked(tx as never, 'UNIST-1'),
+      ).resolves.toBe(true);
+      expect(tx.uniojStudentSyncEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          externalId: 'UNIST-1',
+          action: 'sync_access',
+          reason: 'access_changed',
+          payload: {
+            role_active: false,
+            organization_ids: [],
+            leave_all_organizations: false,
+          },
+        }) as unknown,
+      });
+
+      jest.clearAllMocks();
+      env.UNIOJ_STUDENT_SYNC_ENABLED = 'false';
+      await expect(
+        service.enqueueAccessRevokeForUnlinked(tx as never, 'UNIST-1'),
+      ).resolves.toBe(false);
+      expect(tx.uniojStudentSyncEvent.create).not.toHaveBeenCalled();
+    });
+  });
+  describe('deriveUniojRelinkExternalId', () => {
+    it('đúng dạng mã UNIOJ, tất định, không phân biệt hoa thường username', () => {
+      const a = deriveUniojRelinkExternalId(
+        'UNIST-f43bcbee94',
+        'phan_cao_gia_bao',
+      );
+      expect(a).toMatch(UNIOJ_EXTERNAL_ID_PATTERN);
+      expect(
+        deriveUniojRelinkExternalId('UNIST-f43bcbee94', ' Phan_Cao_Gia_Bao '),
+      ).toBe(a);
+      expect(deriveUniojRelinkExternalId('UNIST-f43bcbee94', 'khac')).not.toBe(
+        a,
+      );
+      expect(
+        deriveUniojRelinkExternalId('UNIST-0000000000', 'phan_cao_gia_bao'),
+      ).not.toBe(a);
+    });
+  });
+  describe('relinkAccount (đổi tài khoản UNIOJ đã ghép)', () => {
+    const env: Record<string, string | undefined> = {};
+    const config = { get: (key: string) => env[key] };
+    const client = { isConfigured: true, linkStudent: jest.fn() };
+    const service = new UniojStudentSyncService(
+      {} as never,
+      client as never,
+      { isIt: true } as never,
+      config as never,
+    );
+    beforeEach(() => client.linkStudent.mockReset());
+
+    it('mã đầu đã gắn tài khoản khác → thử mã sau, trả mã đã gắn', async () => {
+      client.linkStudent
+        .mockRejectedValueOnce(
+          new UniojStudentSyncError('x', 409, 'EXTERNAL_ID_LINKED'),
+        )
+        .mockResolvedValueOnce({ username: 'Bao', created: true });
+
+      await expect(
+        service.relinkAccount(
+          ['UNIST-0123456789', 'UNIST-abcdef0123'],
+          'bao',
+          'Bảo',
+        ),
+      ).resolves.toEqual({
+        externalId: 'UNIST-abcdef0123',
+        username: 'Bao',
+        created: true,
+      });
+      expect(client.linkStudent).toHaveBeenNthCalledWith(
+        2,
+        'UNIST-abcdef0123',
+        {
+          username: 'bao',
+          full_name: 'Bảo',
+        },
+      );
+    });
+
+    it('USERNAME_LINKED → 409 ngay, không thử mã khác', async () => {
+      client.linkStudent.mockRejectedValue(
+        new UniojStudentSyncError('x', 409, 'USERNAME_LINKED'),
+      );
+      const error = await service
+        .relinkAccount(['UNIST-0123456789', 'UNIST-abcdef0123'], 'bao', 'B')
+        .catch((e: unknown) => e);
+      expect((error as HttpException).getStatus()).toBe(409);
+      expect(client.linkStudent).toHaveBeenCalledTimes(1);
+    });
+
+    it('mọi mã đều đã gắn → 409; không có mã hợp lệ → 400, không gọi UNIOJ', async () => {
+      client.linkStudent.mockRejectedValue(
+        new UniojStudentSyncError('x', 409, 'EXTERNAL_ID_LINKED'),
+      );
+      const error = await service
+        .relinkAccount(['UNIST-abcdef0123'], 'bao', 'B')
+        .catch((e: unknown) => e);
+      expect((error as HttpException).getStatus()).toBe(409);
+
+      client.linkStudent.mockReset();
+      await expect(
+        service.relinkAccount(['bad-id'], 'bao', 'B'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(client.linkStudent).not.toHaveBeenCalled();
+    });
   });
   describe('linkExistingAccount (8.7 A, 10/12)', () => {
     const env: Record<string, string | undefined> = {};
@@ -649,9 +785,9 @@ describe('UNIOJ access (quy trình học sinh 07/12)', () => {
           .catch((e: unknown) => e);
         expect(error).toBeInstanceOf(HttpException);
         expect((error as HttpException).getStatus()).toBe(expectedStatus);
-        expect(JSON.stringify((error as HttpException).getResponse())).toContain(
-          message,
-        );
+        expect(
+          JSON.stringify((error as HttpException).getResponse()),
+        ).toContain(message);
       },
     );
   });
