@@ -143,6 +143,7 @@ describe('AttemptService', () => {
       classContentItem: { findFirst: jest.fn() },
       studentClass: { findMany: jest.fn() },
       questionLink: { findMany: jest.fn() },
+      compoundQuestion: { findMany: jest.fn().mockResolvedValue([]) },
       $queryRaw: jest.fn().mockResolvedValue([]),
       $transaction: jest.fn(async (arg: unknown) => {
         if (typeof arg === 'function') {

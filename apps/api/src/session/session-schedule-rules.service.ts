@@ -140,6 +140,30 @@ export class SessionScheduleRulesService {
       : {};
   }
 
+  /**
+   * Phiên bản không throw của `assertSessionMatchesDeclaredSchedule`: FE gọi
+   * trước khi tạo buổi để biết có cần hỏi «buổi này có phải buổi bù không».
+   */
+  async matchesDeclaredSchedule(
+    db: ScheduleRulesClient,
+    data: {
+      classId: string;
+      teacherId: string;
+      date: Date;
+      startTime?: string | null;
+    },
+  ): Promise<boolean> {
+    try {
+      await this.assertSessionMatchesDeclaredSchedule(db, data);
+      return true;
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
   async linkMakeupEventToSession(
     db: ScheduleRulesClient,
     makeupEventId: string,

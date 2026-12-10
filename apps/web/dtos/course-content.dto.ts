@@ -121,6 +121,8 @@ export interface QuestionLink {
   id: string;
   lessonId: string;
   questionId: string;
+  /** Câu lớn chứa câu này (là một ý); null = câu đứng riêng. Hồ sơ JP. */
+  compoundId?: string | null;
   order: number | null;
   points: number | null;
   slot: QuestionSlotDto;
@@ -141,7 +143,36 @@ export interface CreateQuestionLinkPayload {
   order?: number | null;
   points?: number | null;
   slot?: QuestionSlotDto;
+  /** Thêm làm ý của câu lớn này (JP); `points` là trọng số ý trong câu lớn. */
+  compoundId?: string;
 }
+
+/** Câu lớn (CONTEXT.md): yêu cầu chung + các ý, trong một tiết. Hồ sơ JP. */
+export interface CompoundQuestionDto {
+  id: string;
+  lessonId: string;
+  /** Yêu cầu chung (HTML chữ có định dạng). */
+  prompt: string;
+  order: number;
+  /** Trọng số trong tiết thực hành (null = 1); ôn nhẹ luôn null. */
+  points: number | null;
+}
+
+export interface CompoundQuestionPayload {
+  prompt?: string;
+  points?: number | null;
+}
+
+/** Câu lớn mà một câu (ý) thuộc về, kèm yêu cầu chung — để hiển thị. */
+export interface CompoundRefDto {
+  id: string;
+  prompt: string;
+}
+
+/** Một mục ở cấp ngoài cùng của bố cục tiết: câu (lẻ / của bộ) hoặc câu lớn. */
+export type LessonLayoutItemDto =
+  | { questionId: string }
+  | { compoundId: string; questionIds: string[] };
 
 export interface UpdateQuestionLinkPayload {
   order?: number | null;
@@ -154,6 +185,11 @@ export interface LessonQuizQuestion {
   lessonId: string;
   questionId: string;
   order: number;
+  /** Câu lớn chứa câu (ý); null = câu đứng riêng. Hồ sơ JP. */
+  compoundId?: string | null;
+  /** Nhãn hiển thị theo bố cục tiết: "3", "4.1". */
+  label?: string;
+  compound?: CompoundRefDto | null;
   question: {
     id: string;
     type: QuestionTypeValue;
@@ -185,6 +221,9 @@ export interface LessonQuizQuestion {
       content: string;
       audioUrl?: string | null;
     } | null;
+    /** Bộ câu hỏi của câu + vị trí trong bộ (xếp khối bộ). */
+    sharedMaterialId?: string | null;
+    setPosition?: number | null;
   };
 }
 
@@ -193,6 +232,9 @@ export interface LessonQuizAnswer {
   lessonId: string;
   questionId: string;
   studentId: string;
+  /** Nhãn hiển thị theo bố cục tiết ("3", "4.1"); null = câu đã gỡ khỏi tiết. */
+  label?: string | null;
+  compound?: CompoundRefDto | null;
   choiceIndex: number | null;
   essayAnswer: string | null;
   tfChoices?: TrueFalseChoices | null;

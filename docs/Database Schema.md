@@ -508,6 +508,7 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
   - `attempts.scoring` (`AttemptScoring`, default `equal_100`): snapshot hồ sơ lúc start. `equal_100` = thang 100/N như trên; `absolute_it` = điểm tuyệt đối đơn vị 1/100 điểm: trắc nghiệm `points_possible = 25` (0,25đ), nhóm Đúng/Sai `points_possible = 100` (1đ, bậc thang 1 ý → 10, 2 → 25, 3 → 50, 4 → 100). Bài cũ giữ `equal_100`.
   - `attempts.elective_voided` (`BOOLEAN`, default `false`): học sinh có ít nhất một nhận định được chọn ở **cả hai** nhóm tự chọn → mọi câu `elective_1`/`elective_2` chấm 0.
   - `attempt_answers.slot` (`QuestionSlot`): snapshot vị trí câu lúc start (từ `question_links.slot`).
+  - `attempt_answers.compound_id` (`TEXT?`) + `compound_prompt` (`TEXT?`) — hồ sơ JP, migration `20261210090000_compound_questions`: snapshot câu lớn chứa câu lúc start (không FK — sửa/xoá câu lớn không đổi lượt đã bắt đầu). Các ý cùng `compound_id` đứng liền nhau trong lượt. `points_possible` của ý = phần điểm câu lớn (chia 100 theo trọng số câu lớn ở cấp ngoài cùng) chia tiếp theo trọng số tương đối của ý.
   - `attempt_answers.essay_input_size` (`EssayInputSize?`): snapshot kiểu ô tự luận lúc start (`null` = ô dài).
   - `attempt_answers.essay_max_chars` (`INT?`): snapshot giới hạn ký tự câu tự luận lúc start (`null` = không giới hạn). Lưu bài (`PATCH` answers) với `essayAnswer` dài hơn → `400`.
   - `attempt_answers.shared_material_id` (`UUID?`, không FK) + `shared_material_content` (`TEXT?`): snapshot Tư liệu dùng chung lúc start (JP). Các câu cùng tư liệu đứng liền nhau trong `order`; Đảo câu xáo cả khối. Sửa tư liệu không đổi bài đã bắt đầu.
@@ -696,7 +697,7 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
 
 ### 4.6c-c `lesson_quizzes` / `lesson_quiz_answers` (Bài tập ôn nhẹ)
 
-- `lesson_quizzes`: câu hỏi ngân hàng gắn vào một tiết lý thuyết. Unique `(lesson_id, question_id)`. FK `lesson_id` cascade; `question_id` restrict.
+- `lesson_quizzes`: câu hỏi ngân hàng gắn vào một tiết lý thuyết. Unique `(lesson_id, question_id)`. FK `lesson_id` cascade; `question_id` restrict. `compound_id` (FK → `compound_questions.id`, nullable, cascade, index): câu là ý của câu lớn trong bài ôn (chỉ hiện yêu cầu + đánh số, không điểm).
 - `lesson_quiz_answers`: trả lời ôn nhẹ theo `(lesson_id, question_id, student_id)`. Không sinh Attempt, không tính điểm. Câu Đúng/Sai lưu lựa chọn ở `tf_choices` (`JSONB`, `(boolean|null)[4]`). Câu điền vào ô trống lưu chữ gõ ở `blank_answers` (`JSONB?`, `(string|null)[]`). Câu sắp xếp lưu chữ thẻ theo thứ tự xếp ở `order_answer` (`TEXT[]`, mặc định `{}`).
 - Đổi tên in-place từ `lecture_quizzes` / `lecture_quiz_answers` (`lecture_id` → `lesson_id`) ở `20260921000000_rename_three_level_content`.
 
@@ -764,9 +765,19 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
   - `order` (`INT`, nullable): thứ tự câu trong tiết
   - `points` (`INT`, nullable): trọng số soạn đề (tuỳ chọn). **Không** dùng khi chấm Attempt — thang chấm = 100/N snapshot lúc start.
   - `slot` (`QuestionSlot`, default `required`): vị trí câu trong đề — `required` (Bắt buộc) / `elective_1` / `elective_2` (Tự chọn). Chỉ câu `true_false_group` được đặt vào nhóm tự chọn.
+  - `compound_id` (FK → `compound_questions.id`, nullable, cascade): câu là **Ý** của câu lớn này; `order` khi đó là thứ tự ý trong câu lớn. null = câu đứng riêng / câu của bộ (`order` cấp ngoài cùng, chung không gian với `compound_questions.order`).
 - Unique: `(lesson_id, question_id)`
-- Indexes: `(lesson_id)`, `(question_id)`
+- Indexes: `(lesson_id)`, `(question_id)`, `(compound_id)`
 - Table: `question_links` (via `@@map`)
+
+### 4.6e-b `compound_questions` (Câu lớn — hồ sơ JP)
+
+- Migration `20261210090000_compound_questions`. CONTEXT.md — **Câu lớn**, **Ý**. ADR `docs/adr/2026-12-10-compound-questions.md`.
+- Một mục của **một tiết** (thực hành hoặc ôn nhẹ của tiết lý thuyết): yêu cầu chung + các ý. Không thuộc ngân hàng, không dùng lại ở tiết khác.
+- Cột: `id` (PK, UUID), `lesson_id` (FK → `lessons.id`, cascade), `prompt` (`TEXT`, chữ có định dạng), `order` (`INT`, default 0 — thứ tự cấp ngoài cùng, chung với câu đứng riêng/bộ), `points` (`INT?` — trọng số trong tiết thực hành, null = 1; ôn nhẹ luôn null), `created_at`, `updated_at`.
+- Ý = hàng `question_links` (tiết thực hành) hoặc `lesson_quizzes` (ôn nhẹ) có `compound_id`; `points` của ý là **trọng số tương đối** trong câu lớn (null = 1). Câu của Bộ câu hỏi không làm ý được.
+- Xoá câu lớn (hoặc xoá tiết) cascade xoá link các ý; câu hỏi vẫn còn trong ngân hàng.
+- Index `(lesson_id)`.
 
 ### 4.7 Finance models
 

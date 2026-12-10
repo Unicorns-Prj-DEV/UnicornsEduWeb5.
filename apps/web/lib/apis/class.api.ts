@@ -1128,9 +1128,11 @@ export async function getLessonQuizzes(
 export async function linkQuizQuestions(
   lessonId: string,
   questionIds: string[],
+  compoundId?: string,
 ): Promise<void> {
   await api.post(contentApiPaths.lessonQuizzes(lessonId), {
     questionIds,
+    ...(compoundId && { compoundId }),
   });
 }
 
