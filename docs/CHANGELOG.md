@@ -21,6 +21,13 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Fix: sửa buổi cũ làm mất điểm danh HS đã rời lớp (10/12)
+
+- **Lỗi:** form sửa buổi chỉ dựng điểm danh từ HS **đang học** của lớp. HS đã rời lớp sau buổi (vd ADVANCED 14 buổi 01/12: Nhật, Quân) biến mất khỏi form → payload thiếu → backend xoá dòng điểm danh, hoàn học phí và giảm trợ cấp gia sư. Đường staff-ops / Trưởng ban Đào tạo / admin còn trả `400` «attendance chỉ được phép chứa học sinh thuộc lớp học hiện tại.» nếu gửi HS đã rời lớp.
+- **Web:** `SessionHistoryTable` gộp thêm điểm danh sẵn có của HS đã rời lớp (`appendLeftClassAttendance`, `apps/web/lib/session-attendance-roster.ts`), thẻ HS có badge **Đã rời lớp**.
+- **API:** sửa buổi (cùng lớp) chấp nhận HS đã có điểm danh trên buổi dù `student_classes` không còn `active` (`SessionRosterService.assertAttendanceStudentsBelongToClass` option `allowInactiveStudentIds`; check tương ứng trong `updateSession`). HS đó không có học phí mặc định → giữ `attendance.tuition_fee` đã ghi khi payload bỏ `tuitionFee`. HS chưa từng có trên buổi vẫn bị chặn như cũ.
+- **Test:** jest `session-roster.service`, `session-update.service`; vitest `session-attendance-roster`.
+
 ### UNIOJ: ghép hàng loạt học sinh đang học với tài khoản OJ cùng tên (10/12)
 
 - **Lý do:** luật vận hành username OJ = account handle LMS; nhiều em đang học đã có tài khoản OJ đúng tên nhưng chưa gắn `external_id`, ghép tay từng hồ sơ quá lâu.
