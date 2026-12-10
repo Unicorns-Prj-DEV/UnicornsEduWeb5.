@@ -17,7 +17,6 @@ import {
     StudentWalletCard,
     StudentClassTuitionPopup,
     StudentDevicePopup,
-    PlaceTrialClassPopup,
     LinkUniojAccountPopup,
 } from "@/components/admin/student";
 import {
@@ -127,7 +126,6 @@ export default function AdminStudentDetailPage() {
     const routeBase = resolveAdminLikeRouteBase(pathname);
     const [editPopupOpen, setEditPopupOpen] = useState(false);
     const [classesPopupOpen, setClassesPopupOpen] = useState(false);
-    const [trialClassPopupOpen, setTrialClassPopupOpen] = useState(false);
     const [balancePopupMode, setBalancePopupMode] = useState<"topup" | "withdraw" | null>(null);
     const [walletHistoryOpen, setWalletHistoryOpen] = useState(false);
     const [devicePopupOpen, setDevicePopupOpen] = useState(false);
@@ -411,15 +409,8 @@ export default function AdminStudentDetailPage() {
     }
 
     const normalizedStatus = normalizeStatus(student.status);
-    // 08/12/2026: CSKH (và Admin / Trưởng phòng) chốt / đổi lớp học thử cho học sinh
-    // test / học thử đang học — chính thức vẫn chỉ sửa lớp qua «Điều chỉnh lớp».
-    const canPlaceTrialClass =
-        isItInstance &&
-        canEditStudentProfile &&
-        normalizedStatus === "active" &&
-        (student.learningStage === "test" || student.learningStage === "trial");
-    const trialClassActionLabel =
-        student.learningStage === "trial" ? "Đổi lớp học thử" : "Chốt lớp học thử";
+    // 10/12/2026: bỏ nút «Chốt lớp học thử» — học thử không xếp lớp trên LMS (xếp lớp là
+    // tính học phí); CSKH chỉ đổi Giai đoạn học trong «Chỉnh sửa hồ sơ».
     const normalizedGender = normalizeGender(student.gender);
     const primaryChipClass = statusBadgeClass(normalizedStatus);
     const parentReceiptEmailEnabled = student.parentReceiptEmailEnabled !== false;
@@ -457,15 +448,6 @@ export default function AdminStudentDetailPage() {
                     student={student}
                     canManageCustomerCareAssignment={canManageCustomerCareAssignment}
                     canEditAchievementsAndGallery={canEditStudentExamsAchievementsAndGallery}
-                />
-            ) : null}
-            {canPlaceTrialClass ? (
-                <PlaceTrialClassPopup
-                    key={`${student.id}-${student.updatedAt ?? "stable"}-trial-${trialClassPopupOpen ? "open" : "closed"}`}
-                    open={trialClassPopupOpen}
-                    onClose={() => setTrialClassPopupOpen(false)}
-                    student={student}
-                    showUniojNote={isItInstance}
                 />
             ) : null}
             {canManageStudent ? (
@@ -976,7 +958,7 @@ export default function AdminStudentDetailPage() {
                         <div className="rounded-[1.25rem] border border-border-default bg-bg-secondary/50 p-3.5 sm:rounded-2xl sm:p-4">
                             {isCustomerCareReadOnlyView ? (
                                 <div className="mb-4 rounded-2xl border border-primary/15 bg-primary/5 px-4 py-3 text-sm leading-6 text-text-secondary">
-                                    Bạn đang xem hồ sơ theo quyền CSKH. Có thể chỉnh sửa thông tin hồ sơ (trừ tỷ lệ lợi nhuận CSKH){canPlaceTrialClass ? " và chốt / đổi lớp học thử" : ""}; danh sách lớp của học sinh chính thức, gói học phí và chỉnh số dư ví vẫn bị khóa.
+                                    Bạn đang xem hồ sơ theo quyền CSKH. Có thể chỉnh sửa thông tin hồ sơ (trừ tỷ lệ lợi nhuận CSKH), kể cả giai đoạn học; danh sách lớp, gói học phí và chỉnh số dư ví vẫn bị khóa.
                                 </div>
                             ) : null}
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -987,17 +969,8 @@ export default function AdminStudentDetailPage() {
                                         Danh sách lớp học
                                     </h2>
                                 </div>
-                                {canManageStudent || canPlaceTrialClass ? (
+                                {canManageStudent ? (
                                     <div className="grid w-full gap-2 sm:flex sm:w-auto sm:flex-row sm:items-center sm:justify-end">
-                                        {canPlaceTrialClass ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => setTrialClassPopupOpen(true)}
-                                                className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:w-auto"
-                                            >
-                                                {trialClassActionLabel}
-                                            </button>
-                                        ) : null}
                                         {canManageStudent ? (
                                         <button
                                             type="button"

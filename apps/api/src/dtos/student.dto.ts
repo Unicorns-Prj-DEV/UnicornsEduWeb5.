@@ -657,30 +657,6 @@ export class UpdateStudentClassesDto {
   class_ids: string[];
 }
 
-export class PlaceStudentTrialClassDto {
-  @ApiProperty({
-    description:
-      'Lớp đang chạy để xếp học sinh học thử. Thay mọi lớp đang chạy khác của học sinh.',
-    example: 'UNICL-b2c3d4e5f6',
-  })
-  @IsClassId()
-  class_id: string;
-}
-
-export class StudentTrialClassOptionDto {
-  @ApiProperty({ example: 'UNICL-b2c3d4e5f6' })
-  id: string;
-
-  @ApiProperty({ example: 'PRE-HSG K12' })
-  name: string;
-
-  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
-  courseId: string;
-
-  @ApiProperty({ example: 'PRE' })
-  courseName: string;
-}
-
 export class StudentExamScheduleItemDto {
   @ApiProperty({
     description: 'Exam schedule id',

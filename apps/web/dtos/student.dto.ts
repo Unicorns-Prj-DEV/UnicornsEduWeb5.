@@ -310,19 +310,6 @@ export interface UpdateStudentClassesPayload {
   class_ids: string[];
 }
 
-/** Lớp đang chạy để chốt lớp học thử — `GET /student/trial-class-options` (không kèm học phí). */
-export interface StudentTrialClassOption {
-  id: string;
-  name: string;
-  courseId: string;
-  courseName: string;
-}
-
-/** Body `PATCH /student/:id/trial-class`: chốt / đổi lớp học thử (sang giai đoạn Học thử). */
-export interface PlaceStudentTrialClassPayload {
-  class_id: string;
-}
-
 /** Response `PATCH /student/:id/email-verified`. */
 /** Luật username UNIOJ (khớp backend `UNIOJ_USERNAME_PATTERN`). */
 export const UNIOJ_USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,50}$/;

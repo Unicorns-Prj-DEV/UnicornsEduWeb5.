@@ -149,9 +149,8 @@ const ASSISTANT_ADMIN_ROUTE_ALLOWLIST = [
   'StudentController.searchAssignableUsers',
   // 16/11: bật/tắt «Email đã xác thực» của học sinh (Admin, Trưởng phòng Sale & CSKH, CSKH).
   'StudentController.setStudentEmailVerified',
-  // 08/12/2026: chốt / đổi lớp học thử (Admin, Trưởng phòng Sale & CSKH, CSKH).
-  'StudentController.getTrialClassOptions',
-  'StudentController.placeTrialClass',
+  // 10/12/2026: ghép tài khoản UNIOJ có sẵn (Admin, Trưởng phòng Sale & CSKH, CSKH).
+  'StudentController.linkUniojAccount',
   'StudentController.updateStudent',
   'StudentController.updateStudentAccountBalance',
   'StudentController.updateStudentById',
@@ -886,22 +885,7 @@ describe('Admin routes deny-by-default (#267)', () => {
     });
   });
 
-  describe('08/12/2026 CSKH chốt / đổi lớp học thử', () => {
-    const trialRoutes: [ControllerClass, string][] = [
-      [StudentController, 'getTrialClassOptions'],
-      [StudentController, 'placeTrialClass'],
-    ];
-
-    it.each(trialRoutes)(
-      'CSKH + Trưởng phòng vào được %p.%s (service giới hạn học sinh mình chăm sóc)',
-      async (controller, methodName) => {
-        await expect(
-          asStaff(controller, methodName, [StaffRole.customer_care]),
-        ).resolves.toBe(true);
-        await expect(asAssistant(controller, methodName)).resolves.toBe(true);
-      },
-    );
-
+  describe('10/12/2026 CSKH không sửa lớp học sinh', () => {
     it('CSKH vẫn bị 403 ở route sửa lớp đầy đủ', async () => {
       await expect(
         asStaff(StudentController, 'updateStudentClasses', [
@@ -909,15 +893,6 @@ describe('Admin routes deny-by-default (#267)', () => {
         ]),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
-
-    it.each(trialRoutes)(
-      'Kế toán thu bị 403 ở %p.%s',
-      async (controller, methodName) => {
-        await expect(
-          asStaff(controller, methodName, [StaffRole.accountant_income]),
-        ).rejects.toBeInstanceOf(ForbiddenException);
-      },
-    );
   });
 
   describe('12/2026 CSKH xem + sửa Lịch thi / Thành tích / Feedback học sinh', () => {

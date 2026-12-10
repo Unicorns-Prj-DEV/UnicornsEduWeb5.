@@ -21,6 +21,13 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### UNIOJ / CSKH: bỏ «Chốt lớp học thử», chính thức chưa lớp vẫn có role (10/12)
+
+- **Quy trình (chốt với vận hành):** học thử không xếp lớp trên LMS (xếp lớp là tính học phí). CSKH chỉ đổi Giai đoạn học sang *Học thử* trong «Chỉnh sửa hồ sơ» → có role UNIOJ. Lên chính thức: xếp lớp + đổi giai đoạn, thứ tự nào cũng được.
+- **Bỏ:** nút «Chốt / Đổi lớp học thử» (`PlaceTrialClassPopup`), `GET /student/trial-class-options`, `PATCH /student/:id/trial-class`, DTO + test liên quan. `replaceStudentClasses` bỏ tuỳ chọn đổi giai đoạn.
+- **Đổi luật quyền UNIOJ (`computeUniojAccess`):** học sinh chính thức **chưa có lớp nào** → có role (trước: không role). Có lớp mà toàn lớp PRE / khoá tắt liên kết OJ → như cũ.
+- **Test:** thêm `linkUniojAccount` vào allowlist `admin-deny-by-default.spec.ts` (sót ở #315, chỉ lệch test). Toàn bộ jest API pass.
+
 ### UNIOJ: ghép tài khoản OJ có sẵn vào hồ sơ học sinh (10/12)
 
 - **API:** `POST /student/:id/unioj-link` body `{ username }` (Admin, Trưởng phòng Sale & CSKH, CSKH của học sinh; chỉ instance IT). Gọi UNIOJ `POST /api/partner-students/<id>/link/` (8.7 hướng A), lưu `unioj_username`, ghi lệnh `sync_access` khi công tắc đồng bộ bật, action history «Ghép tài khoản UNIOJ có sẵn». Chặn sớm trên LMS: hồ sơ đã có tài khoản / username đã gắn học sinh khác → `409`. Lỗi UNIOJ map sang `400` / `409` / `503`. Ghép được cả khi `UNIOJ_STUDENT_SYNC_ENABLED` tắt (lệnh link không đổi quyền).
