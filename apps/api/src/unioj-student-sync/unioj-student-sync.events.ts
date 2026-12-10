@@ -219,7 +219,8 @@ export interface UniojAccessInput {
  *   `organization` (PRE): khi đó chỉ vào lớp OJ, giống hệt lúc lên chính thức (chốt 08/12/2026,
  *   tránh «đóng tiền xong lại mất role»). Học thử chưa có lớp nào vẫn có role.
  * - Học chính thức → theo lớp đang học: lớp `role` (Basic/Adv/1-1) cho role unistudent,
- *   lớp `organization` (PRE) chỉ thêm vào lớp OJ tương ứng.
+ *   lớp `organization` (PRE) chỉ thêm vào lớp OJ tương ứng. Chưa xếp lớp nào → vẫn có role
+ *   (chốt 10/12/2026: «lên chính thức là có role», không phụ thuộc thứ tự xếp lớp / đổi giai đoạn).
  * - Lớp thuộc khoá không liên kết OJ (`uniojLinked = false`, vd THPTQG) bị bỏ qua hoàn toàn.
  * Lớp `organization` áp ở mọi giai đoạn còn học (học sinh đã được xếp lớp PRE thì vào lớp OJ đó).
  */
@@ -263,7 +264,9 @@ export function computeUniojAccess(
       roleActive = hasRoleClass || !hasOrganizationClass;
       break;
     default:
-      roleActive = hasRoleClass;
+      // Chưa có lớp nào → có role (vừa lên chính thức, chưa kịp xếp lớp). Có lớp mà toàn
+      // lớp PRE / khoá tắt liên kết OJ → theo lớp như cũ.
+      roleActive = hasRoleClass || input.activeClasses.length === 0;
       break;
   }
 

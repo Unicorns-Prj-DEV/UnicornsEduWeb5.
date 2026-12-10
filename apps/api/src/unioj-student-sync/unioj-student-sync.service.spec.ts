@@ -366,6 +366,12 @@ describe('UNIOJ access (quy trình học sinh 07/12)', () => {
   it('Chính thức: basic/adv/1-1 → role; PRE → chỉ lớp OJ; khoá THPTQG → không gì', () => {
     const official = (activeClasses: (typeof roleClass | typeof preClass)[]) =>
       computeUniojAccess({ ...base, learningStage: 'official', activeClasses });
+    // Chưa xếp lớp → vẫn có role (10/12: lên chính thức trước, xếp lớp sau không bị hụt role).
+    expect(official([])).toEqual({
+      role_active: true,
+      organization_ids: [],
+      leave_all_organizations: false,
+    });
     expect(official([roleClass])).toEqual({
       role_active: true,
       organization_ids: [],

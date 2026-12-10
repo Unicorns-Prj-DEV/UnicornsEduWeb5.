@@ -70,9 +70,12 @@ LMS thêm **giai đoạn học** cho học sinh (`test` / `trial` / `official`) 
 | Tạo tài khoản, giai đoạn **Học sinh test** | Tạo tài khoản, **không** role unistudent, vào lớp Test (`https://oj.uniedu.vn/organization/25-testdauvao`) |
 | Chuyển sang **Học thử** | Có role unistudent, rời lớp Test. **Riêng học thử chỉ ở lớp PRE** (chốt 08/12/2026): không role, chỉ vào lớp OJ của lớp PRE — giống hệt lúc lên chính thức, để đóng tiền xong không bị mất role. Học thử chưa xếp lớp hoặc có lớp basic/adv/1-1 vẫn có role |
 | **Học chính thức** + lớp basic / adv / 1-1 | Có role unistudent, không vào lớp OJ nào, rời lớp Test |
+| **Học chính thức**, chưa xếp lớp nào (10/12/2026) | Có role unistudent, rời lớp Test — «lên chính thức là có role», không phụ thuộc thứ tự đổi giai đoạn / xếp lớp |
 | **Học chính thức** + lớp PRE-HSG / PRE-VOI / Combo PRE | **Không** role, vào đúng lớp OJ của lớp đó (link dán trên LMS, đổi được), rời lớp Test |
 | **Học chính thức** + lớp thuộc khoá **tắt Liên kết OJ** (THPTQG) | Lớp đó không cho quyền gì. Học sinh học thêm lớp khác thì vẫn có quyền theo lớp kia |
 | **Nghỉ học** hoặc xoá hồ sơ (mọi giai đoạn) | Gỡ role, rời lớp Test và **mọi** lớp trên OJ. Tài khoản giữ nguyên |
+
+**Vận hành học thử (chốt 10/12/2026 với vận hành):** chỉ lớp Basic / Advanced / 1-1 có học thử (1-1 học thử miễn phí). Học thử **không xếp lớp trên LMS** (xếp lớp là tính học phí, học sinh có thể không học tiếp): CSKH chỉ đổi **Giai đoạn học** sang *Học thử* trong «Chỉnh sửa hồ sơ» → có role (gia sư cho làm bài ngoài link test). Lên chính thức: Trưởng phòng / Admin xếp lớp, sửa điểm danh để tính học phí, đổi giai đoạn *Chính thức*. Nút «Chốt lớp học thử» (08/12) đã bỏ cùng endpoint `GET /student/trial-class-options`, `PATCH /student/:id/trial-class`. Luật «học thử chỉ lớp PRE → không role» vẫn giữ trong code làm lưới an toàn (thực tế không xảy ra).
 
 Học sinh chính thức học nhiều lớp: có role nếu **ít nhất một** lớp kiểu role; danh sách lớp OJ là **hợp** các link của các lớp kiểu organization. Ví dụ PRE-HSG + THPTQG → không role, chỉ lớp OJ của PRE-HSG; thêm lớp basic → có thêm role.
 

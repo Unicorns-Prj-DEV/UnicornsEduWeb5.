@@ -24,7 +24,6 @@ import {
   StaffRole,
   StudentClassStatus,
   StudentCustomerSource,
-  StudentLearningStage,
   StudentStatus,
   StudentWalletDirectTopUpRequestStatus,
   UserRole,
@@ -40,7 +39,6 @@ import {
   CreateStudentSePayTopUpOrderDto,
   CreateStudentWalletDirectTopUpRequestDto,
   CreateStudentDto,
-  PlaceStudentTrialClassDto,
   StudentSePayStaticQrResponseDto,
   StudentSePayTopUpOrderResponseDto,
   StudentWalletDirectTopUpApprovalResultDto,
@@ -49,7 +47,6 @@ import {
   StudentWalletDirectTopUpRequestResponseDto,
   StudentWalletHistoryQueryDto,
   StudentListQueryDto,
-  StudentTrialClassOptionDto,
   UpdateMyStudentAccountBalanceDto,
   UpdateStudentAccountBalanceCreateDto,
   UpdateStudentBodyDto,
@@ -3004,113 +3001,14 @@ export class StudentService {
   }
 
   /**
-   * Lớp đang chạy để CSKH chốt lớp học thử. Chỉ id + tên lớp/khoá: CSKH không
-   * xem được `GET /class` (có học phí, lương gia sư).
-   */
-  async getTrialClassOptions(): Promise<StudentTrialClassOptionDto[]> {
-    const classes = await this.prisma.class.findMany({
-      where: { status: ClassStatus.running },
-      select: {
-        id: true,
-        name: true,
-        course: { select: { id: true, name: true } },
-      },
-    });
-
-    return classes
-      .map((item) => ({
-        id: item.id,
-        name: item.name,
-        courseId: item.course.id,
-        courseName: item.course.name,
-      }))
-      .sort(
-        (a, b) =>
-          a.courseName.localeCompare(b.courseName, 'vi') ||
-          a.name.localeCompare(b.name, 'vi'),
-      );
-  }
-
-  /**
-   * CSKH chốt / đổi lớp học thử (chốt 08/12/2026): một lần bấm vừa xếp học sinh vào
-   * đúng một lớp đang chạy (bỏ lớp đang chạy khác), vừa chuyển giai đoạn sang Học thử
-   * → UNIOJ nhận một ảnh chụp quyền cuối cùng. Chỉ học sinh test / học thử đang học;
-   * học sinh chính thức đổi lớp qua Trưởng phòng Sale & CSKH hoặc Admin. Không chỉnh
-   * học phí: học sinh nhận học phí mặc định của lớp.
-   */
-  async placeTrialClass(
-    id: string,
-    dto: PlaceStudentTrialClassDto,
-    auditActor?: ActionHistoryActor,
-  ) {
-    await this.assertCanMutateStudentProfile(id, undefined, auditActor);
-
-    const student = await this.prisma.studentInfo.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        status: true,
-        learningStage: true,
-        studentClasses: {
-          where: { status: StudentClassStatus.active },
-          select: { classId: true, class: { select: { status: true } } },
-        },
-      },
-    });
-
-    if (!student) {
-      throw new NotFoundException('Student not found');
-    }
-    if (student.status === StudentStatus.inactive) {
-      throw new BadRequestException(
-        'Học sinh đang nghỉ học, không thể xếp lớp học thử.',
-      );
-    }
-    if (student.learningStage === StudentLearningStage.official) {
-      throw new BadRequestException(
-        'Chỉ xếp lớp học thử cho Học sinh test hoặc Học thử. Học sinh chính thức đổi lớp qua Trưởng phòng Sale & CSKH hoặc Admin.',
-      );
-    }
-
-    const targetClass = await this.prisma.class.findUnique({
-      where: { id: dto.class_id },
-      select: { id: true, status: true },
-    });
-    if (!targetClass) {
-      throw new NotFoundException('Class not found');
-    }
-    if (targetClass.status !== ClassStatus.running) {
-      throw new BadRequestException('Lớp đã kết thúc, hãy chọn lớp đang chạy.');
-    }
-
-    // Giữ membership của lớp đã kết thúc (lịch sử học phí); chỉ thay lớp đang chạy.
-    const endedClassIds = student.studentClasses
-      .filter((item) => item.class.status === ClassStatus.ended)
-      .map((item) => item.classId);
-
-    return this.replaceStudentClasses(
-      id,
-      Array.from(new Set([targetClass.id, ...endedClassIds])),
-      auditActor,
-      {
-        learningStage: StudentLearningStage.trial,
-        description:
-          student.learningStage === StudentLearningStage.trial
-            ? 'Đổi lớp học thử'
-            : 'Chốt lớp học thử',
-      },
-    );
-  }
-
-  /**
-   * Thay toàn bộ lớp của học sinh bằng `classIds` (lớp vắng mặt → gỡ mềm). Tuỳ chọn
-   * đổi giai đoạn học trong cùng transaction. Luôn ghi lệnh đồng bộ quyền UNIOJ.
+   * Thay toàn bộ lớp của học sinh bằng `classIds` (lớp vắng mặt → gỡ mềm). Luôn ghi lệnh
+   * đồng bộ quyền UNIOJ.
    */
   private async replaceStudentClasses(
     id: string,
     classIds: string[],
     auditActor: ActionHistoryActor | undefined,
-    options: { description: string; learningStage?: StudentLearningStage },
+    options: { description: string },
   ) {
     if (classIds.length > 0) {
       const classes = await this.prisma.class.findMany({
@@ -3178,13 +3076,6 @@ export class StudentService {
           data: {
             status: StudentClassStatus.inactive,
           },
-        });
-      }
-
-      if (options.learningStage !== undefined) {
-        await tx.studentInfo.update({
-          where: { id },
-          data: { learningStage: options.learningStage },
         });
       }
 

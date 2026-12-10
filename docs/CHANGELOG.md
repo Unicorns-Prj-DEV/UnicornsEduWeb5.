@@ -21,6 +21,13 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### UNIOJ / CSKH: bỏ «Chốt lớp học thử», chính thức chưa lớp vẫn có role (10/12)
+
+- **Quy trình (chốt với vận hành):** học thử không xếp lớp trên LMS (xếp lớp là tính học phí). CSKH chỉ đổi Giai đoạn học sang *Học thử* trong «Chỉnh sửa hồ sơ» → có role UNIOJ. Lên chính thức: xếp lớp + đổi giai đoạn, thứ tự nào cũng được.
+- **Bỏ:** nút «Chốt / Đổi lớp học thử» (`PlaceTrialClassPopup`), `GET /student/trial-class-options`, `PATCH /student/:id/trial-class`, DTO + test liên quan. `replaceStudentClasses` bỏ tuỳ chọn đổi giai đoạn.
+- **Đổi luật quyền UNIOJ (`computeUniojAccess`):** học sinh chính thức **chưa có lớp nào** → có role (trước: không role). Có lớp mà toàn lớp PRE / khoá tắt liên kết OJ → như cũ.
+- **Test:** thêm `linkUniojAccount` vào allowlist `admin-deny-by-default.spec.ts` (sót ở #315, chỉ lệch test). Toàn bộ jest API pass.
+
 ### Web: card Lịch thi học sinh (10/12)
 
 - Nút **Điều chỉnh lịch thi / Thêm lịch thi** nằm cùng hàng với tiêu đề card (prop mới `action` của `StudentInfoCard`, dùng được cho mọi card thông tin học sinh).
