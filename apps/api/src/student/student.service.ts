@@ -1,4 +1,9 @@
 import { UniojStudentSyncService } from 'src/unioj-student-sync/unioj-student-sync.service';
+import {
+  deriveUniojRelinkExternalId,
+  UNIOJ_USERNAME_PATTERN,
+  uniojExternalIdOf,
+} from 'src/unioj-student-sync/unioj-student-sync.events';
 import { lockOneTimeStudentPackages } from 'src/common/one-time-package-lock';
 import { hasSaleCsHeadAccess } from 'src/common/sale-cs-head-access';
 import { assertNotEditingOwnCompensation } from 'src/common/staff-role-policy';
@@ -6,6 +11,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -36,6 +42,9 @@ import {
 } from 'src/common/class-first-student-tuition';
 import { normalizeCustomerCareProfitPercent } from '../customer-care/customer-care-profit-percent';
 import {
+  STUDENT_UNIOJ_BACKFILL_MAX_EXECUTE,
+  StudentUniojBackfillResult,
+  StudentUniojBackfillRow,
   CreateStudentSePayTopUpOrderDto,
   CreateStudentWalletDirectTopUpRequestDto,
   CreateStudentDto,
@@ -2869,7 +2878,12 @@ export class StudentService {
 
     const student = await this.prisma.studentInfo.findUnique({
       where: { id: studentId },
-      select: { id: true, fullName: true, uniojUsername: true },
+      select: {
+        id: true,
+        fullName: true,
+        uniojUsername: true,
+        uniojExternalId: true,
+      },
     });
     if (!student) {
       throw new NotFoundException('Student not found');
@@ -2894,7 +2908,7 @@ export class StudentService {
     }
 
     const linked = await sync.linkExistingAccount(
-      studentId,
+      uniojExternalIdOf(student),
       username,
       student.fullName,
     );
@@ -2926,6 +2940,315 @@ export class StudentService {
     return {
       studentId,
       uniojUsername: linked.username,
+      created: linked.created,
+      accessSyncQueued: sync.enabled,
+    };
+  }
+
+  /** Nghỉ giữa hai lệnh `link` khi ghép hàng loạt (tránh dồn UNIOJ). Test đặt 0. */
+  uniojBackfillGapMs = 400;
+
+  /**
+   * Ghép hàng loạt học sinh **đang học**, chưa nối UNIOJ, đã có tài khoản LMS với tài khoản
+   * UNIOJ có sẵn cùng tên đăng nhập (= account handle LMS — luật đặt tên của vận hành).
+   *
+   * - Không tạo tài khoản UNIOJ (tạo cần mật khẩu rõ, LMS chỉ giữ hash).
+   * - Không đụng học sinh nghỉ học (ảnh chụp của các em là `leave_all`, sẽ xoá mọi lớp OJ).
+   * - Chạy thật dùng đúng `linkUniojAccount` (audit + `sync_access` qua hàng đợi). `sync_access`
+   *   chỉ thêm/bớt lớp OJ do LMS quản lý: lớp em đang ở sẵn trên OJ giữ nguyên.
+   */
+  async backfillUniojLinks(
+    input: { dryRun: boolean; studentIds?: string[] },
+    auditActor?: ActionHistoryActor,
+  ): Promise<StudentUniojBackfillResult> {
+    const sync = this.uniojStudentSync;
+    if (!sync?.linkAvailable) {
+      throw new BadRequestException(
+        'Chỉ instance IT mới ghép được tài khoản UNIOJ.',
+      );
+    }
+    const dryRun = input.dryRun !== false;
+    const requestedIds = input.studentIds
+      ? [...new Set(input.studentIds.map((id) => id.trim()).filter(Boolean))]
+      : undefined;
+    if (!dryRun) {
+      if (!requestedIds?.length) {
+        throw new BadRequestException(
+          'Ghép thật cần danh sách studentIds (lấy từ kết quả chạy thử).',
+        );
+      }
+      if (requestedIds.length > STUDENT_UNIOJ_BACKFILL_MAX_EXECUTE) {
+        throw new BadRequestException(
+          `Mỗi lượt ghép tối đa ${STUDENT_UNIOJ_BACKFILL_MAX_EXECUTE} học sinh.`,
+        );
+      }
+    }
+
+    const candidates = await this.prisma.studentInfo.findMany({
+      where: {
+        status: StudentStatus.active,
+        uniojUsername: null,
+        userId: { not: null },
+        ...(requestedIds ? { id: { in: requestedIds } } : {}),
+      },
+      select: {
+        id: true,
+        fullName: true,
+        user: { select: { accountHandle: true } },
+      },
+      orderBy: { fullName: 'asc' },
+    });
+
+    const rows: StudentUniojBackfillRow[] = [];
+    if (requestedIds) {
+      const found = new Set(candidates.map((c) => c.id));
+      for (const id of requestedIds) {
+        if (!found.has(id)) {
+          rows.push({
+            studentId: id,
+            fullName: null,
+            username: null,
+            action: 'skip',
+            skipReason: 'NOT_ELIGIBLE',
+          });
+        }
+      }
+    }
+
+    const heldUsernames = new Set(
+      (
+        await this.prisma.studentInfo.findMany({
+          where: { uniojUsername: { not: null } },
+          select: { uniojUsername: true },
+        })
+      ).map((s) => (s.uniojUsername ?? '').toLowerCase()),
+    );
+
+    const toProcess: StudentUniojBackfillRow[] = [];
+    for (const c of candidates) {
+      const username = c.user?.accountHandle?.trim() ?? '';
+      const row: StudentUniojBackfillRow = {
+        studentId: c.id,
+        fullName: c.fullName,
+        username: username || null,
+        action: 'link',
+      };
+      if (!UNIOJ_USERNAME_PATTERN.test(username)) {
+        row.action = 'skip';
+        row.skipReason = 'INVALID_HANDLE';
+      } else if (heldUsernames.has(username.toLowerCase())) {
+        row.action = 'skip';
+        row.skipReason = 'HANDLE_LINKED_IN_LMS';
+      } else {
+        toProcess.push(row);
+      }
+      rows.push(row);
+    }
+
+    if (dryRun) {
+      await this.mapWithConcurrency(toProcess, 4, async (row) => {
+        if (!(await sync.usernameExists(row.username as string))) {
+          row.action = 'skip';
+          row.skipReason = 'NO_OJ_ACCOUNT';
+        }
+      });
+      const access = await sync.previewAccessSnapshots(
+        toProcess.filter((r) => r.action === 'link').map((r) => r.studentId),
+      );
+      for (const row of toProcess) {
+        const snapshot = access.get(row.studentId);
+        if (row.action === 'link' && snapshot) row.access = { ...snapshot };
+      }
+    } else {
+      for (const [index, row] of toProcess.entries()) {
+        if (index > 0 && this.uniojBackfillGapMs > 0) {
+          await new Promise((r) => setTimeout(r, this.uniojBackfillGapMs));
+        }
+        try {
+          const linked = await this.linkUniojAccount(
+            row.studentId,
+            row.username as string,
+            auditActor,
+          );
+          row.action = 'linked';
+          row.created = linked.created;
+        } catch (error) {
+          row.action = 'failed';
+          row.error =
+            error instanceof HttpException
+              ? { status: error.getStatus(), message: error.message }
+              : { status: 500, message: 'Lỗi không xác định khi ghép.' };
+          if (!(error instanceof HttpException)) {
+            this.logger.error(
+              `Ghép UNIOJ hàng loạt lỗi (${row.studentId})`,
+              error instanceof Error ? error.stack : String(error),
+            );
+          }
+        }
+      }
+    }
+
+    const summary: StudentUniojBackfillResult['summary'] = {
+      link: 0,
+      skip: 0,
+      linked: 0,
+      failed: 0,
+    };
+    for (const row of rows) summary[row.action] += 1;
+    return { dryRun, accessSyncEnabled: sync.enabled, summary, rows };
+  }
+
+  private async mapWithConcurrency<T>(
+    items: T[],
+    limit: number,
+    worker: (item: T) => Promise<void>,
+  ): Promise<void> {
+    let next = 0;
+    const runners = Array.from(
+      { length: Math.min(limit, items.length) },
+      async () => {
+        while (next < items.length) {
+          const item = items[next++];
+          await worker(item);
+        }
+      },
+    );
+    await Promise.all(runners);
+  }
+
+  /**
+   * Đổi tài khoản UNIOJ đã ghép của hồ sơ sang tài khoản `rawUsername` (vd LMS lỡ tạo tài khoản
+   * trùng, tài khoản thật của em là tài khoản khác). UNIOJ không gỡ ghép được nên gắn tài khoản
+   * mới vào **mã `external_id` khác** (mã hồ sơ nếu còn trống, không thì mã sinh tất định),
+   * rồi: lưu username + mã mới, gỡ role / lớp OJ do LMS thêm ở tài khoản cũ, đồng bộ quyền cho
+   * tài khoản mới (hai lệnh cuối chỉ ghi khi công tắc đồng bộ bật).
+   */
+  async changeUniojAccount(
+    studentId: string,
+    rawUsername: string,
+    auditActor?: ActionHistoryActor,
+  ): Promise<{
+    studentId: string;
+    uniojUsername: string;
+    previousUniojUsername: string;
+    created: boolean;
+    accessSyncQueued: boolean;
+  }> {
+    await this.assertCanMutateStudentProfile(studentId, undefined, auditActor);
+    const sync = this.uniojStudentSync;
+    if (!sync?.linkAvailable) {
+      throw new BadRequestException(
+        'Chỉ instance IT mới đổi được tài khoản UNIOJ.',
+      );
+    }
+    const username = (rawUsername ?? '').trim();
+
+    const student = await this.prisma.studentInfo.findUnique({
+      where: { id: studentId },
+      select: {
+        id: true,
+        fullName: true,
+        uniojUsername: true,
+        uniojExternalId: true,
+      },
+    });
+    if (!student) {
+      throw new NotFoundException('Student not found');
+    }
+    const previousUsername = student.uniojUsername;
+    if (!previousUsername) {
+      throw new BadRequestException(
+        'Học sinh chưa có tài khoản UNIOJ — dùng «Ghép tài khoản UNIOJ».',
+      );
+    }
+    if (previousUsername.toLowerCase() === username.toLowerCase()) {
+      throw new BadRequestException(
+        `Học sinh đang dùng đúng tài khoản UNIOJ «${previousUsername}».`,
+      );
+    }
+    const holder = await this.prisma.studentInfo.findFirst({
+      where: {
+        id: { not: studentId },
+        uniojUsername: { equals: username, mode: 'insensitive' },
+      },
+      select: { fullName: true },
+    });
+    if (holder) {
+      throw new ConflictException(
+        `Tài khoản UNIOJ «${username}» đã gắn với học sinh ${holder.fullName}.`,
+      );
+    }
+
+    const previousExternalId = uniojExternalIdOf(student);
+    // Mã hồ sơ trước (đổi về đúng tài khoản ban đầu thì UNIOJ trả 200), rồi mã sinh tất định.
+    const candidates: string[] = [];
+    for (const candidate of [
+      studentId,
+      deriveUniojRelinkExternalId(studentId, username),
+    ]) {
+      if (candidate === previousExternalId || candidates.includes(candidate)) {
+        continue;
+      }
+      if (candidate !== studentId) {
+        const taken = await this.prisma.studentInfo.findFirst({
+          where: { OR: [{ id: candidate }, { uniojExternalId: candidate }] },
+          select: { id: true },
+        });
+        if (taken) continue;
+      }
+      candidates.push(candidate);
+    }
+
+    const linked = await sync.relinkAccount(
+      candidates,
+      username,
+      student.fullName,
+    );
+    const nextExternalId =
+      linked.externalId === studentId ? null : linked.externalId;
+
+    // UNIOJ đã gắn (idempotent với cùng cặp) — ghi LMS; lỗi ở đây thì bấm lại an toàn.
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.studentInfo.updateMany({
+        where: {
+          id: studentId,
+          uniojUsername: previousUsername,
+          uniojExternalId: student.uniojExternalId,
+        },
+        data: {
+          uniojUsername: linked.username,
+          uniojExternalId: nextExternalId,
+        },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'Tài khoản UNIOJ của học sinh vừa đổi ở thao tác khác. Tải lại trang.',
+        );
+      }
+      await sync.enqueueAccessRevokeForUnlinked(tx, previousExternalId);
+      await sync.enqueueAccessSync(tx, [studentId]);
+      if (auditActor) {
+        await this.actionHistoryService.recordUpdate(tx, {
+          actor: auditActor,
+          entityType: 'student',
+          entityId: studentId,
+          description: 'Đổi tài khoản UNIOJ đã ghép',
+          beforeValue: {
+            uniojUsername: previousUsername,
+            uniojExternalId: previousExternalId,
+          },
+          afterValue: {
+            uniojUsername: linked.username,
+            uniojExternalId: linked.externalId,
+          },
+        });
+      }
+    });
+
+    return {
+      studentId,
+      uniojUsername: linked.username,
+      previousUniojUsername: previousUsername,
       created: linked.created,
       accessSyncQueued: sync.enabled,
     };

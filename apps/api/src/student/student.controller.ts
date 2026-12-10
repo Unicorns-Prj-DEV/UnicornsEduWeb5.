@@ -66,6 +66,7 @@ import {
   UpdateStudentStatusDto,
   SetStudentEmailVerifiedDto,
   LinkStudentUniojAccountDto,
+  BackfillStudentUniojLinksDto,
 } from 'src/dtos/student.dto';
 import {
   StudentLandingAchievementsQueryDto,
@@ -757,6 +758,44 @@ export class StudentController {
     );
   }
 
+  @Post('unioj-link/backfill')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Ghép hàng loạt học sinh đang học với tài khoản UNIOJ cùng tên',
+    description:
+      'Chỉ admin, instance IT. Học sinh đang học, chưa nối UNIOJ, có tài khoản LMS → ghép với tài khoản UNIOJ có username = account handle LMS. `dryRun: true`: hỏi UNIOJ từng handle có tài khoản không + xem trước quyền OJ sẽ gửi, không ghi gì. `dryRun: false` + `studentIds` (≤ 30): gọi lần lượt luồng ghép như `POST :id/unioj-link`. Không tạo tài khoản UNIOJ, không đụng học sinh nghỉ học; đồng bộ quyền chỉ thêm/bớt lớp OJ do LMS quản lý, lớp em đang ở sẵn giữ nguyên.',
+  })
+  @ApiBody({ type: BackfillStudentUniojLinksDto })
+  @ApiResponse({
+    status: 200,
+    description:
+      '`{ dryRun, accessSyncEnabled, summary: { link, skip, linked, failed }, rows: [{ studentId, fullName, username, action, skipReason?, access?, created?, error? }] }`. `skipReason`: NOT_ELIGIBLE / INVALID_HANDLE / NO_OJ_ACCOUNT / HANDLE_LINKED_IN_LMS.',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Không phải instance IT / ghép thật thiếu `studentIds` hoặc quá 30 em.',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized.' })
+  @ApiResponse({ status: 403, description: 'Forbidden (chỉ admin).' })
+  @ApiResponse({
+    status: 503,
+    description: 'UNIOJ không phản hồi hoặc chưa cấu hình UNIOJ_API_KEY.',
+  })
+  async backfillUniojLinks(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: BackfillStudentUniojLinksDto,
+  ) {
+    return this.studentService.backfillUniojLinks(
+      { dryRun: body.dryRun, studentIds: body.studentIds },
+      {
+        userId: user.id,
+        userEmail: user.email,
+        roleType: user.roleType,
+      },
+    );
+  }
+
   @Post(':id/unioj-link')
   @AllowStaffRolesOnAdminRoutes(SALE_CS_HEAD_ROLE, StaffRole.customer_care)
   @ApiOperation({
@@ -797,6 +836,52 @@ export class StudentController {
     @Body() body: LinkStudentUniojAccountDto,
   ) {
     return this.studentService.linkUniojAccount(id, body.username, {
+      userId: user.id,
+      userEmail: user.email,
+      roleType: user.roleType,
+    });
+  }
+
+  @Put(':id/unioj-link')
+  @AllowStaffRolesOnAdminRoutes(SALE_CS_HEAD_ROLE, StaffRole.customer_care)
+  @ApiOperation({
+    summary: 'Đổi tài khoản UNIOJ đã ghép của hồ sơ học sinh',
+    description:
+      'Instance IT: UNIOJ không gỡ ghép được, nên gắn tài khoản `username` vào một `external_id` khác (mã hồ sơ nếu còn trống, không thì mã sinh tất định theo hồ sơ + username) bằng `POST /api/partner-students/<external_id>/link/`, lưu `uniojUsername` + `uniojExternalId` mới. Khi công tắc `UNIOJ_STUDENT_SYNC_ENABLED` bật: ghi lệnh `sync_access` gỡ role + rời các lớp OJ do LMS thêm cho tài khoản cũ (không `leave_all`) và lệnh đồng bộ quyền cho tài khoản mới. Admin, Trưởng phòng Sale & CSKH: mọi học sinh; CSKH: chỉ học sinh mình là Người chăm sóc.',
+  })
+  @ApiParam({ name: 'id', description: 'Student ID' })
+  @ApiBody({ type: LinkStudentUniojAccountDto })
+  @ApiResponse({
+    status: 200,
+    description:
+      '`{ studentId, uniojUsername, previousUniojUsername, created, accessSyncQueued }`. `accessSyncQueued: false` = công tắc tắt, tài khoản cũ chưa bị gỡ quyền trên OJ.',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Hồ sơ chưa ghép UNIOJ / trùng tài khoản đang dùng / sai luật username / không có tài khoản UNIOJ tên này / tài khoản nhân viên-admin UNIOJ / không phải instance IT.',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized.' })
+  @ApiResponse({ status: 403, description: 'Forbidden.' })
+  @ApiResponse({
+    status: 404,
+    description: 'Student not found (kể cả CSKH không phụ trách học sinh).',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Username đã gắn học sinh khác (LMS hoặc UNIOJ) / hồ sơ vừa đổi ở thao tác khác.',
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'UNIOJ không phản hồi hoặc chưa cấu hình UNIOJ_API_KEY.',
+  })
+  async changeUniojAccount(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', new ParseStudentIdPipe()) id: string,
+    @Body() body: LinkStudentUniojAccountDto,
+  ) {
+    return this.studentService.changeUniojAccount(id, body.username, {
       userId: user.id,
       userEmail: user.email,
       roleType: user.roleType,

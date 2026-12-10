@@ -420,8 +420,11 @@ export default function AdminStudentDetailPage() {
     const avatarBusy =
         uploadAvatarMutation.isPending || deleteAvatarMutation.isPending;
     const canEditAvatar = canEditStudentProfile && Boolean(student.userId);
-    // Instance IT: hồ sơ chưa có tài khoản UNIOJ gắn LMS → ghép tài khoản OJ em tự tạo.
-    const canLinkUniojAccount = isItInstance && canEditStudentProfile && !student.uniojUsername;
+    // Instance IT: hồ sơ chưa có tài khoản UNIOJ gắn LMS → ghép tài khoản OJ em tự tạo;
+    // đã có → đổi sang tài khoản khác (vd LMS lỡ tạo tài khoản trùng).
+    const canManageUniojAccount = isItInstance && canEditStudentProfile;
+    const canLinkUniojAccount = canManageUniojAccount && !student.uniojUsername;
+    const canChangeUniojAccount = canManageUniojAccount && Boolean(student.uniojUsername);
     const contactEmail = student.email?.trim() || "Chưa có email";
     const sePayStaticQrErrorMessage =
         (sePayStaticQrError as { response?: { data?: { message?: string } } } | null)?.response?.data?.message ??
@@ -571,10 +574,11 @@ export default function AdminStudentDetailPage() {
                     />
                 </>
             ) : null}
-            {uniojLinkPopupOpen && canLinkUniojAccount ? (
+            {uniojLinkPopupOpen && canManageUniojAccount ? (
                 <LinkUniojAccountPopup
                     studentId={student.id}
                     studentName={student.fullName?.trim() || "Học sinh"}
+                    currentUsername={student.uniojUsername}
                     onClose={() => setUniojLinkPopupOpen(false)}
                 />
             ) : null}
@@ -777,6 +781,16 @@ export default function AdminStudentDetailPage() {
                                             >
                                                 UNIOJ: {student.uniojUsername}
                                             </span>
+                                        ) : null}
+                                        {canChangeUniojAccount ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setUniojLinkPopupOpen(true)}
+                                                className="inline-flex min-h-8 items-center rounded-full border border-dashed border-primary/40 px-2.5 py-1 text-xs font-medium text-primary transition hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+                                                title="Đổi sang tài khoản UNIOJ khác của học sinh"
+                                            >
+                                                Đổi tài khoản UNIOJ
+                                            </button>
                                         ) : null}
                                         {canLinkUniojAccount ? (
                                             <button

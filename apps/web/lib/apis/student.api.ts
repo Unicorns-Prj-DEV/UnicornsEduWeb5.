@@ -4,6 +4,7 @@ import type {
   SetStudentEmailVerifiedResult,
   LinkStudentUniojAccountPayload,
   LinkStudentUniojAccountResult,
+  ChangeStudentUniojAccountResult,
   StudentAssignableUser,
   StudentDetail,
   StudentExamScheduleItem,
@@ -170,7 +171,7 @@ export async function updateStudentStatus(
   return response.data;
 }
 
-/** 16/11: bật/tắt «Email đã xác thực» (Admin, Trưởng phòng Sale & CSKH, CSKH phụ trách). */
+/** Instance IT: ghép tài khoản UNIOJ em tự tạo vào hồ sơ chưa có tài khoản UNIOJ. */
 export async function linkStudentUniojAccount(
   id: string,
   payload: LinkStudentUniojAccountPayload,
@@ -182,6 +183,22 @@ export async function linkStudentUniojAccount(
   return response.data;
 }
 
+/**
+ * Instance IT: đổi tài khoản UNIOJ đã ghép sang tài khoản khác (vd LMS lỡ tạo tài khoản trùng).
+ * Tài khoản cũ bị gỡ role + lớp OJ do LMS thêm khi công tắc đồng bộ bật.
+ */
+export async function changeStudentUniojAccount(
+  id: string,
+  payload: LinkStudentUniojAccountPayload,
+): Promise<ChangeStudentUniojAccountResult> {
+  const response = await api.put<ChangeStudentUniojAccountResult>(
+    `/student/${encodeURIComponent(id)}/unioj-link`,
+    payload,
+  );
+  return response.data;
+}
+
+/** 16/11: bật/tắt «Email đã xác thực» (Admin, Trưởng phòng Sale & CSKH, CSKH phụ trách). */
 export async function setStudentEmailVerified(
   id: string,
   emailVerified: boolean,

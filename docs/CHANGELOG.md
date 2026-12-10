@@ -21,6 +21,22 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### UNIOJ: ghép hàng loạt học sinh đang học với tài khoản OJ cùng tên (10/12)
+
+- **Lý do:** luật vận hành username OJ = account handle LMS; nhiều em đang học đã có tài khoản OJ đúng tên nhưng chưa gắn `external_id`, ghép tay từng hồ sơ quá lâu.
+- **API:** `POST /student/unioj-link/backfill` (chỉ admin, chỉ IT) body `{ dryRun, studentIds? }`. Chạy thử: lọc học sinh `active`, chưa có `uniojUsername`, có tài khoản LMS → `link` / `skip` (`INVALID_HANDLE`, `HANDLE_LINKED_IN_LMS`, `NO_OJ_ACCOUNT` qua UNIOJ `check-username`), kèm ảnh chụp quyền sẽ gửi. Chạy thật (≤ 30 id/lượt): gọi tuần tự `linkUniojAccount` (audit + `sync_access`), gom lỗi từng em. Không tạo tài khoản OJ, không đụng học sinh nghỉ học (tránh `leave_all` xoá lớp BASIC/ADVANCED có sẵn).
+- **Backend:** `UniojStudentSyncService.usernameExists`, `previewAccessSnapshots` (tách `loadAccessSnapshots` dùng chung với `enqueueAccessSync`).
+- **Docs:** `docs/api/unioj-student-sync-request-dot2.md` 8.7b + kết quả staging.
+- **Test:** jest `student.service` (4 ca `backfillUniojLinks`), `unioj-student-sync.service` (`usernameExists`). Staging: chạy thử 175 em (125 ghép được), chạy thật 9 id → 6 ghép, lớp OJ có sẵn giữ nguyên.
+
+### UNIOJ: đổi tài khoản OJ đã ghép với hồ sơ học sinh (10/12)
+
+- **Lý do:** bật đồng bộ trên prod IT, LMS tạo tài khoản OJ trùng cho học sinh đã có tài khoản riêng; UNIOJ không có endpoint gỡ / gắn lại `external_id`.
+- **Prisma / migration `20261210150000_student_unioj_external_id`:** cột `student_info.unioj_external_id` (nullable, unique). `null` = dùng mã hồ sơ như cũ. Mọi lệnh outbox (`enqueueAccessSync`, xoá hồ sơ, ghép) gửi theo `unioj_external_id ?? id`; mã hồ sơ mới tránh trùng cột này.
+- **API:** `PUT /student/:id/unioj-link` body `{ username }` (cùng quyền với ghép; chỉ IT). Gắn tài khoản mới vào mã hồ sơ (nếu đổi về tài khoản ban đầu) hoặc mã tất định `UNIST-<sha256(mã hồ sơ:username)[:10]>`, rồi lưu username + mã, ghi `sync_access` gỡ role + lớp OJ do LMS thêm cho mã cũ (không `leave_all`) và đồng bộ mã mới (chỉ khi công tắc bật), ghi lịch sử. Trả `{ studentId, uniojUsername, previousUniojUsername, created, accessSyncQueued }`.
+- **Web:** nút **Đổi tài khoản UNIOJ** cạnh badge «UNIOJ: …» (`LinkUniojAccountPopup` thêm chế độ đổi qua prop `currentUsername`, xác nhận destructive). Sửa câu nhắc cũ «chính thức chưa có lớp thì bị gỡ role» (sai từ #316).
+- **Test:** jest `student.service` (6 ca `changeUniojAccount`), `unioj-student-sync.service` (`relinkAccount`, `enqueueAccessRevokeForUnlinked`, lệnh theo `uniojExternalId`, `deriveUniojRelinkExternalId`), allowlist `admin-deny-by-default`.
+
 ### UNIOJ / CSKH: bỏ «Chốt lớp học thử», chính thức chưa lớp vẫn có role (10/12)
 
 - **Quy trình (chốt với vận hành):** học thử không xếp lớp trên LMS (xếp lớp là tính học phí). CSKH chỉ đổi Giai đoạn học sang *Học thử* trong «Chỉnh sửa hồ sơ» → có role UNIOJ. Lên chính thức: xếp lớp + đổi giai đoạn, thứ tự nào cũng được.

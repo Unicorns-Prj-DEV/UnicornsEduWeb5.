@@ -1009,8 +1009,9 @@ export class UserService {
   private async generateUnusedStudentId(): Promise<string> {
     for (let i = 0; i < 5; i += 1) {
       const id = generateStudentId();
-      const taken = await this.prisma.studentInfo.findUnique({
-        where: { id },
+      // Mã này còn là `external_id` UNIOJ → không được trùng mã đã cấp cho hồ sơ đổi tài khoản.
+      const taken = await this.prisma.studentInfo.findFirst({
+        where: { OR: [{ id }, { uniojExternalId: id }] },
         select: { id: true },
       });
       if (!taken) return id;

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { Prisma } from 'generated/client';
 import {
   ClassUniojLinkMode,
@@ -25,6 +25,29 @@ export function isUniojStudentSyncSwitchOn(config: {
 }
 
 export const UNIOJ_EXTERNAL_ID_PATTERN = /^UNIST-[0-9a-f]{10}$/;
+
+/** `external_id` UNIOJ của hồ sơ: mã riêng sau khi đổi tài khoản, không thì chính mã hồ sơ. */
+export function uniojExternalIdOf(student: {
+  id: string;
+  uniojExternalId?: string | null;
+}): string {
+  return student.uniojExternalId || student.id;
+}
+
+/**
+ * Mã `external_id` mới khi đổi sang tài khoản UNIOJ `username` (UNIOJ không gỡ ghép được nên
+ * mỗi lần đổi cần mã chưa gắn). Tất định theo (hồ sơ, username) → bấm lại sau lỗi mạng gặp
+ * lại đúng cặp đã gắn (UNIOJ trả 200), và đổi qua lại hai tài khoản vẫn dùng lại link cũ.
+ */
+export function deriveUniojRelinkExternalId(
+  studentId: string,
+  username: string,
+): string {
+  const digest = createHash('sha256')
+    .update(`${studentId}:${username.trim().toLowerCase()}`)
+    .digest('hex');
+  return `UNIST-${digest.slice(0, 10)}`;
+}
 
 export type UniojRoleReason =
   | 'student_inactive'
@@ -58,7 +81,11 @@ type SyncTx = Pick<Prisma.TransactionClient, 'uniojStudentSyncEvent'>;
  */
 export async function enqueueUniojRoleEvent(
   tx: SyncTx,
-  student: { id: string; uniojUsername: string | null },
+  student: {
+    id: string;
+    uniojUsername: string | null;
+    uniojExternalId?: string | null;
+  },
   reason: UniojRoleReason,
   occurredAt: Date = new Date(),
 ): Promise<void> {
@@ -66,7 +93,7 @@ export async function enqueueUniojRoleEvent(
   await tx.uniojStudentSyncEvent.create({
     data: {
       id: generateUlid(occurredAt.getTime()),
-      externalId: student.id,
+      externalId: uniojExternalIdOf(student),
       action: reason === 'student_reactivated' ? 'activate' : 'deactivate',
       reason,
       occurredAt,
@@ -77,7 +104,12 @@ export async function enqueueUniojRoleEvent(
 /** Đổi trạng thái học sinh → lệnh UNIOJ tương ứng; không đổi thì không gửi. */
 export async function enqueueUniojStatusChange(
   tx: SyncTx,
-  student: { id: string; uniojUsername: string | null; status: StudentStatus },
+  student: {
+    id: string;
+    uniojUsername: string | null;
+    uniojExternalId?: string | null;
+    status: StudentStatus;
+  },
   nextStatus: StudentStatus | undefined,
 ): Promise<void> {
   if (nextStatus === undefined || nextStatus === student.status) return;
