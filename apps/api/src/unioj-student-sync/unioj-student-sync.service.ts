@@ -134,10 +134,37 @@ export class UniojStudentSyncService {
     occurredAt: Date = new Date(),
   ): Promise<void> {
     if (!this.enabled) return;
+    const snapshots = await this.loadAccessSnapshots(tx, studentIds, true);
+    for (const { externalId, snapshot } of snapshots) {
+      await this.writeAccessEvent(tx, externalId, snapshot, reason, occurredAt);
+    }
+  }
+
+  /**
+   * Ảnh chụp quyền OJ LMS **sẽ** gửi cho các học sinh (kể cả học sinh chưa ghép), không ghi
+   * gì — dùng cho bước chạy thử của ghép hàng loạt.
+   */
+  async previewAccessSnapshots(
+    studentIds: Iterable<string>,
+  ): Promise<Map<string, UniojAccessSnapshot>> {
+    const rows = await this.loadAccessSnapshots(this.prisma, studentIds, false);
+    return new Map(rows.map((row) => [row.studentId, row.snapshot]));
+  }
+
+  private async loadAccessSnapshots(
+    tx: UniojAccessSyncTx,
+    studentIds: Iterable<string>,
+    linkedOnly: boolean,
+  ): Promise<
+    { studentId: string; externalId: string; snapshot: UniojAccessSnapshot }[]
+  > {
     const ids = [...new Set(studentIds)].filter(Boolean);
-    if (ids.length === 0) return;
+    if (ids.length === 0) return [];
     const students = await tx.studentInfo.findMany({
-      where: { id: { in: ids }, uniojUsername: { not: null } },
+      where: {
+        id: { in: ids },
+        ...(linkedOnly ? { uniojUsername: { not: null } } : {}),
+      },
       select: {
         id: true,
         uniojExternalId: true,
@@ -158,20 +185,16 @@ export class UniojStudentSyncService {
       },
     });
     const testOrganizationId = this.testOrganizationId;
-    for (const student of students) {
-      await this.writeAccessEvent(
-        tx,
-        uniojExternalIdOf(student),
-        computeUniojAccess({
-          status: student.status,
-          learningStage: student.learningStage,
-          activeClasses: student.studentClasses.map((sc) => sc.class),
-          testOrganizationId,
-        }),
-        reason,
-        occurredAt,
-      );
-    }
+    return students.map((student) => ({
+      studentId: student.id,
+      externalId: uniojExternalIdOf(student),
+      snapshot: computeUniojAccess({
+        status: student.status,
+        learningStage: student.learningStage,
+        activeClasses: student.studentClasses.map((sc) => sc.class),
+        testOrganizationId,
+      }),
+    }));
   }
 
   /** Hồ sơ đã xoá: gỡ role + rời mọi lớp OJ. Gọi trong transaction xoá hồ sơ. */
@@ -283,6 +306,23 @@ export class UniojStudentSyncService {
               ? data.rule || UNIOJ_USERNAME_RULE
               : null,
       };
+    } catch (error) {
+      throw this.toHttpError(error, 'kiểm tra tên đăng nhập');
+    }
+  }
+
+  /**
+   * Username đã có tài khoản trên UNIOJ chưa (instance IT, không phụ thuộc công tắc — dùng cho
+   * ghép hàng loạt). Sai luật username → `false`. Lỗi UNIOJ → HttpException.
+   */
+  async usernameExists(username: string): Promise<boolean> {
+    if (!this.linkAvailable || !UNIOJ_USERNAME_PATTERN.test(username)) {
+      return false;
+    }
+    this.assertConfigured();
+    try {
+      const data = await this.client.checkUsername(username);
+      return data.reason === 'TAKEN';
     } catch (error) {
       throw this.toHttpError(error, 'kiểm tra tên đăng nhập');
     }

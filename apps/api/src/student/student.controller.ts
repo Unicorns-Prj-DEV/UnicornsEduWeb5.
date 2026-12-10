@@ -66,6 +66,7 @@ import {
   UpdateStudentStatusDto,
   SetStudentEmailVerifiedDto,
   LinkStudentUniojAccountDto,
+  BackfillStudentUniojLinksDto,
 } from 'src/dtos/student.dto';
 import {
   StudentLandingAchievementsQueryDto,
@@ -749,6 +750,44 @@ export class StudentController {
     return this.studentService.setStudentEmailVerified(
       id,
       body.email_verified,
+      {
+        userId: user.id,
+        userEmail: user.email,
+        roleType: user.roleType,
+      },
+    );
+  }
+
+  @Post('unioj-link/backfill')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Ghép hàng loạt học sinh đang học với tài khoản UNIOJ cùng tên',
+    description:
+      'Chỉ admin, instance IT. Học sinh đang học, chưa nối UNIOJ, có tài khoản LMS → ghép với tài khoản UNIOJ có username = account handle LMS. `dryRun: true`: hỏi UNIOJ từng handle có tài khoản không + xem trước quyền OJ sẽ gửi, không ghi gì. `dryRun: false` + `studentIds` (≤ 30): gọi lần lượt luồng ghép như `POST :id/unioj-link`. Không tạo tài khoản UNIOJ, không đụng học sinh nghỉ học; đồng bộ quyền chỉ thêm/bớt lớp OJ do LMS quản lý, lớp em đang ở sẵn giữ nguyên.',
+  })
+  @ApiBody({ type: BackfillStudentUniojLinksDto })
+  @ApiResponse({
+    status: 200,
+    description:
+      '`{ dryRun, accessSyncEnabled, summary: { link, skip, linked, failed }, rows: [{ studentId, fullName, username, action, skipReason?, access?, created?, error? }] }`. `skipReason`: NOT_ELIGIBLE / INVALID_HANDLE / NO_OJ_ACCOUNT / HANDLE_LINKED_IN_LMS.',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Không phải instance IT / ghép thật thiếu `studentIds` hoặc quá 30 em.',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized.' })
+  @ApiResponse({ status: 403, description: 'Forbidden (chỉ admin).' })
+  @ApiResponse({
+    status: 503,
+    description: 'UNIOJ không phản hồi hoặc chưa cấu hình UNIOJ_API_KEY.',
+  })
+  async backfillUniojLinks(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: BackfillStudentUniojLinksDto,
+  ) {
+    return this.studentService.backfillUniojLinks(
+      { dryRun: body.dryRun, studentIds: body.studentIds },
       {
         userId: user.id,
         userEmail: user.email,

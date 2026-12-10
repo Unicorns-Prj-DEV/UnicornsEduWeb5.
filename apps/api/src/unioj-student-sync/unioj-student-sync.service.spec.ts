@@ -174,6 +174,19 @@ describe('UniojStudentSyncService', () => {
     expect(client.checkUsername).not.toHaveBeenCalled();
   });
 
+  it('usernameExists: chạy cả khi công tắc tắt; sai luật / không phải IT → false, không gọi UNIOJ', async () => {
+    env.UNIOJ_STUDENT_SYNC_ENABLED = 'false';
+    client.checkUsername
+      .mockResolvedValueOnce({ available: false, reason: 'TAKEN' })
+      .mockResolvedValueOnce({ available: true, reason: null });
+    expect(await service.usernameExists('AnNVHN2012')).toBe(true);
+    expect(await service.usernameExists('chua.co')).toBe(false);
+    expect(await service.usernameExists('an@example.com')).toBe(false);
+    profile.isIt = false;
+    expect(await service.usernameExists('AnNVHN2012')).toBe(false);
+    expect(client.checkUsername).toHaveBeenCalledTimes(2);
+  });
+
   it('checkUsername: instance không phải IT → enabled false', async () => {
     profile.isIt = false;
     const res = await service.checkUsername('minh');

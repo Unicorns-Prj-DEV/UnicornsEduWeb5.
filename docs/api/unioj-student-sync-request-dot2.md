@@ -220,7 +220,7 @@ UNIOJ chọn (A) (08/12, docs API v1.3 mục VI.3); không làm (B).
 2. Gọi UNIOJ `POST /api/partner-students/<mã hồ sơ>/link/` body `{ username, full_name }`. Map lỗi: `404 USER_NOT_FOUND` → `400` «Không có tài khoản UNIOJ tên …»; `409 USERNAME_LINKED` / `EXTERNAL_ID_LINKED` → `409`; `409 ACCOUNT_NOT_ALLOWED` → `400`; 5xx / mạng / sai key → `503 UNIOJ_UNAVAILABLE`.
 3. Thành công (`201 created: true` hoặc `200 created: false`) → lưu `student_info.unioj_username` = username UNIOJ trả về, ghi lệnh `sync_access` (chỉ khi công tắc bật), action history «Ghép tài khoản UNIOJ có sẵn». UNIOJ đã gắn mà LMS ghi lỗi thì bấm lại an toàn (UNIOJ trả `200 created: false`).
 
-Ghép **không** phụ thuộc công tắc `UNIOJ_STUDENT_SYNC_ENABLED` (chỉ cần instance IT + `UNIOJ_API_KEY`): lệnh `link` không đổi role / lớp / mật khẩu, nên vận hành ghép dần các học sinh nhóm 1 trước khi bật đồng bộ. Khi công tắc tắt, quyền OJ của em chưa đổi; bật công tắc xong cần gửi bù `sync_access` cho các học sinh đã ghép (chưa làm, xem 8.10). Không có thao tác gỡ ghép riêng (UNIOJ không có endpoint); muốn đổi tài khoản thì dùng 8.7a.
+Ghép **không** phụ thuộc công tắc `UNIOJ_STUDENT_SYNC_ENABLED` (chỉ cần instance IT + `UNIOJ_API_KEY`): lệnh `link` không đổi role / lớp / mật khẩu, nên vận hành ghép dần các học sinh nhóm 1 trước khi bật đồng bộ. Khi công tắc tắt, quyền OJ của em chưa đổi; bật công tắc xong cần gửi bù `sync_access` cho các học sinh đã ghép (chưa làm, xem 8.10). Không có thao tác gỡ ghép riêng (UNIOJ không có endpoint); muốn đổi tài khoản thì dùng 8.7a. Ghép hàng loạt theo luật tên đăng nhập = handle LMS: 8.7b.
 
 Nghiệm thu trên staging `https://dev.uniedu.vn` 10/12 (gọi `linkExistingAccount` của LMS): cùng cặp đã gắn → `created: false`; `EXTERNAL_ID_LINKED` → `409`; `USERNAME_LINKED` → `409`; username không tồn tại → `400`. Chưa thử `201 created: true` (staging chưa có tài khoản tự tạo chưa gắn) và `ACCOUNT_NOT_ALLOWED`.
 
@@ -237,6 +237,17 @@ UNIOJ **không** có endpoint gỡ / gắn lại: `external_id` đã gắn thì 
 5. Sau đó LMS không gửi gì tới mã cũ. Tài khoản cũ vẫn tồn tại trên OJ (không xoá được qua API).
 
 > **Nghiệm thu staging 10/12/2026** (LMS local → `https://dev.uniedu.vn`, công tắc bật): 16/16. Học sinh chính thức có lớp PRE (18) ở tài khoản A → đổi sang B (`created: true`, mã dẫn xuất mới): A `false`/`[]`, B `true`/`[18]` → đổi về A (`created: false`, mã = mã hồ sơ): B thu hồi, A khôi phục → đổi sang B lần 2 (`created: false`, cùng mã dẫn xuất) → Nghỉ học / Xoá hồ sơ đi đúng mã của B. Lỗi: trùng tài khoản (khác hoa thường) `400`, username đã gắn `external_id` khác `409`, username không có trên OJ `400`, sai định dạng `400`. Mỗi lần đổi có một dòng lịch sử «Đổi tài khoản UNIOJ đã ghép».
+
+### 8.7b Ghép hàng loạt theo luật tên đăng nhập (LMS, 10/12/2026)
+
+Luật vận hành: tài khoản OJ của học sinh có username = account handle LMS (vd `BaoPCGHT2012`). Nhiều em nhóm 1 (8.7) đã có tài khoản OJ đúng tên đó nhưng chưa gắn `external_id`. Thay vì ghép tay từng hồ sơ, admin gọi `POST /student/unioj-link/backfill` (chỉ admin, chỉ IT, không phụ thuộc công tắc):
+
+1. **Chạy thử** `{ "dryRun": true }` (có thể kèm `studentIds`): lọc học sinh **đang học** (`status = active`), chưa có `uniojUsername`, đã có tài khoản LMS. Mỗi em một dòng: `link` hoặc `skip` với `skipReason` — `INVALID_HANDLE` (handle sai luật username UNIOJ, vd email), `HANDLE_LINKED_IN_LMS` (username đã gắn hồ sơ khác), `NO_OJ_ACCOUNT` (UNIOJ `check-username` không trả `TAKEN`). Dòng `link` kèm `access` = ảnh chụp quyền LMS sẽ gửi sau khi ghép. Không ghi gì (UNIOJ chỉ bị hỏi `check-username`, 4 lệnh song song).
+2. **Chạy thật** `{ "dryRun": false, "studentIds": [...] }` (bắt buộc, ≤ 30 em mỗi lượt): với từng em gọi tuần tự đúng luồng 8.7 (`linkUniojAccount`: chặn trên LMS, `link` UNIOJ, lưu username, `sync_access` khi công tắc bật, action history «Ghép tài khoản UNIOJ có sẵn»), nghỉ 400 ms giữa hai em. Em không còn đủ điều kiện → `skip NOT_ELIGIBLE`; lỗi từng em (vd `400` không có tài khoản OJ) → `failed` kèm `error { status, message }`, không dừng cả lượt. Kết quả `{ dryRun, accessSyncEnabled, summary { link, skip, linked, failed }, rows }`.
+
+Cố ý **không**: tạo tài khoản UNIOJ (cần mật khẩu rõ, LMS chỉ giữ hash — em `NO_OJ_ACCOUNT` vận hành xử lý riêng); đụng học sinh nghỉ học (ảnh chụp của các em là `leave_all_organizations: true`, sẽ xoá mọi lớp OJ, kể cả lớp BASIC / ADVANCED em đang ở). Với em đang học, `sync_access` chỉ bật/tắt role và thêm/bớt lớp OJ do LMS quản; lớp có sẵn trên OJ giữ nguyên (nghiệm thu ở đầu tài liệu).
+
+> **Nghiệm thu staging 10/12/2026** (LMS local → `https://dev.uniedu.vn`, công tắc bật): chạy thử toàn bộ 175 em đang học chưa nối → 125 `link`, 47 `NO_OJ_ACCOUNT`, 3 `INVALID_HANDLE` (4,4 s). Chạy thật lô 9 id: 6 `linked` (2 em có lớp OJ riêng `[5,9]`, `[5,17,18,22]` → giữ nguyên; 2 em chưa có role → có role + org 5; 2 em có role không lớp → không đổi), 1 `failed 400` (không có tài khoản OJ), 1 `INVALID_HANDLE`, 1 em nghỉ học `NOT_ELIGIBLE`. 6 lệnh `sync_access` `done`, 6 dòng lịch sử. Chạy lại cùng lô → 6 em đã nối thành `NOT_ELIGIBLE` (không gọi OJ lần hai). Thiếu `studentIds` / 31 id → `400`.
 
 ## 8.8 Kịch bản nghiệm thu
 
