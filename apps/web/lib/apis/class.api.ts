@@ -902,6 +902,7 @@ import type {
   UpdateCourseLessonPayload,
   QuestionLink,
   QuestionLinkSummary,
+  LessonScoringPayload,
   CreateQuestionLinkPayload,
   UpdateQuestionLinkPayload,
   LessonQuizQuestion,
@@ -1103,6 +1104,18 @@ export async function getPracticeLessonQuestionSummary(
 ): Promise<QuestionLinkSummary> {
   const response = await api.get<QuestionLinkSummary>(
     contentApiPaths.lessonQuestionsSummary(lessonId),
+  );
+  return response.data;
+}
+
+/** Đặt tổng điểm + điểm từng câu của tiết thực hành (JP). Trả summary mới. */
+export async function updatePracticeLessonScoring(
+  lessonId: string,
+  payload: LessonScoringPayload,
+): Promise<QuestionLinkSummary> {
+  const response = await api.put<QuestionLinkSummary>(
+    contentApiPaths.lessonQuestionsScoring(lessonId),
+    payload,
   );
   return response.data;
 }

@@ -57,6 +57,12 @@ import { ElectiveGroupSettings } from "@/components/admin/ElectiveGroupSettings"
 import { AddPracticeQuestionDialog } from "@/components/admin/practice-lesson/AddPracticeQuestionDialog";
 import { ExamStructureSummary } from "@/components/admin/practice-lesson/ExamStructureSummary";
 import { PracticeQuestionLinkItem } from "@/components/admin/practice-lesson/PracticeQuestionLinkItem";
+import {
+  LessonScoringBar,
+  ScoreCellInput,
+} from "@/components/admin/practice-lesson/LessonScoringBar";
+import { useLessonScoringDraft } from "@/components/admin/practice-lesson/useLessonScoringDraft";
+import { formatPoints } from "@/lib/lesson-scoring";
 import SetHeaderPreview from "@/components/admin/question-bank/SetHeaderPreview";
 import type {
   QuestionLink,
@@ -328,6 +334,8 @@ export function PracticeLessonQuestionsCard({
   const isAbsolute = appConfig?.scoring === "absolute_it";
   const weighted = appConfig?.questionWeights ?? false;
   const [showAddDialog, setShowAddDialog] = useState(false);
+  // JP: tiết có thang điểm gia sư đặt (đơn vị 1/100) thay cho chia 100 theo trọng số.
+  const customTotal = weighted ? (summary?.customTotalPoints ?? null) : null;
   const [viewMode, setViewMode] = useState<ViewMode>("compact");
   const { confirm, dialog } = useConfirmDialog();
   // Câu lớn (JP): yêu cầu chung + các ý; bố cục lưu qua PUT /layout.
@@ -357,6 +365,24 @@ export function PracticeLessonQuestionsCard({
     queryKey: sharedMaterialKeys.course(courseId),
     queryFn: () => sharedMaterialApi.getSharedMaterials(courseId),
     enabled: links.some((link) => link.question.sharedMaterial),
+  });
+
+  // ── Thang điểm sửa thẳng trên đề (JP) ── (hook đứng trước early return)
+  // Thứ tự câu/ý khớp màn soạn: câu lớn theo bố cục, không thì theo thứ tự đề.
+  const scoringIds = compoundMode
+    ? layoutUnits(links, compoundOps.compounds).flatMap((unit) =>
+        unit.links.map((l) => l.id),
+      )
+    : orderExamQuestions(
+        links.map((link) => ({ ...link, type: link.question.type })),
+      ).map((link) => link.id);
+  const scoring = useLessonScoringDraft({
+    lessonId,
+    links,
+    orderedIds: scoringIds,
+    customTotal,
+    assigned: Boolean(assigned),
+    onSaved: invalidate,
   });
 
   if (isLoading) {
@@ -464,6 +490,26 @@ export function PracticeLessonQuestionsCard({
     : [];
   const cLabels = layoutLabels(cUnits);
   const cNumbers = compoundNumbers(cUnits);
+
+  const showScoring = weighted && (canEdit ? scoring.enabled : customTotal != null);
+  const scoreSlotOf = (link: QuestionLink, label: string) => {
+    if (!showScoring) return undefined;
+    if (!canEdit) {
+      return (
+        <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">
+          {formatPoints(link.score ?? 0)} điểm
+        </span>
+      );
+    }
+    return (
+      <ScoreCellInput
+        value={scoring.valueOf(link.id)}
+        onChange={(text) => scoring.setScore(link.id, text)}
+        label={`Điểm câu ${label}`}
+        disabled={scoring.isSaving}
+      />
+    );
+  };
   const compoundById = new Map(compoundOps.compounds.map((c) => [c.id, c]));
   const compoundGapNumbers = new Map(
     links.map((link) => [link.questionId, Number(cLabels.get(link.id))] as const),
@@ -514,6 +560,7 @@ export function PracticeLessonQuestionsCard({
       hasElectives={false}
       isAbsolute={false}
       weighted={weighted}
+      scoreSlot={scoreSlotOf(link, cLabels.get(link.id) ?? "")}
       compact={viewMode === "compact"}
       canMoveUp={opts.canMoveUp && !layoutBusy}
       canMoveDown={opts.canMoveDown && !layoutBusy}
@@ -541,6 +588,13 @@ export function PracticeLessonQuestionsCard({
               number={number}
               prompt={compound.prompt}
               weight={weighted ? compound.points : undefined}
+              scoreLabel={
+                showScoring
+                  ? `${formatPoints(
+                      scoring.sumOf(unit.links.map((l) => l.id)) ?? 0,
+                    )} điểm`
+                  : undefined
+              }
               count={unit.links.length}
               canEdit={canEdit}
               canMoveUp={canMoveUp}
@@ -661,6 +715,7 @@ export function PracticeLessonQuestionsCard({
         hasElectives={hasElectives}
         isAbsolute={isAbsolute}
         weighted={weighted}
+        scoreSlot={scoreSlotOf(view.question, String(view.number))}
         compact={viewMode === "compact"}
         canMoveUp={canMoveUnit(unitIndex, -1)}
         canMoveDown={canMoveUnit(unitIndex, 1)}
@@ -697,12 +752,19 @@ export function PracticeLessonQuestionsCard({
             {summary?.totalQuestions ?? links.length} câu hỏi
             {compoundMode && compoundOps.compounds.length > 0
               ? ` · ${compoundOps.compounds.length} câu lớn`
-              : isAbsolute || !summary
+              : isAbsolute || !summary || showScoring
               ? ""
               : weighted
                 ? ` · Tổng trọng số: ${summary.totalWeight}`
                 : ` · Tổng điểm: ${summary.totalPoints}`}
+            {customTotal != null ? ` · Tổng điểm: ${formatPoints(customTotal)}` : ""}
           </p>
+          {!canEdit && customTotal != null && summary && summary.scoreSum !== customTotal ? (
+            <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-warning">
+              <AlertTriangle className="size-3.5" aria-hidden />
+              Điểm các câu ({formatPoints(summary.scoreSum)}) chưa khớp tổng.
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {links.length > 0 ? (
@@ -736,6 +798,10 @@ export function PracticeLessonQuestionsCard({
           ) : null}
         </div>
       </div>
+
+      {canEdit && weighted && links.length > 0 ? (
+        <LessonScoringBar draft={scoring} />
+      ) : null}
 
       {isAbsolute && links.length > 0 ? (
         <ExamStructureSummary
@@ -858,7 +924,7 @@ export function PracticeLessonQuestionsCard({
               : `Sửa Câu ${cNumbers.get(editingCompound!.id) ?? ""}`
           }
           initial={editingCompound}
-          showWeight={weighted}
+          showWeight={weighted && !showScoring}
           pending={compoundOps.create.isPending || compoundOps.update.isPending}
           onClose={() => setCompoundDialog(null)}
           onSubmit={(data) => {

@@ -45,6 +45,8 @@ export const contentApiPaths = {
 
   lessonQuestionsSummary: (lessonId: string) =>
     `/lessons/${enc(lessonId)}/questions/summary`,
+  lessonQuestionsScoring: (lessonId: string) =>
+    `/lessons/${enc(lessonId)}/questions/scoring`,
 
   lessonQuestionsIsAssigned: (lessonId: string) =>
     `/lessons/${enc(lessonId)}/questions/is-assigned`,

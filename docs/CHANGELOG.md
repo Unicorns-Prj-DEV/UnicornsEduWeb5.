@@ -21,6 +21,19 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Changed: thời lượng làm bài tiết thực hành nhập số (11/12)
+
+- `PracticeDurationField`: thay dropdown 15–180 phút bằng ô nhập số phút (1–720, khớp giới hạn API). Trang tiết lưu khi rời ô / Enter (Escape bỏ nháp); form tạo tiết giữ validate cũ (sai → nút Tạo disabled).
+
+### Added: JP — gia sư đặt tổng điểm tiết thực hành và điểm từng câu (11/12)
+
+- **Nhu cầu:** tiết thực hành JP luôn quy về thang 100 theo trọng số; gia sư muốn tự đặt tổng (vd 10) và điểm từng câu/ý (vd 0,25).
+- **DB:** `lessons.total_points`, `question_links.score` (INT, đơn vị 1/100 điểm), enum `AttemptScoring` thêm `custom_points`. Migration `20261211090000_jp_custom_lesson_points`.
+- **API:** `PUT /lessons/:lessonId/questions/scoring` (Σ điểm câu phải bằng tổng, phải đủ mọi câu; `totalPoints: null` = tắt). Summary thêm `customTotalPoints`, `scoreSum`; `QuestionLink.score`. Bắt đầu làm bài: tiết có tổng → `scoring = custom_points`, `points_possible` = điểm câu (lệch tổng → chia theo tỉ lệ). Chỉ hồ sơ JP. Không chấm lại bài cũ.
+- **Web:** sửa điểm thẳng trên đề: thanh **Tổng điểm** trên đầu danh sách câu (`LessonScoringBar`, sticky; trống = theo trọng số) + ô điểm cạnh từng câu/ý (`ScoreCellInput`) thay nút trọng số; câu lớn tự cộng điểm ý. Bản nháp `useLessonScoringDraft` (chỉ giữ ô đã gõ), thanh báo đã chia/tổng, **Chia đều**, **Huỷ**, **Lưu điểm** (chỉ bật khi khớp); nhập tổng lần đầu tự chia đều; xoá ô tổng + Lưu = tắt thang điểm. Hiện điểm bài làm `custom_points` 2 chữ số thập phân như IT (`isCentiScoring`).
+- **Test:** jest `practice-lesson-scoring`, `split-total-points`, `attempt.service`; vitest `lesson-scoring`.
+- **Docs:** ADR `docs/adr/2026-12-11-jp-custom-lesson-points.md`, `Database Schema.md`, `api/courses.md`, `Hướng dẫn LMS JP.md`, `CONTEXT.md`.
+
 ### UNIOJ: ghép hàng loạt học sinh đang học với tài khoản OJ cùng tên (10/12)
 
 - **Lý do:** luật vận hành username OJ = account handle LMS; nhiều em đang học đã có tài khoản OJ đúng tên nhưng chưa gắn `external_id`, ghép tay từng hồ sơ quá lâu.

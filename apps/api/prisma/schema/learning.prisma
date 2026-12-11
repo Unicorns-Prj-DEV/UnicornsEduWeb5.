@@ -558,6 +558,10 @@ model Lesson {
   /// Thời lượng làm bài (phút/lượt, 1–720) của tiết thực hành; null với tiết lý thuyết.
   /// Lượt mới của mọi lần giao đọc từ đây (trừ lần giao cũ đã chốt `class_content_items.duration_minutes`).
   durationMinutes Int?       @map("duration_minutes")
+  /// Tổng điểm do gia sư đặt cho tiết thực hành (hồ sơ JP), đơn vị 1/100 điểm (10 điểm = 1000).
+  /// null = chế độ trọng số cũ (chia 100 theo `points`). Có giá trị → điểm từng câu lấy từ
+  /// `question_links.score`, Σ score phải bằng tổng (ADR 2026-12-11-jp-custom-lesson-points).
+  totalPoints     Int?       @map("total_points")
   /// Lưu trữ mềm (không xoá). Tiết riêng của lớp cũ bị lưu trữ khi chuyển sang nội dung theo chuyên đề.
   archivedAt      DateTime?  @map("archived_at") @db.Timestamptz(6)
   createdBy       String?    @map("created_by")
@@ -779,6 +783,9 @@ model QuestionLink {
   questionId String       @map("question_id")
   order      Int?         @map("order")
   points     Int?         @map("points")
+  /// Điểm tuyệt đối của câu/ý (hồ sơ JP, tiết có `lessons.total_points`), đơn vị 1/100 điểm.
+  /// Câu lớn = Σ score các ý. null = 0.
+  score      Int?         @map("score")
   /// Vị trí trong đề (hồ sơ IT): Bắt buộc / Tự chọn 1 / Tự chọn 2.
   slot       QuestionSlot @default(required)
   /// Câu lớn chứa câu này (ý); null = câu đứng riêng. Khi có: `order` là thứ tự trong câu
@@ -839,10 +846,12 @@ enum QuestionSlot {
   elective_2
 }
 
-/// Thang điểm của một Bài làm: `equal_100` chia đều 100/N; `absolute_it` điểm tuyệt đối, đơn vị 1/100 điểm.
+/// Thang điểm của một Bài làm: `equal_100` chia đều 100/N; `absolute_it` điểm tuyệt đối, đơn vị 1/100 điểm;
+/// `custom_points` điểm gia sư đặt cho tiết (JP, `lessons.total_points`), đơn vị 1/100 điểm.
 enum AttemptScoring {
   equal_100
   absolute_it
+  custom_points
 }
 
 enum AttemptStatus {
