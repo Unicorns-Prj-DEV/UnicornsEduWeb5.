@@ -25,6 +25,9 @@ import { LessonKind } from 'generated/enums';
 import { BlankAnswerConstraint } from './attempt.dto';
 import { CONTENT_LIMITS, HTTP_URL_OPTIONS } from './content-limits';
 
+/** Tổng điểm tối đa của một tiết: 1000 điểm (đơn vị 1/100). */
+export const LESSON_TOTAL_POINTS_MAX = 100_000;
+
 /** Product cap for practice lesson duration (12 hours). Matches FE + schema docs. */
 export const PRACTICE_DURATION_MIN_MINUTES = 1;
 export const PRACTICE_DURATION_MAX_MINUTES = 720;
@@ -454,6 +457,47 @@ export class ReorderQuestionLinksDto {
   linkIds: string[];
 }
 
+/** Điểm một câu/ý trong thang điểm tiết (đơn vị 1/100 điểm). */
+export class LessonScoreItemDto {
+  @ApiProperty({ description: 'ID liên kết câu hỏi (question_links.id)' })
+  @IsUUID()
+  linkId: string;
+
+  @ApiProperty({
+    description: 'Điểm câu/ý, đơn vị 1/100 điểm (vd 1,5 điểm = 150). ≥ 0.',
+  })
+  @IsInt()
+  @Min(0)
+  @Max(LESSON_TOTAL_POINTS_MAX)
+  score: number;
+}
+
+/** Đặt tổng điểm + điểm thành phần của tiết thực hành (hồ sơ JP). */
+export class LessonScoringUpdateDto {
+  @ApiProperty({
+    description:
+      'Tổng điểm tiết, đơn vị 1/100 điểm (vd 10 điểm = 1000). null = tắt, quay về chia 100 theo trọng số.',
+    nullable: true,
+    type: Number,
+  })
+  @ValidateIf((_, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  @Max(LESSON_TOTAL_POINTS_MAX)
+  totalPoints: number | null;
+
+  @ApiProperty({
+    description:
+      'Điểm từng câu/ý — phải đủ mọi câu của tiết, Σ score = totalPoints. Bỏ qua khi totalPoints null.',
+    type: [LessonScoreItemDto],
+  })
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @ValidateNested({ each: true })
+  @Type(() => LessonScoreItemDto)
+  scores: LessonScoreItemDto[];
+}
+
 export interface QuestionLinkResponseDto {
   id: string;
   lessonId: string;
@@ -462,6 +506,8 @@ export interface QuestionLinkResponseDto {
   compoundId: string | null;
   order: number | null;
   points: number | null;
+  /** Điểm tuyệt đối của câu/ý (tiết có tổng điểm, JP), đơn vị 1/100 điểm. */
+  score: number | null;
   slot: 'required' | 'elective_1' | 'elective_2';
   question: {
     id: string;
@@ -692,6 +738,10 @@ export interface QuestionLinkSummaryDto {
   totalPoints: number;
   /** Tổng trọng số (null tính là 1) — hồ sơ JP chia 100 theo trọng số. */
   totalWeight: number;
+  /** Tổng điểm gia sư đặt cho tiết (JP), đơn vị 1/100 điểm; null = chế độ trọng số. */
+  customTotalPoints: number | null;
+  /** Σ điểm từng câu (`score`, null = 0), đơn vị 1/100 điểm. Lệch `customTotalPoints` = cần sửa. */
+  scoreSum: number;
   /** Lý do đề sai form nhóm tự chọn (IT), null khi hợp lệ. Đề sai form bị chặn lúc bắt đầu làm bài. */
   formWarning: string | null;
 }

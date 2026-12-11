@@ -125,8 +125,17 @@ export interface QuestionLink {
   compoundId?: string | null;
   order: number | null;
   points: number | null;
+  /** Điểm tuyệt đối câu/ý khi tiết có tổng điểm (JP), đơn vị 1/100 điểm. */
+  score?: number | null;
   slot: QuestionSlotDto;
   question: QuestionLinkQuestion;
+}
+
+/** PUT /lessons/:id/questions/scoring — đơn vị 1/100 điểm, Σ score = totalPoints. */
+export interface LessonScoringPayload {
+  /** null = tắt, tiết quay về chia 100 theo trọng số. */
+  totalPoints: number | null;
+  scores: { linkId: string; score: number }[];
 }
 
 export interface QuestionLinkSummary {
@@ -134,6 +143,10 @@ export interface QuestionLinkSummary {
   totalPoints: number;
   /** Tổng trọng số (null tính là 1) — hồ sơ JP. */
   totalWeight: number;
+  /** Tổng điểm gia sư đặt cho tiết (JP), đơn vị 1/100 điểm; null = chia 100 theo trọng số. */
+  customTotalPoints: number | null;
+  /** Σ điểm từng câu (null = 0), đơn vị 1/100 điểm. Lệch tổng = cần đặt lại. */
+  scoreSum: number;
   /** Lý do đề sai form nhóm tự chọn (IT); null khi hợp lệ. */
   formWarning: string | null;
 }

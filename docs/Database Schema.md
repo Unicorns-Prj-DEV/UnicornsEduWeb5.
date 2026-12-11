@@ -500,7 +500,7 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
 - `duration_minutes` — snapshot thời lượng hiệu lực (lần giao cũ đã chốt, không thì của tiết thực hành) lúc bắt đầu; sửa thời lượng tiết sau đó không đổi đồng hồ lượt đang chạy.
 - `status` (`AttemptStatus`): `in_progress` | `submitted` | `timed_out`. Hết giờ → `timed_out`, chốt câu đã trả lời và chấm MCQ, **không huỷ**. `endsAt` là trường tính (`started_at + duration_minutes`), không lưu cột. Cron `@nestjs/schedule` `EVERY_MINUTE` (`AttemptExpiryJob` → `AttemptService.finalizeExpiredInProgress`) quét `in_progress` đã quá `endsAt` và gọi cùng `gradeAndClose` với GET/nộp — học sinh đóng tab không làm lượt kẹt. Claim bằng `updateMany` `WHERE id AND status = in_progress` trong transaction: trùng nút Nộp không double-grade. Job log số lượt đã chốt; 0 bản ghi không nổ. `ScheduleModule.forRoot` tắt cron khi `NODE_ENV=test`.
 - Unique partial: tối đa một `in_progress` trên `(assignment_id, student_id)`. Làm lại = tạo lượt mới; lượt cũ giữ nguyên.
-- `attempt_answers`: một hàng / câu. Lúc `start` snapshot toàn bộ đề: `type`, `content`, `options`, `correct_index`, `explanation`, `answer_guide`, `difficulty_label`, thứ tự, và `points_possible`. `points_possible` = chia 100 đều N câu (Hamilton: phần dư +1 từ câu đầu); **không** lấy `question_links.points` — trừ hồ sơ JP: chia 100 theo trọng số `question_links.points` (null = 1, Hamilton theo phần lẻ lớn nhất), ADR `docs/adr/2026-10-09-jp-weighted-scoring.md`. Chấm MCQ/tự luận chỉ đọc snapshot, không join `questions` live. `onDelete: Restrict` với `questions`. Không cascade theo `question_links`.
+- `attempt_answers`: một hàng / câu. Lúc `start` snapshot toàn bộ đề: `type`, `content`, `options`, `correct_index`, `explanation`, `answer_guide`, `difficulty_label`, thứ tự, và `points_possible`. `points_possible` = chia 100 đều N câu (Hamilton: phần dư +1 từ câu đầu); **không** lấy `question_links.points` — trừ hồ sơ JP: chia 100 theo trọng số `question_links.points` (null = 1, Hamilton theo phần lẻ lớn nhất), ADR `docs/adr/2026-10-09-jp-weighted-scoring.md`. JP, tiết có `lessons.total_points`: `attempts.scoring = custom_points`, `points_possible` = `question_links.score` (đơn vị 1/100); nếu Σ score lệch tổng (thêm/gỡ câu sau khi đặt) thì chia tổng theo tỉ lệ score (Hamilton), mọi score 0 → chia đều. ADR `docs/adr/2026-12-11-jp-custom-lesson-points.md`. Chấm MCQ/tự luận chỉ đọc snapshot, không join `questions` live. `onDelete: Restrict` với `questions`. Không cascade theo `question_links`.
 - Chấm tự động chỉ `single_choice` (so `choice_index` với snapshot `correct_index`). Tự luận để `points_awarded`/`is_correct` null (`has_ungraded_essay`).
 - `attempt_answers.feedback` (`TEXT`, nullable) — nhận xét của gia sư cho câu tự luận đó; chỉ có sau khi chấm. Ticket #63.
 - `attempt_answers.marked_for_review` (`BOOLEAN`, default `false`) — học sinh đánh dấu quay lại xem trước nộp trong lượt `in_progress`; autosave qua `PATCH .../answers`; không ảnh hưởng chấm điểm.
@@ -689,6 +689,7 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
   - `order` (`INTEGER`, default 0) — thứ tự trong chuyên đề (hoặc trong lớp, với tiết riêng lớp)
   - `elective_1_name`, `elective_2_name` (`TEXT`, nullable) — tên hai nhóm tự chọn của tiết thực hành (hồ sơ IT, vd "Khoa học máy tính" / "Tin học ứng dụng"); sửa qua `PATCH` tiết học.
   - `duration_minutes` (`INTEGER`, nullable) — **thời lượng làm bài** (phút/lượt, 1–720, tính từ lúc học sinh bấm bắt đầu) của tiết thực hành; `NULL` với tiết lý thuyết. Bắt buộc khi tạo tiết thực hành (`400` nếu thiếu); `PATCH` trên tiết lý thuyết → `400`. Sửa áp cho mọi lớp từ lượt bắt đầu sau đó; lượt đang làm giữ `attempts.duration_minutes`. Migration `20261018100000_practice_lesson_duration` backfill từ lần giao gần nhất của tiết, chưa giao lần nào → 60.
+  - `total_points` (`INTEGER`, nullable) — **tổng điểm tiết thực hành do gia sư đặt** (hồ sơ JP), đơn vị 1/100 điểm (vd `1000` = 10 điểm). `NULL` = chia 100 theo trọng số như cũ. Đặt qua `PUT /lessons/:lessonId/questions/scoring` cùng `question_links.score`; Σ điểm câu phải bằng tổng. Migration `20261211090000_jp_custom_lesson_points`, ADR `docs/adr/2026-12-11-jp-custom-lesson-points.md`.
   - `archived_at` (`TIMESTAMPTZ`, nullable) — tiết đã lưu trữ (hiện chỉ tiết riêng lớp cũ). Tiết lưu trữ không đồng bộ theo chuyên đề, không giao/khôi phục vào lớp được.
   - `created_by`, `updated_by` (nullable FK → `users.id`)
   - `created_at`, `updated_at` (`TIMESTAMPTZ`)
@@ -764,7 +765,8 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
   - `lesson_id` (FK → `lessons.id`, cascade)
   - `question_id` (FK → `questions.id`, restrict)
   - `order` (`INT`, nullable): thứ tự câu trong tiết
-  - `points` (`INT`, nullable): trọng số soạn đề (tuỳ chọn). **Không** dùng khi chấm Attempt — thang chấm = 100/N snapshot lúc start.
+  - `points` (`INT`, nullable): trọng số soạn đề (tuỳ chọn). **Không** dùng khi chấm Attempt — thang chấm = 100/N snapshot lúc start (trừ JP: trọng số, xem ADR `2026-10-09-jp-weighted-scoring`).
+  - `score` (`INT`, nullable): **điểm tuyệt đối** của câu/ý khi tiết có `lessons.total_points` (hồ sơ JP), đơn vị 1/100 điểm. Câu lớn không có cột điểm riêng: điểm câu lớn = Σ `score` các ý. Bỏ qua khi tiết không đặt tổng điểm (giữ lại để bật lại thang điểm không mất số đã nhập).
   - `slot` (`QuestionSlot`, default `required`): vị trí câu trong đề — `required` (Bắt buộc) / `elective_1` / `elective_2` (Tự chọn). Chỉ câu `true_false_group` được đặt vào nhóm tự chọn.
   - `compound_id` (FK → `compound_questions.id`, nullable, cascade): câu là **Ý** của câu lớn này; `order` khi đó là thứ tự ý trong câu lớn. null = câu đứng riêng / câu của bộ (`order` cấp ngoài cùng, chung không gian với `compound_questions.order`).
 - Unique: `(lesson_id, question_id)`
@@ -1044,7 +1046,7 @@ Chỉ instance `LMS_PROFILE=it`. Glossary: `CONTEXT.md` mục «Đồng bộ h�
 - `QuestionType`: `single_choice | essay | true_false_group | true_false | fill_blank | ordering` — phân loại câu hỏi trong ngân hàng câu hỏi (`true_false_group`: nhóm 4 nhận định Đúng/Sai, hồ sơ IT; `true_false`: Câu Đúng/Sai một nhận định, hồ sơ JP; `fill_blank`: Câu điền vào ô trống, hồ sơ JP; `ordering`: Câu sắp xếp, hồ sơ JP)
 - `TrueFalseLabelStyle`: `maru_batsu | dung_sai | true_false` — kiểu nhãn Câu Đúng/Sai (JP)
 - `QuestionSlot`: `required | elective_1 | elective_2` — vị trí câu trong đề thực hành
-- `AttemptScoring`: `equal_100 | absolute_it` — thang điểm của Bài làm
+- `AttemptScoring`: `equal_100 | absolute_it | custom_points` — thang điểm của Bài làm (`custom_points`: JP, tiết có tổng điểm gia sư đặt, đơn vị 1/100 điểm)
 - `AttemptStatus`: `in_progress | submitted | timed_out` — trạng thái lượt làm bài
 
 ### Finance

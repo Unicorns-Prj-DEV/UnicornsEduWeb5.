@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  LessonScoringUpdateDto,
   QuestionLinkCreateDto,
   QuestionLinkUpdateDto,
   QuestionLinkResponseDto,
@@ -67,6 +68,7 @@ function toLinkResponse(link: LinkWithQuestion): QuestionLinkResponseDto {
     compoundId: link.compoundId,
     order: link.order,
     points: link.points,
+    score: link.score,
     slot: link.slot,
     question: {
       ...link.question,
@@ -435,10 +437,82 @@ export class PracticeQuestionLinkService extends CourseContentSupportService {
     );
   }
 
+  /**
+   * Đặt tổng điểm + điểm từng câu/ý của tiết (hồ sơ JP, ADR
+   * 2026-12-11-jp-custom-lesson-points). Lưu cả bộ một lần để Σ luôn khớp tổng.
+   * `totalPoints` null → tắt, tiết quay về chia 100 theo trọng số (giữ `score` cũ).
+   * Không chấm lại: lượt đã bắt đầu giữ `points_possible` snapshot.
+   */
+  async updateLessonScoring(
+    lessonId: string,
+    dto: LessonScoringUpdateDto,
+    actor: ActionHistoryActor,
+  ): Promise<QuestionLinkSummaryDto> {
+    if (!loadLmsProfile(process.env).questionWeights) {
+      throw new BadRequestException(
+        'Hồ sơ môn của hệ thống không hỗ trợ đặt tổng điểm tiết.',
+      );
+    }
+    const { topic, courseId } = await this.validatePracticeLesson(lessonId);
+    await this.assertCanLinkPracticeQuestions(topic, courseId, actor);
+
+    if (dto.totalPoints === null) {
+      await this.prisma.lesson.update({
+        where: { id: lessonId },
+        data: { totalPoints: null },
+      });
+      this.logger.log(
+        `Lesson ${lessonId} custom points cleared by ${actor.userEmail}`,
+      );
+      return this.getQuestionLinkSummary(lessonId);
+    }
+
+    const links = await this.prisma.questionLink.findMany({
+      where: { lessonId },
+      select: { id: true },
+    });
+    const linkIds = new Set(links.map((l) => l.id));
+    const given = new Set(dto.scores.map((s) => s.linkId));
+    if (given.size !== dto.scores.length) {
+      throw new BadRequestException('Một câu bị nhập điểm hai lần.');
+    }
+    if (
+      given.size !== linkIds.size ||
+      [...given].some((id) => !linkIds.has(id))
+    ) {
+      throw new BadRequestException(
+        'Danh sách điểm không khớp câu hỏi hiện có của tiết — tải lại rồi thử lại.',
+      );
+    }
+    const sum = dto.scores.reduce((acc, s) => acc + s.score, 0);
+    if (sum !== dto.totalPoints) {
+      throw new BadRequestException(
+        `Tổng điểm các câu (${sum / 100}) phải bằng tổng điểm tiết (${dto.totalPoints / 100}).`,
+      );
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.lesson.update({
+        where: { id: lessonId },
+        data: { totalPoints: dto.totalPoints },
+      }),
+      ...dto.scores.map((s) =>
+        this.prisma.questionLink.update({
+          where: { id: s.linkId },
+          data: { score: s.score },
+        }),
+      ),
+    ]);
+    this.logger.log(
+      `Lesson ${lessonId} custom points set (${dto.totalPoints}) by ${actor.userEmail}`,
+    );
+    return this.getQuestionLinkSummary(lessonId);
+  }
+
   async getQuestionLinkSummary(
     lessonId: string,
   ): Promise<QuestionLinkSummaryDto> {
-    await this.validatePracticeLesson(lessonId);
+    const { topic } = await this.validatePracticeLesson(lessonId);
 
     const [result, links] = await Promise.all([
       this.prisma.questionLink.aggregate({
@@ -451,6 +525,7 @@ export class PracticeQuestionLinkService extends CourseContentSupportService {
         select: {
           slot: true,
           points: true,
+          score: true,
           question: { select: { type: true } },
         },
       }),
@@ -463,6 +538,10 @@ export class PracticeQuestionLinkService extends CourseContentSupportService {
         (sum, link) => sum + questionWeight(link.points),
         0,
       ),
+      customTotalPoints: loadLmsProfile(process.env).questionWeights
+        ? topic.totalPoints
+        : null,
+      scoreSum: links.reduce((sum, link) => sum + (link.score ?? 0), 0),
       formWarning: examFormError(links),
     };
   }
