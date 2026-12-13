@@ -57,7 +57,6 @@ import {
   assertCreateClassAllowed,
   assertUpdateClassBasicInfoAllowed,
 } from './class-write-field-policy';
-import { assertTeacherPayUpdateExcludesOwnPay } from './class-teacher-pay-policy';
 import {
   StaffOperationsAccessService,
   isTrainingHeadActor,
@@ -3054,15 +3053,14 @@ export class ClassService {
   /**
    * Ban Đào Tạo (quản lý lớp): chỉnh mức trợ cấp/scale mặc định của lớp và
    * trợ cấp/scale/% vận hành của gia sư đã có trong lớp, trong 1 transaction.
-   * `lockedTeacherId` = staff id của quản lý lớp — không được sửa phần lương
-   * của chính mình (#276: dòng của mình + mức mặc định lớp mà mình đang kế
-   * thừa, xem `class-teacher-pay-policy.ts`).
+   * Quản lý lớp / Trưởng ban Đào tạo sửa được cả dòng lương của chính mình và
+   * mức mặc định lớp mình đang kế thừa (đã bỏ luật khoá «lương của chính mình»
+   * của #276/#277 — 13/12/2026). Quyền theo lớp kiểm ở controller.
    * Không đụng tới buổi đã tạo (buổi snapshot tiền lúc tạo).
    */
   async updateClassTeacherPay(
     id: string,
     dto: UpdateClassTeacherPayDto,
-    options: { lockedTeacherId?: string | null } = {},
     auditActor?: ActionHistoryActor,
   ) {
     const existing = await this.prisma.class.findUnique({
@@ -3073,10 +3071,6 @@ export class ClassService {
           select: {
             teacherId: true,
             operatingDeductionRatePercent: true,
-            customAllowance: true,
-            customAllowancePerSession: true,
-            customScaleAmount: true,
-            status: true,
           },
         },
       },
@@ -3094,17 +3088,6 @@ export class ClassService {
     ) {
       throw new BadRequestException('Không có thay đổi lương nào để lưu.');
     }
-
-    const lockedTeacherId = options.lockedTeacherId ?? null;
-    assertTeacherPayUpdateExcludesOwnPay(
-      dto,
-      lockedTeacherId,
-      lockedTeacherId
-        ? existing.teachers.find(
-            (teacher) => teacher.teacherId === lockedTeacherId,
-          )
-        : null,
-    );
 
     const existingRateByTeacherId = new Map(
       existing.teachers.map((teacher) => [

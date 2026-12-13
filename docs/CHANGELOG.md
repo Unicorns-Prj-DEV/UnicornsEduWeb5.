@@ -21,6 +21,12 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Changed: Quản lý lớp / Trưởng ban sửa được lương của chính mình theo lớp (13/12)
+
+- **Bỏ khoá «không tự chỉnh lương của chính mình» (#276/#277) ở `PATCH /staff-ops/classes/:id/teacher-pay`.** Quản lý lớp kiêm gia sư phải nhờ Admin mỗi lần đổi mức lớp (ô trợ cấp / scale / trần bị khoá vì đang kế thừa) và không sửa được dòng của mình. Giờ gửi được dòng `teachers` của chính mình và mọi mức mặc định lớp. Xoá `apps/api/src/class/class-teacher-pay-policy.ts`; `ClassService.updateClassTeacherPay(id, dto, auditActor?)` bỏ tham số `lockedTeacherId`; controller vẫn kiểm quyền theo lớp (`resolveClassTeacherManagerScope`).
+- Giữ nguyên: không tự thêm / cho nghỉ chính mình (`403`); Luật 1 (#265) ở các đường khác (`PATCH /class/:id/teacher-compensation`, thưởng, trợ cấp, buổi…).
+- Web: `ManagedClassTeachersPopup` mở 3 ô mức lớp + ô lương dòng «(bạn)»; `EditClassTeachersPopup` (`variant="trainingHead"`) mở ô lương dòng của mình (vẫn ẩn nút bỏ); `EditClassBasicInfoPopup` bỏ khoá 3 ô tiền. Xoá `lib/class-teacher-own-pay.ts` (+ test).
+
 ### Web: card Lịch thi học sinh (10/12)
 
 - Nút **Điều chỉnh lịch thi / Thêm lịch thi** nằm cùng hàng với tiêu đề card (prop mới `action` của `StudentInfoCard`, dùng được cho mọi card thông tin học sinh).
