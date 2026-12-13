@@ -137,6 +137,7 @@ import {
 } from 'src/training-manager/training-manager.utils';
 import { SessionTrialCatchUpService } from '../session/session-trial-catch-up.service';
 import { UniojStudentSyncService } from 'src/unioj-student-sync/unioj-student-sync.service';
+import { StudentAccessSyncService } from 'src/student-access-sync/student-access-sync.service';
 import {
   normalizeUniojOrganizationUrls,
   UNIOJ_MAX_ORGANIZATIONS_PER_CLASS,
@@ -245,22 +246,32 @@ export class ClassService {
     private readonly sessionTrialCatchUpService: SessionTrialCatchUpService,
     @Optional()
     private readonly uniojStudentSync?: UniojStudentSyncService,
+    @Optional()
+    private readonly studentAccessSync?: StudentAccessSyncService,
   ) {}
 
   /**
-   * Instance IT: ghi lệnh đồng bộ quyền UNIOJ cho mọi học sinh từng có mặt trong lớp
+   * Ghi lệnh đồng bộ quyền đối tác (UNIOJ + Moodle) cho mọi học sinh từng có mặt trong lớp
    * (kể cả vừa bị bỏ khỏi lớp). Gọi trong transaction, sau khi đã ghi thay đổi.
+   * `only: 'unioj'` khi thay đổi chỉ ảnh hưởng quyền OJ (Liên kết OJ của lớp).
    */
-  private async enqueueUniojAccessForClass(
+  private async enqueueStudentAccessForClass(
     tx: Prisma.TransactionClient,
     classId: string,
+    only?: 'unioj',
   ): Promise<void> {
-    if (!this.uniojStudentSync?.enabled) return;
+    const sync =
+      only === 'unioj' ? this.uniojStudentSync : this.studentAccessSync;
+    const enabled =
+      only === 'unioj'
+        ? this.uniojStudentSync?.enabled
+        : this.studentAccessSync?.anyEnabled;
+    if (!sync || !enabled) return;
     const rows = await tx.studentClass.findMany({
       where: { classId },
       select: { studentId: true },
     });
-    await this.uniojStudentSync.enqueueAccessSync(
+    await sync.enqueueAccessSync(
       tx,
       rows.map((row) => row.studentId),
     );
@@ -324,7 +335,7 @@ export class ClassService {
         before.uniojOrganizationUrls.join('\n') !==
           after.uniojOrganizationUrls.join('\n');
       if (changed) {
-        await this.enqueueUniojAccessForClass(tx, id);
+        await this.enqueueStudentAccessForClass(tx, id, 'unioj');
         if (auditActor) {
           await this.actionHistoryService.recordUpdate(tx, {
             actor: auditActor,
@@ -1919,7 +1930,7 @@ export class ClassService {
             studentId,
           })),
         );
-        await this.enqueueUniojAccessForClass(tx, createdClass.id);
+        await this.enqueueStudentAccessForClass(tx, createdClass.id);
       }
 
       const detail = await this.getClassDetailSnapshot(tx, createdClass.id);
@@ -2210,7 +2221,7 @@ export class ClassService {
         data.course_id !== undefined &&
         data.course_id !== existingClass.courseId;
       if (data.student_ids !== undefined || courseChanged) {
-        await this.enqueueUniojAccessForClass(tx, data.id);
+        await this.enqueueStudentAccessForClass(tx, data.id);
       }
 
       const classRecord = await tx.classTeacher.findMany({
@@ -2430,7 +2441,7 @@ export class ClassService {
       });
       // Đổi khoá cũng đổi quyền OJ (khoá có thể tắt Liên kết OJ, vd THPTQG).
       if (dto.course_id !== undefined && dto.course_id !== existing.courseId) {
-        await this.enqueueUniojAccessForClass(tx, id);
+        await this.enqueueStudentAccessForClass(tx, id);
       }
 
       const afterValue = await this.getClassAuditSnapshot(tx, id);
@@ -3709,7 +3720,7 @@ export class ClassService {
           normalizedStudentIds.map((studentId) => ({ classId: id, studentId })),
         );
       }
-      await this.enqueueUniojAccessForClass(tx, id);
+      await this.enqueueStudentAccessForClass(tx, id);
 
       const afterValue = await this.getClassAuditSnapshot(tx, id);
       if (!afterValue) {
@@ -3759,7 +3770,7 @@ export class ClassService {
         where: { classId: id, status: StudentClassStatus.active },
         data: { status: StudentClassStatus.inactive },
       });
-      await this.enqueueUniojAccessForClass(tx, id);
+      await this.enqueueStudentAccessForClass(tx, id);
       await tx.classTeacher.updateMany({
         where: this.getActiveClassTeacherWhere(id),
         data: { status: 'inactive' },

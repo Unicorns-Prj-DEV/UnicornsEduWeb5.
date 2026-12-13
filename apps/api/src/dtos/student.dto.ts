@@ -337,6 +337,30 @@ export class LinkStudentUniojAccountDto {
   username: string;
 }
 
+export class LinkStudentMoodleAccountDto {
+  @ApiProperty({
+    example: 'minh.nguyen',
+    description:
+      'Tên đăng nhập học sinh đang dùng trên Moodle THPTQG (3–50 ký tự: chữ, số, dấu chấm, gạch dưới, gạch ngang; Moodle lưu chữ thường).',
+  })
+  @IsString()
+  @MaxLength(50)
+  username: string;
+}
+
+/** Tạo tài khoản đối tác sau: mật khẩu tạm người tạo tự gõ, LMS không lưu. */
+export class CreateStudentPartnerAccountDto {
+  @ApiProperty({
+    example: 'tam123456',
+    description:
+      'Mật khẩu tạm (≥ 6 ký tự). LMS không lưu; người tạo tự gửi cho học sinh.',
+  })
+  @IsString()
+  @MinLength(6)
+  @MaxLength(128)
+  password: string;
+}
+
 /** Tối đa học sinh mỗi lượt ghép thật (mỗi em một lệnh `link` UNIOJ, gọi tuần tự). */
 export const STUDENT_UNIOJ_BACKFILL_MAX_EXECUTE = 30;
 

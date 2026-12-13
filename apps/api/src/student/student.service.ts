@@ -1,4 +1,6 @@
 import { UniojStudentSyncService } from 'src/unioj-student-sync/unioj-student-sync.service';
+import { StudentAccessSyncService } from 'src/student-access-sync/student-access-sync.service';
+import { MoodleStudentSyncService } from 'src/moodle-student-sync/moodle-student-sync.service';
 import {
   deriveUniojRelinkExternalId,
   UNIOJ_USERNAME_PATTERN,
@@ -307,6 +309,8 @@ type StudentDetailAccess = {
 @Injectable()
 export class StudentService {
   private readonly logger = new Logger(StudentService.name);
+  /** `target:studentId` đang gọi đối tác tạo tài khoản (xem `createPartnerAccount`). */
+  private readonly partnerAccountInFlight = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -319,6 +323,10 @@ export class StudentService {
     private readonly authIdentityCacheService: AuthIdentityCacheService,
     @Optional()
     private readonly uniojStudentSync?: UniojStudentSyncService,
+    @Optional()
+    private readonly studentAccessSync?: StudentAccessSyncService,
+    @Optional()
+    private readonly moodleStudentSync?: MoodleStudentSyncService,
   ) {}
 
   private invalidateStudentAuthIdentity(userId: string | null | undefined) {
@@ -490,6 +498,8 @@ export class StudentService {
       accountHandle: student.user?.accountHandle ?? null,
       // Instance IT: username tài khoản UNIOJ; `null` khi chưa có.
       uniojUsername: student.uniojUsername ?? null,
+      // Instance IT: username Tài khoản Moodle THPTQG (chữ thường); `null` khi chưa có.
+      moodleUsername: student.moodleUsername ?? null,
       // 16/11: cờ xác thực email của tài khoản; `null` khi chưa có tài khoản.
       emailVerified: student.user?.emailVerified ?? null,
       avatarPath: student.user?.avatarPath ?? null,
@@ -1601,7 +1611,15 @@ export class StudentService {
       throw new NotFoundException('Student not found');
     }
 
-    return this.withStudentAvatarUrl(this.serializeStudentDetail(student));
+    // Badge «Chưa đồng bộ Moodle» / «Lỗi đồng bộ Moodle» (chỉ chi tiết, không vào audit).
+    const moodleSync =
+      student.moodleUsername && this.moodleStudentSync?.linkAvailable
+        ? await this.moodleStudentSync.getSyncState(student.id)
+        : null;
+    return this.withStudentAvatarUrl({
+      ...this.serializeStudentDetail(student),
+      moodleSync,
+    });
   }
 
   private async resolveLinkedUserIdForAvatar(studentId: string) {
@@ -2689,7 +2707,7 @@ export class StudentService {
         dto.learning_stage !== undefined &&
         dto.learning_stage !== student.learningStage;
       if (statusChanged || stageChanged) {
-        await this.uniojStudentSync?.enqueueAccessSync(
+        await this.studentAccessSync?.enqueueAccessSync(
           tx,
           [id],
           this.uniojAccessReason(student.status, dto.status),
@@ -2763,7 +2781,7 @@ export class StudentService {
 
       await this.applyStudentStatusSideEffects(tx, id, dto.status);
       if (dto.status !== student.status) {
-        await this.uniojStudentSync?.enqueueAccessSync(
+        await this.studentAccessSync?.enqueueAccessSync(
           tx,
           [id],
           this.uniojAccessReason(student.status, dto.status),
@@ -2943,6 +2961,277 @@ export class StudentService {
       created: linked.created,
       accessSyncQueued: sync.enabled,
     };
+  }
+
+  /**
+   * Ghép tài khoản Moodle THPTQG tạo tay từ trước vào hồ sơ (gắn `external_id` = mã hồ sơ).
+   * Chỉ cần instance IT (chạy cả khi Ngắt tạm Moodle). Ghép xong ghi lệnh quyền nếu công tắc
+   * bật. Moodle lưu username chữ thường → lưu đúng username Moodle trả về.
+   */
+  async linkMoodleAccount(
+    studentId: string,
+    rawUsername: string,
+    auditActor?: ActionHistoryActor,
+  ): Promise<{
+    studentId: string;
+    moodleUsername: string;
+    created: boolean;
+    accessSyncQueued: boolean;
+  }> {
+    await this.assertCanMutateStudentProfile(studentId, undefined, auditActor);
+    const sync = this.moodleStudentSync;
+    if (!sync?.linkAvailable) {
+      throw new BadRequestException(
+        'Chỉ instance IT mới ghép được tài khoản Moodle.',
+      );
+    }
+    const username = (rawUsername ?? '').trim();
+
+    const student = await this.prisma.studentInfo.findUnique({
+      where: { id: studentId },
+      select: { id: true, fullName: true, moodleUsername: true },
+    });
+    if (!student) {
+      throw new NotFoundException('Student not found');
+    }
+    if (student.moodleUsername) {
+      throw new ConflictException(
+        `Học sinh đã có tài khoản Moodle «${student.moodleUsername}».`,
+      );
+    }
+    await this.assertMoodleUsernameFree(studentId, username);
+
+    const linked = await sync.linkExistingAccount(
+      student.id,
+      username,
+      student.fullName,
+    );
+    await this.saveMoodleUsername(
+      studentId,
+      linked.username,
+      'Ghép tài khoản Moodle có sẵn',
+      auditActor,
+    );
+    return {
+      studentId,
+      moodleUsername: linked.username,
+      created: linked.created,
+      accessSyncQueued: sync.enabled,
+    };
+  }
+
+  /**
+   * Tạo tài khoản đối tác **sau** cho học sinh đã có tài khoản LMS: username = account handle,
+   * mật khẩu tạm do người tạo gõ (≥ 6 ký tự, LMS không lưu — người tạo tự gửi học sinh).
+   * Bên đối tác từ chối / không trả lời → không ghi gì trên LMS. Công tắc bên đó tắt → 400.
+   */
+  async createPartnerAccount(
+    studentId: string,
+    target: 'unioj' | 'moodle',
+    password: string,
+    auditActor?: ActionHistoryActor,
+  ): Promise<
+    | { studentId: string; uniojUsername: string }
+    | { studentId: string; moodleUsername: string }
+  > {
+    // Đối tác upsert theo `external_id`: hai lệnh tạo song song (bấm đúp, hai người
+    // cùng thao tác) đều lọt qua kiểm `existing`, lệnh sau ghi đè mật khẩu của lệnh
+    // trước. Chặn trong tiến trình (prod chạy một container API); lệnh tới sau khi
+    // lệnh đầu đã lưu thì bị chặn bởi kiểm `existing`.
+    const claimKey = `${target}:${studentId}`;
+    if (this.partnerAccountInFlight.has(claimKey)) {
+      throw new ConflictException(
+        'Đang tạo tài khoản cho học sinh này ở thao tác khác. Đợi vài giây rồi tải lại trang.',
+      );
+    }
+    this.partnerAccountInFlight.add(claimKey);
+    try {
+      return await this.createPartnerAccountUnclaimed(
+        studentId,
+        target,
+        password,
+        auditActor,
+      );
+    } finally {
+      this.partnerAccountInFlight.delete(claimKey);
+    }
+  }
+
+  private async createPartnerAccountUnclaimed(
+    studentId: string,
+    target: 'unioj' | 'moodle',
+    password: string,
+    auditActor?: ActionHistoryActor,
+  ): Promise<
+    | { studentId: string; uniojUsername: string }
+    | { studentId: string; moodleUsername: string }
+  > {
+    await this.assertCanMutateStudentProfile(studentId, undefined, auditActor);
+    const label = target === 'unioj' ? 'OJ' : 'Moodle';
+    const switchOn =
+      target === 'unioj'
+        ? this.uniojStudentSync?.enabled
+        : this.moodleStudentSync?.enabled;
+    if (!switchOn) {
+      throw new BadRequestException(
+        `Đồng bộ ${label} đang tắt, chưa tạo được tài khoản ${label}.`,
+      );
+    }
+    if ((password ?? '').length < 6) {
+      throw new BadRequestException('Mật khẩu tạm tối thiểu 6 ký tự.');
+    }
+
+    const student = await this.prisma.studentInfo.findUnique({
+      where: { id: studentId },
+      select: {
+        id: true,
+        fullName: true,
+        province: true,
+        birthYear: true,
+        email: true,
+        uniojUsername: true,
+        uniojExternalId: true,
+        moodleUsername: true,
+        user: { select: { accountHandle: true, email: true } },
+      },
+    });
+    if (!student) {
+      throw new NotFoundException('Student not found');
+    }
+    const handle = student.user?.accountHandle?.trim();
+    if (!handle) {
+      throw new BadRequestException(
+        'Học sinh chưa có tài khoản LMS (tên đăng nhập). Tạo tài khoản LMS trước.',
+      );
+    }
+    const existing =
+      target === 'unioj' ? student.uniojUsername : student.moodleUsername;
+    if (existing) {
+      throw new ConflictException(
+        `Học sinh đã có tài khoản ${label} «${existing}».`,
+      );
+    }
+    const input = {
+      username: handle,
+      password,
+      full_name: student.fullName || handle,
+      province: student.province?.trim() || null,
+      birth_year: student.birthYear ?? null,
+      email: student.user?.email ?? student.email ?? null,
+    };
+
+    if (target === 'moodle') {
+      const sync = this.moodleStudentSync!;
+      sync.assertCanProvision(handle);
+      await this.assertMoodleUsernameFree(studentId, handle);
+      const created = await sync.provisionAccount({
+        ...input,
+        external_id: student.id,
+      });
+      const moodleUsername = created.username || handle.toLowerCase();
+      await this.saveMoodleUsername(
+        studentId,
+        moodleUsername,
+        'Tạo tài khoản Moodle cho học sinh có sẵn',
+        auditActor,
+      );
+      return { studentId, moodleUsername };
+    }
+
+    const sync = this.uniojStudentSync!;
+    sync.assertUsernameFormat(handle);
+    const holder = await this.prisma.studentInfo.findFirst({
+      where: {
+        id: { not: studentId },
+        uniojUsername: { equals: handle, mode: 'insensitive' },
+      },
+      select: { fullName: true },
+    });
+    if (holder) {
+      throw new ConflictException(
+        `Tài khoản UNIOJ «${handle}» đã gắn với học sinh ${holder.fullName}.`,
+      );
+    }
+    const created = await sync.provisionAccount({
+      ...input,
+      external_id: uniojExternalIdOf(student),
+      // Quyền (role + lớp OJ) do lệnh `access` cấp ngay sau khi lưu.
+      role_active: false,
+    });
+    const uniojUsername = created.username || handle;
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.studentInfo.updateMany({
+        where: { id: studentId, uniojUsername: null },
+        data: { uniojUsername },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'Học sinh vừa được gắn tài khoản UNIOJ ở thao tác khác. Tải lại trang.',
+        );
+      }
+      await sync.enqueueAccessSync(tx, [studentId]);
+      if (auditActor) {
+        await this.actionHistoryService.recordUpdate(tx, {
+          actor: auditActor,
+          entityType: 'student',
+          entityId: studentId,
+          description: 'Tạo tài khoản UNIOJ cho học sinh có sẵn',
+          beforeValue: { uniojUsername: null },
+          afterValue: { uniojUsername },
+        });
+      }
+    });
+    return { studentId, uniojUsername };
+  }
+
+  /** Chặn sớm trên LMS (Moodle cũng trả USERNAME_LINKED), báo rõ học sinh nào đang giữ. */
+  private async assertMoodleUsernameFree(
+    studentId: string,
+    username: string,
+  ): Promise<void> {
+    const holder = await this.prisma.studentInfo.findFirst({
+      where: {
+        id: { not: studentId },
+        moodleUsername: { equals: username, mode: 'insensitive' },
+      },
+      select: { fullName: true },
+    });
+    if (holder) {
+      throw new ConflictException(
+        `Tài khoản Moodle «${username}» đã gắn với học sinh ${holder.fullName}.`,
+      );
+    }
+  }
+
+  /** Moodle đã nhận (idempotent) — ghi LMS + lệnh quyền; lỗi ở đây thì bấm lại an toàn. */
+  private async saveMoodleUsername(
+    studentId: string,
+    moodleUsername: string,
+    description: string,
+    auditActor?: ActionHistoryActor,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.studentInfo.updateMany({
+        where: { id: studentId, moodleUsername: null },
+        data: { moodleUsername },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'Học sinh vừa được gắn tài khoản Moodle ở thao tác khác. Tải lại trang.',
+        );
+      }
+      await this.moodleStudentSync?.enqueueAccessSync(tx, [studentId]);
+      if (auditActor) {
+        await this.actionHistoryService.recordUpdate(tx, {
+          actor: auditActor,
+          entityType: 'student',
+          entityId: studentId,
+          description,
+          beforeValue: { moodleUsername: null },
+          afterValue: { moodleUsername },
+        });
+      }
+    });
   }
 
   /** Nghỉ giữa hai lệnh `link` khi ghép hàng loạt (tránh dồn UNIOJ). Test đặt 0. */
@@ -3440,7 +3729,7 @@ export class StudentService {
       );
       // Instance IT: lớp / giai đoạn đổi → quyền UNIOJ (role / lớp OJ) đổi theo
       // (kể cả khi gỡ hết lớp).
-      await this.uniojStudentSync?.enqueueAccessSync(tx, [id]);
+      await this.studentAccessSync?.enqueueAccessSync(tx, [id]);
 
       const nextStudent = await tx.studentInfo.findUnique({
         where: { id },
@@ -3495,7 +3784,7 @@ export class StudentService {
         },
       });
       // Xoá hồ sơ chỉ gỡ role + rời mọi lớp UNIOJ, không xoá tài khoản UNIOJ.
-      await this.uniojStudentSync?.enqueueAccessRevokeForDeleted(
+      await this.studentAccessSync?.enqueueAccessRevokeForDeleted(
         tx,
         deletedStudent,
       );

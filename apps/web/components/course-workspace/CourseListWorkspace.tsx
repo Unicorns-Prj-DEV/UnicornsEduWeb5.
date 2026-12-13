@@ -1,5 +1,6 @@
 "use client";
 
+import { sameMoodleCourseUrls } from "@/lib/moodle-course-urls";
 import { useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -120,6 +121,11 @@ export default function CourseListWorkspace({
             ...(capabilities.canChangeCourseUniojLink &&
             values.uniojLinked !== (editingCourse.uniojLinked ?? true)
               ? { unioj_linked: values.uniojLinked }
+              : {}),
+            ...(capabilities.canChangeCourseMoodleLink &&
+            values.moodleCourseUrls &&
+            !sameMoodleCourseUrls(values.moodleCourseUrls, editingCourse.moodleCourseUrls ?? [])
+              ? { moodle_course_urls: values.moodleCourseUrls }
               : {}),
           }),
         onSuccess: invalidateCourseData,
@@ -313,6 +319,7 @@ export default function CourseListWorkspace({
           onSubmit={handleSubmit}
           canChangeSaleMode={capabilities.canChangeCourseSaleMode}
           canChangeUniojLink={capabilities.canChangeCourseUniojLink}
+          canChangeMoodleLink={capabilities.canChangeCourseMoodleLink}
         />
       ) : null}
       {dialog}

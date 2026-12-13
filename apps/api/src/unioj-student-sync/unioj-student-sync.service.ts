@@ -10,6 +10,10 @@ import { ConfigService } from '@nestjs/config';
 import type { Prisma } from 'generated/client';
 import { StudentClassStatus } from 'generated/enums';
 import { LmsProfileService } from 'src/lms-profile/lms-profile.service';
+import {
+  computeNextAttemptAt,
+  PartnerAccessReason,
+} from 'src/partner-sync/partner-sync.util';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {
   UniojCreateStudentData,
@@ -64,27 +68,8 @@ export type UniojAccessSyncTx = Pick<
   'uniojStudentSyncEvent' | 'studentInfo'
 >;
 
-export type UniojAccessReason =
-  | 'access_changed'
-  | 'student_inactive'
-  | 'student_reactivated'
-  | 'student_deleted';
-const BASE_BACKOFF_MS = 60_000;
-const MAX_BACKOFF_MS = 60 * 60_000;
-
-/** Backoff lũy thừa: 1, 2, 4… phút, trần 60 phút; tôn trọng `Retry-After` của 429. */
-export function computeNextAttemptAt(
-  attempts: number,
-  now: Date,
-  retryAfterSeconds: number | null,
-): Date {
-  const exp = Math.min(
-    BASE_BACKOFF_MS * 2 ** Math.max(attempts - 1, 0),
-    MAX_BACKOFF_MS,
-  );
-  const delay = Math.max(exp, (retryAfterSeconds ?? 0) * 1000);
-  return new Date(now.getTime() + delay);
-}
+export type UniojAccessReason = PartnerAccessReason;
+export { computeNextAttemptAt };
 
 /**
  * Đồng bộ học sinh LMS → UNIOJ (chỉ instance IT, CONTEXT «Đồng bộ học sinh UNIOJ»).

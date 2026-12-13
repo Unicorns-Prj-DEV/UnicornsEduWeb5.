@@ -65,6 +65,11 @@ export interface Course {
      * khoá không gán role unistudent, không thêm vào lớp OJ.
      */
     uniojLinked?: boolean;
+    /**
+     * Instance IT — Liên kết Moodle của khoá: link khoá Moodle THPTQG (`…/course/view.php?id=N`).
+     * Mọi lớp của khoá dùng chung. Rỗng = không cấp quyền Moodle nào.
+     */
+    moodleCourseUrls?: string[];
     createdAt?: string;
     updatedAt?: string;
     /**
@@ -146,6 +151,11 @@ export interface UpdateCoursePayload {
     record_sessions?: boolean;
     /** Liên kết OJ của khoá (IT). Chỉ admin/trợ lí đổi được. */
     unioj_linked?: boolean;
+    /**
+     * Liên kết Moodle của khoá (IT, tối đa 20 link). Chỉ Admin; công tắc Moodle tắt → 400.
+     * Gửi danh sách đầy đủ (thay thế), `[]` = bỏ hết.
+     */
+    moodle_course_urls?: string[];
 }
 
 export interface AssignCourseLessonPlanMembersPayload {

@@ -30,6 +30,10 @@ export interface CreateUserPayload {
   roleType?: UserRoleType;
   staffRoles?: StaffRole[];
   emailVerified?: boolean;
+  /** Instance IT: tạo Tài khoản UNIOJ cùng lúc (chỉ gửi khi đồng bộ UNIOJ bật, ngược lại 400). */
+  create_unioj_account?: boolean;
+  /** Instance IT: tạo Tài khoản Moodle cùng lúc (chỉ gửi khi đồng bộ Moodle bật, ngược lại 400). */
+  create_moodle_account?: boolean;
 }
 
 export type StudentGender = "male" | "female";
@@ -59,6 +63,10 @@ export interface CreateStudentUserPayload {
   learningStage?: StudentLearningStage;
   class_ids: string[];
   emailVerified?: boolean;
+  /** Instance IT: tạo Tài khoản UNIOJ cùng lúc (chỉ gửi khi đồng bộ UNIOJ bật, ngược lại 400). */
+  create_unioj_account?: boolean;
+  /** Instance IT: tạo Tài khoản Moodle cùng lúc (chỉ gửi khi đồng bộ Moodle bật, ngược lại 400). */
+  create_moodle_account?: boolean;
 }
 
 export interface CreateUserResponse {

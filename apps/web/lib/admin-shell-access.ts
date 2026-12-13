@@ -31,8 +31,16 @@ export type StudentAdminCapabilities = {
   canEditStudentClassTuition: boolean;
   canViewWalletHistory: boolean;
   canDeleteStudent: boolean;
-  /** 15/11: Trưởng phòng Sale & CSKH tạo học sinh kèm tài khoản (`POST /users/student`). */
+  /**
+   * Tạo học sinh kèm tài khoản (`POST /users/student`) trên trang Học sinh.
+   * 15/11: Trưởng phòng Sale & CSKH; 12/2026: thêm Admin và CSKH (khớp quyền backend).
+   */
   canCreateStudent: boolean;
+  /**
+   * Form tạo học sinh: `customerCare` = CSKH thuần (backend tự gán người tạo làm Người chăm sóc),
+   * `saleCsHead` = Admin / Trưởng phòng (tuỳ chọn gán Người chăm sóc).
+   */
+  createStudentVariant: "customerCare" | "saleCsHead";
 };
 
 export type UserAdminCapabilities = {
@@ -279,7 +287,8 @@ export function resolveStudentAdminCapabilities(
     // Quyết định 13/11: Kế toán thu xem lịch sử ví để đối soát (chỉ xem).
     canViewWalletHistory: canManageStudent || access.isAccountantIncome,
     canDeleteStudent: access.isAdmin || access.isAssistant,
-    canCreateStudent: access.isAssistant,
+    canCreateStudent: canManageStudent || isCustomerCareStaff,
+    createStudentVariant: canManageStudent ? "saleCsHead" : "customerCare",
   };
 }
 
