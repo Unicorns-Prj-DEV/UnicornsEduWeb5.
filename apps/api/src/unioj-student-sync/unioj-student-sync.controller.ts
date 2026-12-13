@@ -19,6 +19,26 @@ import { UniojStudentSyncService } from './unioj-student-sync.service';
 export class UniojStudentSyncController {
   constructor(private readonly sync: UniojStudentSyncService) {}
 
+  @Get('status')
+  @AllowStaffRolesOnAdminRoutes(SALE_CS_HEAD_ROLE, StaffRole.customer_care)
+  @ApiOperation({
+    summary: 'Trạng thái tích hợp UNIOJ',
+    description:
+      '`enabled`: instance IT và `UNIOJ_STUDENT_SYNC_ENABLED=true` (hiện checkbox «Tạo tài khoản OJ», nút «Tạo tài khoản OJ» trên hồ sơ). `linkAvailable`: instance IT (hiện nút Ghép UNIOJ).',
+  })
+  @ApiResponse({
+    status: 200,
+    description: '`{ enabled: boolean, linkAvailable: boolean }`',
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized.' })
+  @ApiResponse({ status: 403, description: 'Forbidden.' })
+  status() {
+    return {
+      enabled: this.sync.enabled,
+      linkAvailable: this.sync.linkAvailable,
+    };
+  }
+
   @Get('username-check')
   // Cùng nhóm quyền với `POST /users/student`.
   @AllowStaffRolesOnAdminRoutes(SALE_CS_HEAD_ROLE, StaffRole.customer_care)

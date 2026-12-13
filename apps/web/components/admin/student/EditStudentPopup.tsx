@@ -13,7 +13,8 @@ import StudentGalleryEditor from "@/components/shared/student-gallery/StudentGal
 import { CustomerSourceFields } from "@/components/admin/student/CustomerSourceFields";
 import {
   STUDENT_DROP_OUT_REASON_MAX_LENGTH,
-  STUDENT_LEARNING_STAGE_OPTIONS,
+  STUDENT_LIFECYCLE_OPTIONS,
+  type StudentLifecycle,
   type StudentCustomerSource,
   type StudentLearningStage,
   type StudentDetail,
@@ -28,6 +29,7 @@ import { createClientId } from "@/lib/client-id";
 import { invalidateCalendarScopedQueries } from "@/lib/query-invalidation";
 import { runBackgroundSave } from "@/lib/mutation-feedback";
 import { useAppConfig } from "@/lib/hooks/useAppConfig";
+import { fromStudentLifecycle, toStudentLifecycle } from "@/lib/student-lifecycle";
 import {
   isMarkingStudentInactive,
   validateStudentDropOutReason,
@@ -195,6 +197,14 @@ export default function EditStudentPopup({
   const showLearningStage = appConfig?.profile === "it";
   const savedLearningStage: StudentLearningStage = student.learningStage ?? "official";
   const [learningStage, setLearningStage] = useState<StudentLearningStage>(savedLearningStage);
+  // Instance IT gộp «Trạng thái» + «Giai đoạn học» thành một ô: Test → Thử → Chính thức → Nghỉ.
+  // Chọn Nghỉ giữ giai đoạn đã lưu (không gửi learning_stage); lưu xuống vẫn là 2 field.
+  const lifecycle = toStudentLifecycle(status, learningStage);
+  const setLifecycle = (next: StudentLifecycle) => {
+    const mapped = fromStudentLifecycle(next, savedLearningStage);
+    setStatus(mapped.status);
+    setLearningStage(mapped.learningStage);
+  };
   const [customerSource, setCustomerSource] = useState<StudentCustomerSource | "">(
     student.customerSource ?? "",
   );
@@ -624,31 +634,29 @@ export default function EditStudentPopup({
                   />
                 </label>
 
-                <label className="flex flex-col gap-1 text-sm text-text-secondary">
-                  <span>Trạng thái</span>
-                  <UpgradedSelect
-                    name="student-status"
-                    value={status}
-                    onValueChange={(nextValue) => setStatus(nextValue as StudentStatus)}
-                    options={STATUS_OPTIONS}
-                    buttonClassName="rounded-md border border-border-default bg-bg-surface px-3 py-2.5 text-text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-                  />
-                </label>
-
                 {showLearningStage ? (
                   <label className="flex flex-col gap-1 text-sm text-text-secondary">
-                    <span>Giai đoạn học</span>
+                    <span>Trạng thái</span>
                     <UpgradedSelect
-                      name="student-learning-stage"
-                      value={learningStage}
-                      onValueChange={(nextValue) =>
-                        setLearningStage(nextValue as StudentLearningStage)
-                      }
-                      options={STUDENT_LEARNING_STAGE_OPTIONS}
+                      name="student-lifecycle"
+                      value={lifecycle}
+                      onValueChange={(nextValue) => setLifecycle(nextValue as StudentLifecycle)}
+                      options={STUDENT_LIFECYCLE_OPTIONS}
                       buttonClassName="rounded-md border border-border-default bg-bg-surface px-3 py-2.5 text-text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
                     />
                   </label>
-                ) : null}
+                ) : (
+                  <label className="flex flex-col gap-1 text-sm text-text-secondary">
+                    <span>Trạng thái</span>
+                    <UpgradedSelect
+                      name="student-status"
+                      value={status}
+                      onValueChange={(nextValue) => setStatus(nextValue as StudentStatus)}
+                      options={STATUS_OPTIONS}
+                      buttonClassName="rounded-md border border-border-default bg-bg-surface px-3 py-2.5 text-text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+                    />
+                  </label>
+                )}
 
                 {markingInactive ? (
                   <StudentReasonField

@@ -1792,8 +1792,8 @@ describe('StudentService', () => {
       expect(result).toMatchObject({ dropOutReason: 'Chuyển trường' });
     });
 
-    it('nghỉ học → ghi lệnh đồng bộ quyền UNIOJ (gỡ role + rời mọi lớp OJ)', async () => {
-      const uniojStudentSync = { enqueueAccessSync: jest.fn() };
+    it('nghỉ học → ghi lệnh đồng bộ quyền đối tác qua dispatcher (UNIOJ + Moodle)', async () => {
+      const studentAccessSync = { enqueueAccessSync: jest.fn() };
       const itService = new StudentService(
         mockPrisma as never,
         actionHistoryService as never,
@@ -1803,7 +1803,8 @@ describe('StudentService', () => {
         mailService as never,
         notificationService as never,
         authIdentityCacheService as never,
-        uniojStudentSync as never,
+        undefined,
+        studentAccessSync as never,
       );
       mockCurrentStudent(StudentStatus.active);
 
@@ -1812,8 +1813,8 @@ describe('StudentService', () => {
         reason: 'Chuyển trường',
       });
 
-      expect(uniojStudentSync.enqueueAccessSync).toHaveBeenCalledTimes(1);
-      expect(uniojStudentSync.enqueueAccessSync).toHaveBeenCalledWith(
+      expect(studentAccessSync.enqueueAccessSync).toHaveBeenCalledTimes(1);
+      expect(studentAccessSync.enqueueAccessSync).toHaveBeenCalledWith(
         expect.anything(),
         ['student-1'],
         'student_inactive',
@@ -2543,6 +2544,68 @@ describe('StudentService', () => {
         where: { studentId: 'student-1', classId: { in: ['class-1'] } },
         data: { status: StudentClassStatus.inactive },
       });
+    });
+  });
+
+  describe('13/12/2026 createPartnerAccount: chặn hai lệnh tạo song song', () => {
+    it('lệnh thứ hai tới khi lệnh đầu còn chờ UNIOJ → 409, UNIOJ chỉ nhận một lệnh', async () => {
+      let release!: (value: { username: string }) => void;
+      const uniojStudentSync = {
+        enabled: true,
+        assertUsernameFormat: jest.fn(),
+        provisionAccount: jest.fn(
+          () =>
+            new Promise<{ username: string }>((resolve) => {
+              release = resolve;
+            }),
+        ),
+        enqueueAccessSync: jest.fn(),
+      };
+      const itService = new StudentService(
+        mockPrisma as never,
+        actionHistoryService as never,
+        googleCalendarService as never,
+        sePayService as never,
+        configService as never,
+        mailService as never,
+        notificationService as never,
+        authIdentityCacheService as never,
+        uniojStudentSync as never,
+      );
+      mockPrisma.studentInfo.findUnique.mockResolvedValue({
+        id: 'UNIST-0123456789',
+        fullName: 'Nguyễn Văn Minh',
+        province: null,
+        birthYear: null,
+        email: null,
+        uniojUsername: null,
+        uniojExternalId: null,
+        moodleUsername: null,
+        user: { accountHandle: 'minh2012', email: 'minh@example.com' },
+      });
+      mockPrisma.studentInfo.findFirst.mockResolvedValue(null);
+      mockPrisma.studentInfo.updateMany.mockResolvedValue({ count: 1 });
+
+      const first = itService.createPartnerAccount(
+        'UNIST-0123456789',
+        'unioj',
+        'tam123456',
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      await expect(
+        itService.createPartnerAccount(
+          'UNIST-0123456789',
+          'unioj',
+          'khac123456',
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      release({ username: 'minh2012' });
+      await expect(first).resolves.toEqual({
+        studentId: 'UNIST-0123456789',
+        uniojUsername: 'minh2012',
+      });
+      expect(uniojStudentSync.provisionAccount).toHaveBeenCalledTimes(1);
     });
   });
 

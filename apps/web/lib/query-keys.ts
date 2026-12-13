@@ -202,7 +202,15 @@ export const appConfigKeys = {
   all: ["app-config"] as const,
 };
 
+export const moodleStudentSyncKeys = {
+  status: ["moodle-student-sync", "status"] as const,
+  usernameCheck: (username: string) =>
+    ["moodle-student-sync", "username-check", username] as const,
+};
+
 export const uniojStudentSyncKeys = {
+  /** `GET /unioj-student-sync/status`. */
+  status: ["unioj-student-sync", "status"] as const,
   usernameCheck: (username: string) =>
     ["unioj-student-sync", "username-check", username] as const,
 };

@@ -5,6 +5,11 @@ import type {
   LinkStudentUniojAccountPayload,
   LinkStudentUniojAccountResult,
   ChangeStudentUniojAccountResult,
+  CreateStudentMoodleAccountResult,
+  CreateStudentPartnerAccountPayload,
+  CreateStudentUniojAccountResult,
+  LinkStudentMoodleAccountPayload,
+  LinkStudentMoodleAccountResult,
   StudentAssignableUser,
   StudentDetail,
   StudentExamScheduleItem,
@@ -178,6 +183,48 @@ export async function linkStudentUniojAccount(
 ): Promise<LinkStudentUniojAccountResult> {
   const response = await api.post<LinkStudentUniojAccountResult>(
     `/student/${encodeURIComponent(id)}/unioj-link`,
+    payload,
+  );
+  return response.data;
+}
+
+/** Instance IT: ghép Tài khoản Moodle THPTQG tạo tay có sẵn vào hồ sơ chưa có Tài khoản Moodle. */
+export async function linkStudentMoodleAccount(
+  id: string,
+  payload: LinkStudentMoodleAccountPayload,
+): Promise<LinkStudentMoodleAccountResult> {
+  const response = await api.post<LinkStudentMoodleAccountResult>(
+    `/student/${encodeURIComponent(id)}/moodle-link`,
+    payload,
+  );
+  return response.data;
+}
+
+/**
+ * Instance IT: tạo Tài khoản UNIOJ cho học sinh đã có tài khoản LMS (username = account handle,
+ * mật khẩu tạm do người tạo gõ, LMS không lưu).
+ */
+export async function createStudentUniojAccount(
+  id: string,
+  payload: CreateStudentPartnerAccountPayload,
+): Promise<CreateStudentUniojAccountResult> {
+  const response = await api.post<CreateStudentUniojAccountResult>(
+    `/student/${encodeURIComponent(id)}/unioj-account`,
+    payload,
+  );
+  return response.data;
+}
+
+/**
+ * Instance IT: tạo Tài khoản Moodle THPTQG cho học sinh đã có tài khoản LMS (username = account
+ * handle, mật khẩu tạm do người tạo gõ, LMS không lưu).
+ */
+export async function createStudentMoodleAccount(
+  id: string,
+  payload: CreateStudentPartnerAccountPayload,
+): Promise<CreateStudentMoodleAccountResult> {
+  const response = await api.post<CreateStudentMoodleAccountResult>(
+    `/student/${encodeURIComponent(id)}/moodle-account`,
     payload,
   );
   return response.data;
