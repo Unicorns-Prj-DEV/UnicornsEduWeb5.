@@ -21,6 +21,10 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Fixed: ô lương từng gia sư trông như bị khoá (13/12)
+
+- Popup «Chỉnh sửa Gia sư & lương» (`ManagedClassTeachersPopup`, `EditClassTeachersPopup`): ô trợ cấp / scale của gia sư chưa có lương riêng trước đây lấy **số** của mức lớp (vd `180.000`) làm placeholder → nhất là ở dark mode trông như giá trị đã nhập, Backspace không xoá được nên người dùng tưởng ô bị khoá (báo lỗi của Quản lý lớp). Placeholder đổi thành chữ nghiêng «Theo lớp» (mức lớp vẫn hiện ở mục «Mức mặc định của lớp»); placeholder các ô tiền khác (vd «Không trần») cũng in nghiêng. Không đổi logic lưu.
+
 ### Changed: Quản lý lớp / Trưởng ban sửa được lương của chính mình theo lớp (13/12)
 
 - **Bỏ khoá «không tự chỉnh lương của chính mình» (#276/#277) ở `PATCH /staff-ops/classes/:id/teacher-pay`.** Quản lý lớp kiêm gia sư phải nhờ Admin mỗi lần đổi mức lớp (ô trợ cấp / scale / trần bị khoá vì đang kế thừa) và không sửa được dòng của mình. Giờ gửi được dòng `teachers` của chính mình và mọi mức mặc định lớp. Xoá `apps/api/src/class/class-teacher-pay-policy.ts`; `ClassService.updateClassTeacherPay(id, dto, auditActor?)` bỏ tham số `lockedTeacherId`; controller vẫn kiểm quyền theo lớp (`resolveClassTeacherManagerScope`).

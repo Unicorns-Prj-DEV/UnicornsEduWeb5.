@@ -43,7 +43,7 @@ const TUTOR_SEARCH_LIMIT = 8;
 const fieldShellClassName =
   "min-h-11 rounded-xl border border-border-default bg-bg-primary px-3 py-2 focus-within:border-border-focus focus-within:ring-2 focus-within:ring-border-focus/30";
 const fieldInputClassName =
-  "min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:text-text-muted";
+  "min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:font-normal placeholder:italic placeholder:text-text-muted";
 const fieldLabelClassName =
   "mb-1.5 ml-1 block text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted";
 const sectionTitleClassName =
@@ -284,8 +284,9 @@ export default function ManagedClassTeachersPopup({
     if (payload) saveMutation.mutate(payload);
   };
 
-  const classAllowancePlaceholder = classDraft.allowance || "Theo lớp";
-  const classScalePlaceholder = classDraft.scale || "0";
+  // Ô trống = theo mức lớp (hiện ngay phía trên). Không lấy số làm chữ gợi ý: số mờ trông
+  // như đã nhập, Backspace không xoá được → người dùng tưởng ô bị khoá.
+  const followClassPlaceholder = "Theo lớp";
 
   return (
     <>
@@ -379,13 +380,13 @@ export default function ManagedClassTeachersPopup({
                         <MoneyField
                           label="Trợ cấp / HS"
                           value={draft.allowance}
-                          placeholder={classAllowancePlaceholder}
+                          placeholder={followClassPlaceholder}
                           onChange={(allowance) => updateTeacherDraft(teacher, { allowance })}
                         />
                         <MoneyField
                           label="Scale / buổi"
                           value={draft.scale}
-                          placeholder={classScalePlaceholder}
+                          placeholder={followClassPlaceholder}
                           onChange={(scale) => updateTeacherDraft(teacher, { scale })}
                         />
                         <RateField
