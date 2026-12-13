@@ -21,6 +21,12 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Changed: Quản lý lớp / Trưởng ban sửa được lương của chính mình theo lớp (13/12)
+
+- **Bỏ khoá «không tự chỉnh lương của chính mình» (#276/#277) ở `PATCH /staff-ops/classes/:id/teacher-pay`.** Quản lý lớp kiêm gia sư phải nhờ Admin mỗi lần đổi mức lớp (ô trợ cấp / scale / trần bị khoá vì đang kế thừa) và không sửa được dòng của mình. Giờ gửi được dòng `teachers` của chính mình và mọi mức mặc định lớp. Xoá `apps/api/src/class/class-teacher-pay-policy.ts`; `ClassService.updateClassTeacherPay(id, dto, auditActor?)` bỏ tham số `lockedTeacherId`; controller vẫn kiểm quyền theo lớp (`resolveClassTeacherManagerScope`).
+- Giữ nguyên: không tự thêm / cho nghỉ chính mình (`403`); Luật 1 (#265) ở các đường khác (`PATCH /class/:id/teacher-compensation`, thưởng, trợ cấp, buổi…).
+- Web: `ManagedClassTeachersPopup` mở 3 ô mức lớp + ô lương dòng «(bạn)»; `EditClassTeachersPopup` (`variant="trainingHead"`) mở ô lương dòng của mình (vẫn ẩn nút bỏ); `EditClassBasicInfoPopup` bỏ khoá 3 ô tiền. Xoá `lib/class-teacher-own-pay.ts` (+ test).
+
 ### Fix: sửa buổi cũ làm mất điểm danh HS đã rời lớp (10/12)
 
 - **Lỗi:** form sửa buổi chỉ dựng điểm danh từ HS **đang học** của lớp. HS đã rời lớp sau buổi (vd ADVANCED 14 buổi 01/12: Nhật, Quân) biến mất khỏi form → payload thiếu → backend xoá dòng điểm danh, hoàn học phí và giảm trợ cấp gia sư. Đường staff-ops / Trưởng ban Đào tạo / admin còn trả `400` «attendance chỉ được phép chứa học sinh thuộc lớp học hiện tại.» nếu gửi HS đã rời lớp.
