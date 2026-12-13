@@ -540,14 +540,8 @@ function EditClassTeachersDialog({
                               ),
                             );
                           }}
-                          placeholder={
-                            classDetail.allowancePerSessionPerStudent == null
-                              ? ""
-                              : moneyInputInitialFromNumber(
-                                  classDetail.allowancePerSessionPerStudent,
-                                )
-                          }
-                          className="min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:text-text-muted"
+                          placeholder="Theo lớp"
+                          className="min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:font-normal placeholder:italic placeholder:text-text-muted"
                         />
                         <span className="shrink-0 text-xs font-medium text-text-muted">VNĐ</span>
                       </div>
@@ -591,8 +585,8 @@ function EditClassTeachersDialog({
                               ),
                             );
                           }}
-                          placeholder={moneyInputInitialFromNumber(classDetail.scaleAmount ?? 0)}
-                          className="min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:text-text-muted"
+                          placeholder="Theo lớp"
+                          className="min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:font-normal placeholder:italic placeholder:text-text-muted"
                         />
                         <span className="shrink-0 text-xs font-medium text-text-muted">VNĐ</span>
                       </div>
