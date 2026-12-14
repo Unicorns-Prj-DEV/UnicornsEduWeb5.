@@ -18,9 +18,10 @@ import {
 import { useAppConfig } from "@/lib/hooks/useAppConfig";
 import * as userApi from "@/lib/apis/user.api";
 import { getMutationErrorMessage } from "@/lib/mutation-feedback";
-import { useUniojUsernameCheck } from "@/lib/hooks/useUniojUsernameCheck";
+import { useCreatePartnerAccountOptions } from "@/lib/hooks/useCreatePartnerAccountOptions";
+import { isMoodleUnavailableError, toastMoodleUnavailable } from "@/lib/moodle-student-sync-error";
 import { isUniojUnavailableError, toastUniojUnavailable } from "@/lib/unioj-student-sync-error";
-import UniojUsernameHint from "./UniojUsernameHint";
+import PartnerAccountOptionsFields from "./PartnerAccountOptionsFields";
 import CustomerCareStaffPicker from "./CustomerCareStaffPicker";
 import type { CustomerCareStaffOption } from "@/dtos/staff.dto";
 import {
@@ -125,20 +126,23 @@ export default function CreateCustomerCareStudentPopup({
     EMPTY_CUSTOMER_CARE_STUDENT_FORM,
   );
   const [errors, setErrors] = useState<CustomerCareStudentFormErrors>({});
-  const isDirty = JSON.stringify(form) !== JSON.stringify(EMPTY_CUSTOMER_CARE_STUDENT_FORM);
-  // Instance IT: tên đăng nhập LMS cũng là username UNIOJ.
-  const uniojCheck = useUniojUsernameCheck(form.accountHandle);
+  // Instance IT: «Tạo tài khoản OJ» / «Tạo tài khoản Moodle» (mặc định không chọn), username = tên đăng nhập LMS.
+  const partnerAccounts = useCreatePartnerAccountOptions(form.accountHandle);
+  const isDirty =
+    JSON.stringify(form) !== JSON.stringify(EMPTY_CUSTOMER_CARE_STUDENT_FORM) ||
+    partnerAccounts.isDirty;
   // Instance IT: giai đoạn học quyết định quyền UNIOJ (lớp Test / role unistudent).
   const { data: appConfig } = useAppConfig();
   const showLearningStage = appConfig?.profile === "it";
 
   const createMutation = useMutation({
     mutationFn: () =>
-      userApi.createStudentUser(
-        buildCustomerCareStudentPayload(form, {
+      userApi.createStudentUser({
+        ...buildCustomerCareStudentPayload(form, {
           includeLearningStage: showLearningStage,
         }),
-      ),
+        ...partnerAccounts.flags,
+      }),
     onSuccess: async (response) => {
       // Danh sách học sinh (trang Học sinh) + summary portfolio CSKH.
       await Promise.all([
@@ -149,7 +153,11 @@ export default function CreateCustomerCareStudentPopup({
       onClose();
     },
     onError: (error: unknown) => {
-      // Instance IT: UNIOJ sập → không tạo được tài khoản LMS lẫn UNIOJ.
+      // Instance IT: hệ thống đã chọn (Moodle / UNIOJ) sập → không tạo được gì.
+      if (isMoodleUnavailableError(error)) {
+        toastMoodleUnavailable();
+        return;
+      }
       if (isUniojUnavailableError(error)) {
         toastUniojUnavailable();
         return;
@@ -195,10 +203,8 @@ export default function CreateCustomerCareStudentPopup({
     event.preventDefault();
     const nextErrors = validateCustomerCareStudentForm(form);
     setErrors(nextErrors);
-    if (!nextErrors.accountHandle && uniojCheck.result && !uniojCheck.result.available) {
-      nextErrors.accountHandle =
-        uniojCheck.result.message ?? "Tên đăng nhập không dùng được trên UNIOJ.";
-    }
+    const partnerHandleError = nextErrors.accountHandle ? null : partnerAccounts.getHandleError();
+    if (partnerHandleError) nextErrors.accountHandle = partnerHandleError;
     const firstErrorField = CUSTOMER_CARE_STUDENT_FIELD_ORDER.find((field) => nextErrors[field]);
     if (firstErrorField) {
       toast.error(nextErrors[firstErrorField]);
@@ -300,14 +306,11 @@ export default function CreateCustomerCareStudentPopup({
                   inputMode="tel"
                   required
                 />
-                <div className="flex flex-col gap-1">
-                  <FormTextField
-                    {...textFieldProps("accountHandle")}
-                    label="Tên đăng nhập"
-                    required
-                  />
-                  {errors.accountHandle ? null : <UniojUsernameHint check={uniojCheck} />}
-                </div>
+                <FormTextField
+                  {...textFieldProps("accountHandle")}
+                  label="Tên đăng nhập"
+                  required
+                />
                 <div className="hidden sm:block" aria-hidden />
                 <FormTextField
                   {...textFieldProps("password")}
@@ -337,6 +340,11 @@ export default function CreateCustomerCareStudentPopup({
                   Email đã xác thực — học sinh đăng nhập được ngay, không cần mở email xác thực.
                 </span>
               </label>
+              <PartnerAccountOptionsFields
+                options={partnerAccounts}
+                hideHints={Boolean(errors.accountHandle)}
+                disabled={createMutation.isPending}
+              />
             </section>
 
             <section className="space-y-3">

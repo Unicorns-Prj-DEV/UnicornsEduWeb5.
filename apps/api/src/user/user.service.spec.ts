@@ -7,6 +7,7 @@ jest.mock('src/staff/staff.service', () => ({
 
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -1631,12 +1632,18 @@ describe('UserService', () => {
       province: 'Hồ Chí Minh',
       birth_year: 2010,
       class_ids: [] as string[],
+      create_unioj_account: true,
     };
     const uniojSync = {
       enabled: true,
       assertUsernameFormat: jest.fn(),
+      checkUsername: jest.fn(),
       provisionAccount: jest.fn<Promise<unknown>, [{ external_id: string }]>(),
       enqueueAccessSync: jest.fn(),
+    };
+    const moodleSync = {
+      assertCanProvision: jest.fn(),
+      provisionAccount: jest.fn<Promise<unknown>, [{ external_id: string }]>(),
     };
     let itService: UserService;
 
@@ -1647,13 +1654,19 @@ describe('UserService', () => {
         authService as never,
         staffService as never,
         uniojSync as never,
+        undefined,
+        moodleSync as never,
       );
+      uniojSync.enabled = true;
+      uniojSync.checkUsername.mockResolvedValue({ available: true });
+      moodleSync.assertCanProvision.mockImplementation(() => undefined);
       authService.createPendingUserWithVerificationEmail.mockResolvedValue({
         message: 'ok',
       });
       mockPrisma.staffInfo.findUnique.mockResolvedValue(null);
       mockPrisma.studentClass.findMany.mockResolvedValue([]);
       // provision pre-check: handle + email chưa ai dùng; sau đó user vừa tạo.
+      mockPrisma.user.findUnique.mockReset();
       mockPrisma.user.findUnique
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce(null)
@@ -1733,6 +1746,152 @@ describe('UserService', () => {
       expect(uniojSync.provisionAccount).not.toHaveBeenCalled();
     });
 
+    it('email đang chờ xác thực mà hồ sơ đã gắn UNIOJ → 409, không gửi lại external_id cũ', async () => {
+      mockPrisma.user.findUnique.mockReset();
+      mockPrisma.user.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          emailVerified: false,
+          studentInfo: {
+            id: 'UNIST-0123456789',
+            uniojUsername: 'minh2012',
+            uniojExternalId: null,
+            moodleUsername: null,
+          },
+        });
+
+      await expect(
+        itService.createStudentUser(payload, adminActor),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(uniojSync.provisionAccount).not.toHaveBeenCalled();
+    });
+
+    it('email đang chờ xác thực mà hồ sơ đã gắn Moodle → 409 khi chọn tạo Moodle', async () => {
+      mockPrisma.user.findUnique.mockReset();
+      mockPrisma.user.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          emailVerified: false,
+          studentInfo: {
+            id: 'UNIST-0123456789',
+            uniojUsername: null,
+            uniojExternalId: null,
+            moodleUsername: 'minh2012',
+          },
+        });
+
+      await expect(
+        itService.createStudentUser(
+          {
+            ...payload,
+            create_unioj_account: false,
+            create_moodle_account: true,
+          },
+          adminActor,
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(moodleSync.provisionAccount).not.toHaveBeenCalled();
+    });
+
+    it('không chọn tạo tài khoản đối tác → không gọi UNIOJ / Moodle', async () => {
+      // Không chọn gì → không có 2 lần pre-check, chỉ còn lần tìm user vừa tạo.
+      mockPrisma.user.findUnique.mockReset();
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: payload.email,
+        studentInfo: null,
+      });
+      await itService.createStudentUser(
+        { ...payload, create_unioj_account: false },
+        adminActor,
+      );
+      expect(uniojSync.provisionAccount).not.toHaveBeenCalled();
+      expect(moodleSync.provisionAccount).not.toHaveBeenCalled();
+      expect(mockPrisma.studentInfo.create).toHaveBeenCalledWith({
+        data: expect.not.objectContaining({
+          uniojUsername: expect.anything(),
+        }) as unknown,
+      });
+    });
+
+    it('chọn tạo OJ nhưng đồng bộ OJ tắt → 400, không tạo gì', async () => {
+      uniojSync.enabled = false;
+      await expect(
+        itService.createStudentUser(payload, adminActor),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(uniojSync.provisionAccount).not.toHaveBeenCalled();
+      expect(
+        authService.createPendingUserWithVerificationEmail,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('chọn cả hai: kiểm tra username UNIOJ → tạo Moodle → tạo UNIOJ, cùng external_id', async () => {
+      moodleSync.provisionAccount.mockResolvedValue({
+        external_id: 'x',
+        username: 'minh.nguyen',
+        created: true,
+      });
+      uniojSync.provisionAccount.mockResolvedValue({
+        external_id: 'x',
+        username: 'minh.nguyen',
+        created: true,
+      });
+
+      await itService.createStudentUser(
+        { ...payload, create_moodle_account: true },
+        adminActor,
+      );
+
+      const [moodleInput] = moodleSync.provisionAccount.mock.calls[0];
+      const [ojInput] = uniojSync.provisionAccount.mock.calls[0];
+      expect(moodleInput.external_id).toBe(ojInput.external_id);
+      expect(uniojSync.checkUsername.mock.invocationCallOrder[0]).toBeLessThan(
+        moodleSync.provisionAccount.mock.invocationCallOrder[0],
+      );
+      expect(
+        moodleSync.provisionAccount.mock.invocationCallOrder[0],
+      ).toBeLessThan(uniojSync.provisionAccount.mock.invocationCallOrder[0]);
+      expect(mockPrisma.studentInfo.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          id: ojInput.external_id,
+          uniojUsername: 'minh.nguyen',
+          moodleUsername: 'minh.nguyen',
+        }) as unknown,
+      });
+    });
+
+    it('Moodle từ chối → không gọi UNIOJ, không tạo tài khoản LMS', async () => {
+      moodleSync.provisionAccount.mockRejectedValue(
+        new BadRequestException('Tên đăng nhập đã có tài khoản Moodle.'),
+      );
+
+      await expect(
+        itService.createStudentUser(
+          { ...payload, create_moodle_account: true },
+          adminActor,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(uniojSync.provisionAccount).not.toHaveBeenCalled();
+      expect(
+        authService.createPendingUserWithVerificationEmail,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('chọn cả hai mà username UNIOJ đã có → 400 trước khi tạo Moodle', async () => {
+      uniojSync.checkUsername.mockResolvedValue({
+        available: false,
+        message: 'Tên đăng nhập đã có tài khoản UNIOJ.',
+      });
+
+      await expect(
+        itService.createStudentUser(
+          { ...payload, create_moodle_account: true },
+          adminActor,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(moodleSync.provisionAccount).not.toHaveBeenCalled();
+    });
+
     describe('createUser (trang Users) roleType=student', () => {
       const userPayload = {
         email: payload.email,
@@ -1741,6 +1900,7 @@ describe('UserService', () => {
         first_name: payload.first_name,
         last_name: payload.last_name,
         roleType: UserRole.student,
+        create_unioj_account: true,
       };
 
       it('tạo UNIOJ trước, hồ sơ tự tạo mang đúng external_id + username', async () => {
@@ -1774,8 +1934,9 @@ describe('UserService', () => {
           adminActor,
           {
             newStudentProfile: {
-              id: ojInput.external_id,
+              externalId: ojInput.external_id,
               uniojUsername: 'minh.nguyen',
+              moodleUsername: null,
             },
           },
         );
@@ -1799,7 +1960,11 @@ describe('UserService', () => {
 
       it('roleType=guest → không gọi UNIOJ', async () => {
         await itService.createUser(
-          { ...userPayload, roleType: UserRole.guest },
+          {
+            ...userPayload,
+            roleType: UserRole.guest,
+            create_unioj_account: false,
+          },
           adminActor,
         );
         expect(uniojSync.provisionAccount).not.toHaveBeenCalled();

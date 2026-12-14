@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsInt,
@@ -128,6 +129,18 @@ export class UpdateCourseDto {
   @IsOptional()
   @IsBoolean()
   unioj_linked?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Instance IT — Liên kết Moodle của khoá: danh sách link khoá Moodle THPTQG (`…/course/view.php?id=N`, N ≥ 2, tối đa 20 sau khi bỏ trùng). Học sinh đang học một lớp của khoá được vào các khoá Moodle này. Gửi cả danh sách, `[]` để xoá. Chỉ admin; công tắc MOODLE_STUDENT_SYNC_ENABLED tắt → 400. Đổi xong đồng bộ lại quyền Moodle của học sinh trong khoá.',
+    example: ['https://tinthpt.uniedu.vn/course/view.php?id=2'],
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  moodle_course_urls?: string[];
 }
 
 export class CreateCourseDifficultyLevelDto {

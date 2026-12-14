@@ -4,6 +4,7 @@ import { assertNotEditingOwnCompensation } from 'src/common/staff-role-policy';
 import { normalizeCustomerCareProfitPercent } from 'src/customer-care/customer-care-profit-percent';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   InternalServerErrorException,
@@ -13,6 +14,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { UniojStudentSyncService } from 'src/unioj-student-sync/unioj-student-sync.service';
+import { StudentAccessSyncService } from 'src/student-access-sync/student-access-sync.service';
+import { MoodleStudentSyncService } from 'src/moodle-student-sync/moodle-student-sync.service';
 import type { Prisma } from '../../generated/client';
 import {
   assertClassTuitionBeforeFirstStudent,
@@ -107,6 +110,25 @@ const STANDING_TEACHER_NAME_SELECT = {
   },
 } satisfies Prisma.Class$teachersArgs;
 
+/** Tài khoản đối tác vừa tạo cho học sinh mới; `externalId` = mã hồ sơ sẽ lưu. */
+interface NewStudentPartnerAccounts {
+  externalId: string;
+  uniojUsername: string | null;
+  moodleUsername: string | null;
+}
+
+function partnerUsernameWrite(partner: {
+  uniojUsername: string | null;
+  moodleUsername: string | null;
+}): { uniojUsername?: string; moodleUsername?: string } {
+  return {
+    ...(partner.uniojUsername ? { uniojUsername: partner.uniojUsername } : {}),
+    ...(partner.moodleUsername
+      ? { moodleUsername: partner.moodleUsername }
+      : {}),
+  };
+}
+
 @Injectable()
 export class UserService {
   private readonly logger = new Logger(UserService.name);
@@ -118,6 +140,10 @@ export class UserService {
     private readonly staffService: StaffService,
     @Optional()
     private readonly uniojStudentSync?: UniojStudentSyncService,
+    @Optional()
+    private readonly studentAccessSync?: StudentAccessSyncService,
+    @Optional()
+    private readonly moodleStudentSync?: MoodleStudentSyncService,
   ) {}
 
   private buildAvatarStoragePath(userId: string) {
@@ -476,11 +502,19 @@ export class UserService {
         nextRoleType === UserRole.staff ? (data.staffRoles ?? []) : [],
     });
 
-    // Instance IT: tạo học sinh từ trang Users cũng phải có tài khoản UNIOJ,
-    // tạo TRƯỚC khi ghi gì trên LMS (giống `createStudentUser`).
-    const unioj =
+    if (
+      nextRoleType !== UserRole.student &&
+      (data.create_unioj_account || data.create_moodle_account)
+    ) {
+      throw new BadRequestException(
+        'Chỉ tạo tài khoản OJ / Moodle cho người dùng là học sinh.',
+      );
+    }
+    // Học sinh: tài khoản đối tác đã chọn phải tạo TRƯỚC khi ghi gì trên LMS
+    // (giống `createStudentUser`).
+    const partner =
       nextRoleType === UserRole.student
-        ? await this.provisionUniojAccountForNewStudent({
+        ? await this.provisionPartnerAccountsForNewStudent({
             ...data,
             first_name: data.first_name ?? '',
             last_name: data.last_name ?? '',
@@ -488,27 +522,23 @@ export class UserService {
         : null;
 
     try {
-      return await this.createUserAfterUniojProvision(
+      return await this.createUserAfterPartnerProvision(
         data,
         nextRoleType,
-        unioj,
+        partner,
         auditActor,
         emailLinkOrigin,
       );
     } catch (error) {
-      if (unioj) {
-        this.logger.error(
-          `UNIOJ đã tạo tài khoản ${unioj.username} (external_id ${unioj.externalId}) nhưng LMS ghi hồ sơ lỗi — cần đối soát.`,
-        );
-      }
+      this.logPartnerOrphan(partner);
       throw error;
     }
   }
 
-  private async createUserAfterUniojProvision(
+  private async createUserAfterPartnerProvision(
     data: AdminCreateUserDto,
     nextRoleType: UserRole,
-    unioj: { externalId: string; username: string } | null,
+    partner: NewStudentPartnerAccounts | null,
     auditActor?: ActionHistoryActor,
     emailLinkOrigin?: PublicRequestOrigin,
   ) {
@@ -549,28 +579,25 @@ export class UserService {
         ? { emailVerified: data.emailVerified }
         : {}),
     };
-    if (unioj) {
+    if (partner) {
       await this.updateUser(roleUpdate, auditActor, {
-        newStudentProfile: {
-          id: unioj.externalId,
-          uniojUsername: unioj.username,
-        },
+        newStudentProfile: partner,
+      });
+      // User pending có sẵn hồ sơ (externalId = mã hồ sơ đó) → `updateUser` không
+      // tạo hồ sơ mới, gắn username đối tác vào hồ sơ có sẵn.
+      // Tài khoản đối tác tạo không kèm quyền: cấp quyền theo hồ sơ (outbox, cron gửi).
+      // Cùng transaction để không có hồ sơ mang username đối tác mà thiếu lệnh quyền.
+      await this.prisma.$transaction(async (tx) => {
+        await tx.studentInfo.updateMany({
+          where: { id: partner.externalId, userId: createdUser.id },
+          data: partnerUsernameWrite(partner),
+        });
+        await this.studentAccessSync?.enqueueAccessSync(tx, [
+          partner.externalId,
+        ]);
       });
     } else {
       await this.updateUser(roleUpdate, auditActor);
-    }
-
-    if (unioj) {
-      // User pending có sẵn hồ sơ (externalId = mã hồ sơ đó) → `updateUser` không
-      // tạo hồ sơ mới, gắn username UNIOJ vào hồ sơ có sẵn.
-      await this.prisma.studentInfo.updateMany({
-        where: { id: unioj.externalId, userId: createdUser.id },
-        data: { uniojUsername: unioj.username },
-      });
-      // Tài khoản UNIOJ tạo không kèm role: cấp quyền theo hồ sơ (mặc định chính thức, chưa lớp).
-      await this.uniojStudentSync?.enqueueAccessSync(this.prisma, [
-        unioj.externalId,
-      ]);
     }
 
     return response;
@@ -727,9 +754,10 @@ export class UserService {
       );
     }
 
-    // Instance IT: tạo tài khoản UNIOJ TRƯỚC khi ghi gì trên LMS — UNIOJ từ chối
-    // hoặc không trả lời thì không tạo tài khoản LMS (CONTEXT «Tài khoản UNIOJ»).
-    const unioj = await this.provisionUniojAccountForNewStudent(data);
+    // Tài khoản đối tác đã chọn (Moodle, UNIOJ) tạo TRƯỚC khi ghi gì trên LMS — bên được
+    // chọn từ chối hoặc không trả lời thì không tạo tài khoản LMS (CONTEXT «Tài khoản UNIOJ»,
+    // «Tài khoản Moodle»).
+    const partner = await this.provisionPartnerAccountsForNewStudent(data);
 
     const response =
       await this.authService.createPendingUserWithVerificationEmail(data, {
@@ -796,7 +824,7 @@ export class UserService {
             gender: data.gender,
             goal: normalizeOptionalText(data.goal),
             userId: createdUser.id,
-            ...(unioj ? { uniojUsername: unioj.username } : {}),
+            ...(partner ? partnerUsernameWrite(partner) : {}),
           };
 
           const student = createdUser.studentInfo
@@ -807,8 +835,8 @@ export class UserService {
             : await tx.studentInfo.create({
                 data: {
                   ...profileData,
-                  // Mã đã gửi sang UNIOJ làm `external_id` phải trùng mã hồ sơ.
-                  id: unioj?.externalId ?? generateStudentId(),
+                  // Mã đã gửi sang đối tác làm `external_id` phải trùng mã hồ sơ.
+                  id: partner?.externalId ?? generateStudentId(),
                 },
               });
 
@@ -874,8 +902,8 @@ export class UserService {
               studentId: student.id,
             })),
           );
-          // Instance IT: cấp quyền UNIOJ theo giai đoạn + lớp vừa xếp (outbox, cron gửi).
-          await this.uniojStudentSync?.enqueueAccessSync(tx, [student.id]);
+          // Cấp quyền đối tác (UNIOJ / Moodle) theo giai đoạn + lớp vừa xếp (outbox, cron gửi).
+          await this.studentAccessSync?.enqueueAccessSync(tx, [student.id]);
 
           if (customerCareAssignment) {
             const { staffId, profitPercent, keepExisting } =
@@ -931,11 +959,7 @@ export class UserService {
         }),
       );
     } catch (error) {
-      if (unioj) {
-        this.logger.error(
-          `UNIOJ đã tạo tài khoản ${unioj.username} (external_id ${unioj.externalId}) nhưng LMS ghi hồ sơ lỗi — cần đối soát.`,
-        );
-      }
+      this.logPartnerOrphan(partner);
       if (this.isUniqueConstraintError(error)) {
         throw new BadRequestException('Email or account handle already exists');
       }
@@ -947,23 +971,50 @@ export class UserService {
   }
 
   /**
-   * Tạo tài khoản UNIOJ cho học sinh sắp tạo (chỉ instance IT). Trả `null` ở
-   * instance khác. Mã học sinh được chốt trước để làm `external_id`: dùng lại hồ
-   * sơ đã gắn với user pending cùng email, nếu không thì sinh mã mới chưa ai dùng.
-   * Lệnh tạo là upsert theo `external_id` nên gửi lại an toàn.
+   * Tạo các tài khoản đối tác đã chọn cho học sinh sắp tạo (`create_moodle_account`,
+   * `create_unioj_account`, mặc định không). Không chọn gì → `null`. Mã học sinh được chốt
+   * trước để làm `external_id`: dùng lại hồ sơ đã gắn với user pending cùng email, nếu không
+   * thì sinh mã mới chưa ai dùng. Lệnh tạo là upsert theo `external_id` nên gửi lại an toàn.
+   *
+   * Thứ tự: kiểm tra hết (công tắc, luật username, LMS, username UNIOJ còn trống) → tạo Moodle
+   * → tạo UNIOJ. Bên nào lỗi thì dừng, không tạo tài khoản LMS.
    */
-  private async provisionUniojAccountForNewStudent(
+  private async provisionPartnerAccountsForNewStudent(
     data: Pick<
       AdminCreateStudentUserDto,
-      'accountHandle' | 'email' | 'password' | 'first_name' | 'last_name'
+      | 'accountHandle'
+      | 'email'
+      | 'password'
+      | 'first_name'
+      | 'last_name'
+      | 'create_unioj_account'
+      | 'create_moodle_account'
     > &
       Partial<Pick<AdminCreateStudentUserDto, 'province' | 'birth_year'>>,
-  ): Promise<{ externalId: string; username: string } | null> {
-    if (!this.uniojStudentSync?.enabled) return null;
+  ): Promise<NewStudentPartnerAccounts | null> {
+    const wantUnioj = data.create_unioj_account === true;
+    const wantMoodle = data.create_moodle_account === true;
+    if (!wantUnioj && !wantMoodle) return null;
     const handle = data.accountHandle;
-    this.uniojStudentSync.assertUsernameFormat(handle);
 
-    // Chặn sớm các lỗi LMS chắc chắn xảy ra, để không tạo tài khoản UNIOJ thừa.
+    if (wantUnioj) {
+      if (!this.uniojStudentSync?.enabled) {
+        throw new BadRequestException(
+          'Đồng bộ OJ đang tắt, chưa tạo được tài khoản OJ.',
+        );
+      }
+      this.uniojStudentSync.assertUsernameFormat(handle);
+    }
+    if (wantMoodle) {
+      if (!this.moodleStudentSync) {
+        throw new BadRequestException(
+          'Đồng bộ Moodle đang tắt, chưa tạo được tài khoản Moodle.',
+        );
+      }
+      this.moodleStudentSync.assertCanProvision(handle);
+    }
+
+    // Chặn sớm các lỗi LMS chắc chắn xảy ra, để không tạo tài khoản đối tác thừa.
     const [handleOwner, emailOwner] = await Promise.all([
       this.prisma.user.findUnique({
         where: { accountHandle: handle },
@@ -973,7 +1024,14 @@ export class UserService {
         where: { email: data.email },
         select: {
           emailVerified: true,
-          studentInfo: { select: { id: true } },
+          studentInfo: {
+            select: {
+              id: true,
+              uniojUsername: true,
+              uniojExternalId: true,
+              moodleUsername: true,
+            },
+          },
         },
       }),
     ]);
@@ -986,24 +1044,93 @@ export class UserService {
     if (emailOwner?.emailVerified) {
       throw new BadRequestException('Email already exists');
     }
+    // Email đang chờ xác thực nhưng hồ sơ đã gắn tài khoản đối tác: gửi lại cùng
+    // `external_id` sẽ làm đối tác đổi username + mật khẩu của tài khoản đang dùng.
+    const pendingProfile = emailOwner?.studentInfo;
+    if (
+      wantUnioj &&
+      (pendingProfile?.uniojUsername || pendingProfile?.uniojExternalId)
+    ) {
+      throw new ConflictException(
+        `Hồ sơ học sinh của email này đã liên kết tài khoản UNIOJ${pendingProfile.uniojUsername ? ` (${pendingProfile.uniojUsername})` : ''}. Bỏ chọn tạo tài khoản OJ.`,
+      );
+    }
+    if (wantMoodle && pendingProfile?.moodleUsername) {
+      throw new ConflictException(
+        `Hồ sơ học sinh của email này đã liên kết tài khoản Moodle (${pendingProfile.moodleUsername}). Bỏ chọn tạo tài khoản Moodle.`,
+      );
+    }
+    // Chọn cả hai: hỏi UNIOJ trước khi tạo Moodle, tránh Moodle tạo xong thì UNIOJ báo trùng.
+    if (wantUnioj && wantMoodle) {
+      const check = await this.uniojStudentSync!.checkUsername(handle);
+      if (!check.available) {
+        throw new BadRequestException(
+          check.message ??
+            'Tên đăng nhập đã có tài khoản UNIOJ. Chọn tên khác.',
+        );
+      }
+    }
 
     const externalId =
       emailOwner?.studentInfo?.id ?? (await this.generateUnusedStudentId());
     const fullName =
       `${data.last_name ?? ''} ${data.first_name ?? ''}`.trim() || handle;
-    const created = await this.uniojStudentSync.provisionAccount({
-      external_id: externalId,
-      username: handle,
-      password: data.password,
-      full_name: fullName,
-      province: normalizeOptionalText(data.province) ?? null,
-      birth_year: data.birth_year ?? null,
-      // Gửi email để UNIOJ không bắt học sinh nhập email ở lần đăng nhập đầu.
-      email: data.email,
-      // Quyền (role unistudent + lớp OJ) do lệnh `access` cấp ngay sau khi lưu hồ sơ.
-      role_active: false,
-    });
-    return { externalId, username: created.username || handle };
+    const result: NewStudentPartnerAccounts = {
+      externalId,
+      uniojUsername: null,
+      moodleUsername: null,
+    };
+
+    if (wantMoodle) {
+      const created = await this.moodleStudentSync!.provisionAccount({
+        external_id: externalId,
+        username: handle,
+        password: data.password,
+        full_name: fullName,
+        province: normalizeOptionalText(data.province) ?? null,
+        birth_year: data.birth_year ?? null,
+        email: data.email,
+      });
+      // Moodle lưu username chữ thường.
+      result.moodleUsername = created.username || handle.toLowerCase();
+    }
+
+    if (wantUnioj) {
+      try {
+        const created = await this.uniojStudentSync!.provisionAccount({
+          external_id: externalId,
+          username: handle,
+          password: data.password,
+          full_name: fullName,
+          province: normalizeOptionalText(data.province) ?? null,
+          birth_year: data.birth_year ?? null,
+          // Gửi email để UNIOJ không bắt học sinh nhập email ở lần đăng nhập đầu.
+          email: data.email,
+          // Quyền (role unistudent + lớp OJ) do lệnh `access` cấp ngay sau khi lưu hồ sơ.
+          role_active: false,
+        });
+        result.uniojUsername = created.username || handle;
+      } catch (error) {
+        this.logPartnerOrphan(result);
+        throw error;
+      }
+    }
+    return result;
+  }
+
+  /** Đối tác đã tạo tài khoản nhưng LMS không lưu được hồ sơ: ghi log để đối soát. */
+  private logPartnerOrphan(partner: NewStudentPartnerAccounts | null): void {
+    if (!partner) return;
+    if (partner.moodleUsername) {
+      this.logger.error(
+        `Moodle đã tạo tài khoản ${partner.moodleUsername} (external_id ${partner.externalId}) nhưng LMS chưa lưu hồ sơ — cần đối soát.`,
+      );
+    }
+    if (partner.uniojUsername) {
+      this.logger.error(
+        `UNIOJ đã tạo tài khoản ${partner.uniojUsername} (external_id ${partner.externalId}) nhưng LMS chưa lưu hồ sơ — cần đối soát.`,
+      );
+    }
   }
 
   private async generateUnusedStudentId(): Promise<string> {
@@ -1205,9 +1332,9 @@ export class UserService {
     auditActor?: ActionHistoryActor,
     /**
      * Chỉ dùng nội bộ (`createUser`): hồ sơ học sinh tự tạo phải mang đúng mã đã
-     * gửi UNIOJ làm `external_id`, kèm username UNIOJ.
+     * gửi đối tác làm `external_id`, kèm username UNIOJ / Moodle.
      */
-    options?: { newStudentProfile?: { id: string; uniojUsername: string } },
+    options?: { newStudentProfile?: NewStudentPartnerAccounts },
   ) {
     const existingUser = await this.getUserAuditSnapshot(this.prisma, data.id);
 
@@ -1326,9 +1453,10 @@ export class UserService {
           if (nextRoleType === UserRole.student && !existingUser.studentInfo) {
             const createdStudent = await tx.studentInfo.create({
               data: {
-                id: options?.newStudentProfile?.id ?? generateStudentId(),
+                id:
+                  options?.newStudentProfile?.externalId ?? generateStudentId(),
                 ...(options?.newStudentProfile
-                  ? { uniojUsername: options.newStudentProfile.uniojUsername }
+                  ? partnerUsernameWrite(options.newStudentProfile)
                   : {}),
                 fullName: this.getPreferredProfileFullName(updatedUser),
                 email: updatedUser.email,

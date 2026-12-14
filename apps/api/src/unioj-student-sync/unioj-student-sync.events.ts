@@ -1,13 +1,18 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type { Prisma } from 'generated/client';
 import {
   ClassUniojLinkMode,
   StudentLearningStage,
   StudentStatus,
 } from 'generated/enums';
+import {
+  generateUlid,
+  PARTNER_EXTERNAL_ID_PATTERN,
+  PARTNER_USERNAME_PATTERN,
+} from 'src/partner-sync/partner-sync.util';
 
 /** Luật username UNIOJ (tài liệu partner-students): chặt hơn luật account handle LMS. */
-export const UNIOJ_USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,50}$/;
+export const UNIOJ_USERNAME_PATTERN = PARTNER_USERNAME_PATTERN;
 export const UNIOJ_USERNAME_RULE =
   'Tên đăng nhập 3–50 ký tự, chỉ gồm chữ không dấu, số, dấu chấm (.), gạch dưới (_) hoặc gạch ngang (-).';
 
@@ -24,7 +29,7 @@ export function isUniojStudentSyncSwitchOn(config: {
   );
 }
 
-export const UNIOJ_EXTERNAL_ID_PATTERN = /^UNIST-[0-9a-f]{10}$/;
+export const UNIOJ_EXTERNAL_ID_PATTERN = PARTNER_EXTERNAL_ID_PATTERN;
 
 /** `external_id` UNIOJ của hồ sơ: mã riêng sau khi đổi tài khoản, không thì chính mã hồ sơ. */
 export function uniojExternalIdOf(student: {
@@ -54,23 +59,7 @@ export type UniojRoleReason =
   | 'student_deleted'
   | 'student_reactivated';
 
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-
-/** ULID 26 ký tự (48 bit thời gian + 80 bit ngẫu nhiên), dùng làm `event_id`. */
-export function generateUlid(now = Date.now()): string {
-  let time = '';
-  let t = now;
-  for (let i = 0; i < 10; i += 1) {
-    time = CROCKFORD[t % 32] + time;
-    t = Math.floor(t / 32);
-  }
-  const bytes = randomBytes(16);
-  let rand = '';
-  for (let i = 0; i < 16; i += 1) {
-    rand += CROCKFORD[bytes[i] % 32];
-  }
-  return time + rand;
-}
+export { generateUlid };
 
 type SyncTx = Pick<Prisma.TransactionClient, 'uniojStudentSyncEvent'>;
 

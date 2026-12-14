@@ -87,6 +87,9 @@ model StudentInfo {
   /// Username tài khoản UNIOJ (chỉ instance IT): bằng account handle LMS lúc tạo tài khoản, sau đó cố định.
   /// null = chưa có tài khoản UNIOJ (instance khác, học sinh tạo trước khi bật đồng bộ, hoặc chưa có tài khoản LMS).
   uniojUsername             String?                           @map("unioj_username") @db.VarChar(50)
+  /// Username Tài khoản Moodle THPTQG (chỉ instance IT), Moodle trả về (chữ thường). null = chưa có
+  /// (không chọn tạo lúc tạo tài khoản, chưa tạo sau, chưa ghép). Có giá trị = được gửi lệnh quyền Moodle.
+  moodleUsername            String?                           @map("moodle_username") @db.VarChar(50)
   /// `external_id` gửi UNIOJ cho hồ sơ này. null = dùng mã hồ sơ (`id`). Chỉ khác `id` sau khi
   /// vận hành đổi tài khoản UNIOJ đã ghép (UNIOJ không gỡ ghép được nên phải dùng mã mới).
   uniojExternalId           String?                           @unique @map("unioj_external_id") @db.VarChar(32)

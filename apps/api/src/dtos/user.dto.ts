@@ -128,6 +128,24 @@ export class AdminCreateUserDto {
   @Type(() => Boolean)
   @IsBoolean()
   emailVerified?: boolean;
+
+  @ApiPropertyOptional({
+    example: false,
+    description:
+      'Instance IT: tạo kèm tài khoản UNIOJ (username = account handle, cùng mật khẩu). Mặc định không. Đồng bộ OJ tắt mà gửi true → 400.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  create_unioj_account?: boolean;
+
+  @ApiPropertyOptional({
+    example: false,
+    description:
+      'Instance IT: tạo kèm tài khoản Moodle THPTQG (username = account handle, cùng mật khẩu). Mặc định không. Đồng bộ Moodle tắt mà gửi true → 400.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  create_moodle_account?: boolean;
 }
 
 export class AdminCreateStudentUserDto extends CreateUserDto {
@@ -221,6 +239,24 @@ export class AdminCreateStudentUserDto extends CreateUserDto {
   @Type(() => Boolean)
   @IsBoolean()
   emailVerified?: boolean;
+
+  @ApiPropertyOptional({
+    example: false,
+    description:
+      'Instance IT: tạo kèm tài khoản UNIOJ (username = account handle, cùng mật khẩu). Mặc định không. Đồng bộ OJ tắt mà gửi true → 400.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  create_unioj_account?: boolean;
+
+  @ApiPropertyOptional({
+    example: false,
+    description:
+      'Instance IT: tạo kèm tài khoản Moodle THPTQG (username = account handle, cùng mật khẩu). Mặc định không. Đồng bộ Moodle tắt mà gửi true → 400.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  create_moodle_account?: boolean;
 }
 
 /**

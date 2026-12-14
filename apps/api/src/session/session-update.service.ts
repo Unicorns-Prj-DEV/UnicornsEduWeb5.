@@ -1185,8 +1185,16 @@ export class SessionUpdateService {
             );
           });
 
-          const uniqueAttendanceStudentIds = new Set(nextAttendanceStudentIds);
-          if (studentClasses.length !== uniqueAttendanceStudentIds.size) {
+          // HS đã có điểm danh ở buổi (cùng lớp) được giữ dù nay đã rời lớp.
+          const isSameClass = nextClassId === existingSession.classId;
+          const hasStudentOutsideClass = Array.from(
+            new Set(nextAttendanceStudentIds),
+          ).some(
+            (studentId) =>
+              !studentTuitionFeeByStudentId.has(studentId) &&
+              !(isSameClass && existingAttendanceByStudentId.has(studentId)),
+          );
+          if (hasStudentOutsideClass) {
             throw new BadRequestException(
               'attendance chỉ được phép chứa học sinh thuộc lớp học hiện tại.',
             );
@@ -1257,9 +1265,20 @@ export class SessionUpdateService {
               const existingAttendance = existingAttendanceByStudentId.get(
                 attendanceItem.studentId,
               );
-              const defaultTuitionFee =
-                studentTuitionFeeByStudentId.get(attendanceItem.studentId) ??
-                null;
+              // HS đã rời lớp (không còn student_class active) không có học phí
+              // mặc định: giữ học phí đã ghi của buổi thay vì coi là chưa cấu
+              // hình (tránh hoàn tiền nhầm khi sửa buổi cũ mà payload bỏ tuitionFee).
+              const defaultTuitionFee = studentTuitionFeeByStudentId.has(
+                attendanceItem.studentId,
+              )
+                ? (studentTuitionFeeByStudentId.get(attendanceItem.studentId) ??
+                  null)
+                : nextClassId === existingSession.classId
+                  ? (toBaseTuitionFee(
+                      attendanceItem.studentId,
+                      existingAttendance?.tuitionFee ?? null,
+                    ) ?? null)
+                  : null;
               const oneTimeAlreadyCharged = oneTimeAlreadyChargedStudentIds.has(
                 attendanceItem.studentId,
               );
@@ -1979,7 +1998,12 @@ export class SessionUpdateService {
         await this.sessionRosterService.assertAttendanceStudentsBelongToClass(
           existingSession.classId,
           data.attendance.map((attendanceItem) => attendanceItem.studentId),
-          { blockCount: existingSession.snapshotBlockCount },
+          {
+            blockCount: existingSession.snapshotBlockCount,
+            allowInactiveStudentIds: existingSession.attendance.map(
+              (attendanceItem) => attendanceItem.studentId,
+            ),
+          },
         );
       const existingAttendanceByStudentId = new Map(
         existingSession.attendance.map((attendanceItem) => [
@@ -2119,7 +2143,12 @@ export class SessionUpdateService {
           await this.sessionRosterService.assertAttendanceStudentsBelongToClass(
             existingSession.classId,
             existingSession.attendance.map((row) => row.studentId),
-            { blockCount: existingSession.snapshotBlockCount },
+            {
+              blockCount: existingSession.snapshotBlockCount,
+              allowInactiveStudentIds: existingSession.attendance.map(
+                (row) => row.studentId,
+              ),
+            },
           );
         // Payload attendance thay toàn bộ điểm danh → gửi lại đủ học sinh, giữ
         // ghi chú + nhận xét; học phí tính lại theo trạng thái mới.

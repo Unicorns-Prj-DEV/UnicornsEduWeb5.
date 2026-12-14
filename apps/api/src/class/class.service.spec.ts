@@ -2564,11 +2564,7 @@ describe('ClassService', () => {
 
     it('rejects an empty pay update instead of writing an empty audit', async () => {
       await expect(
-        service.updateClassTeacherPay(
-          'class-1',
-          {},
-          { lockedTeacherId: 'manager-1' },
-        ),
+        service.updateClassTeacherPay('class-1', {}),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(mockPrisma.$transaction).not.toHaveBeenCalled();
     });
@@ -2587,7 +2583,6 @@ describe('ClassService', () => {
             },
           ],
         },
-        { lockedTeacherId: 'manager-1' },
         { userId: 'training-user', roleType: UserRole.staff },
       );
 
@@ -2616,117 +2611,40 @@ describe('ClassService', () => {
       );
     });
 
-    it('rejects editing the locked (self) teacher row', async () => {
-      await expect(
-        service.updateClassTeacherPay(
-          'class-1',
-          { teachers: [{ teacher_id: 'manager-1', custom_allowance: 1 }] },
-          { lockedTeacherId: 'manager-1' },
-        ),
-      ).rejects.toBeInstanceOf(ForbiddenException);
-      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
-    });
+    // Đã bỏ luật #276/#277: Quản lý lớp sửa được dòng lương của chính mình.
+    it('lets the class manager edit their own teacher row', async () => {
+      await service.updateClassTeacherPay('class-1', {
+        teachers: [{ teacher_id: 'manager-1', custom_allowance: 150000 }],
+      });
 
-    it('allows class defaults the teaching manager does not inherit (custom allowance/scale)', async () => {
-      await service.updateClassTeacherPay(
-        'class-1',
-        { allowance_per_session_per_student: 100000, scale_amount: 5000 },
-        { lockedTeacherId: 'manager-1' },
+      expect(mockTx.classTeacher.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            classId_teacherId: { classId: 'class-1', teacherId: 'manager-1' },
+          },
+        }),
       );
-
-      expect(mockTx.class.update).toHaveBeenCalled();
-      expect(mockTx.classTeacher.update).not.toHaveBeenCalled();
     });
 
-    // #276: mức mặc định lớp mà dòng của Quản lý lớp đang kế thừa = lương của chính mình.
     it.each([
       [{ allowance_per_session_per_student: 100000 }],
       [{ scale_amount: 5000 }],
       [{ max_allowance_per_session: 300000 }],
     ])(
-      'rejects class default %p inherited by the teaching manager',
+      'lets the teaching manager change class default %p they inherit',
       async (dto) => {
         mockPrisma.class.findUnique.mockResolvedValue({
           id: 'class-1',
           teachers: [
-            {
-              teacherId: 'manager-1',
-              operatingDeductionRatePercent: 0,
-              customAllowance: null,
-              customAllowancePerSession: null,
-              customScaleAmount: null,
-              status: 'active',
-            },
+            { teacherId: 'manager-1', operatingDeductionRatePercent: 0 },
           ],
         });
 
-        await expect(
-          service.updateClassTeacherPay('class-1', dto, {
-            lockedTeacherId: 'manager-1',
-          }),
-        ).rejects.toBeInstanceOf(ForbiddenException);
-        expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+        await service.updateClassTeacherPay('class-1', dto);
+
+        expect(mockTx.class.update).toHaveBeenCalled();
       },
     );
-
-    it('rejects the pay cap even when the teaching manager has custom pay', async () => {
-      await expect(
-        service.updateClassTeacherPay(
-          'class-1',
-          { max_allowance_per_session: 300000 },
-          { lockedTeacherId: 'manager-1' },
-        ),
-      ).rejects.toBeInstanceOf(ForbiddenException);
-    });
-
-    it('allows any class default when the manager does not teach (or stopped teaching) the class', async () => {
-      mockPrisma.class.findUnique.mockResolvedValue({
-        id: 'class-1',
-        teachers: [
-          {
-            teacherId: 'teacher-1',
-            operatingDeductionRatePercent: 5,
-            customAllowance: null,
-            customAllowancePerSession: null,
-            customScaleAmount: null,
-            status: 'active',
-          },
-          {
-            teacherId: 'manager-1',
-            operatingDeductionRatePercent: 0,
-            customAllowance: null,
-            customAllowancePerSession: null,
-            customScaleAmount: null,
-            status: 'inactive',
-          },
-        ],
-      });
-
-      await service.updateClassTeacherPay(
-        'class-1',
-        {
-          allowance_per_session_per_student: 100000,
-          max_allowance_per_session: 300000,
-          scale_amount: 5000,
-        },
-        { lockedTeacherId: 'manager-1' },
-      );
-
-      expect(mockTx.class.update).toHaveBeenCalled();
-    });
-
-    it('lets Admin (no locked teacher) change every class default', async () => {
-      await service.updateClassTeacherPay(
-        'class-1',
-        {
-          max_allowance_per_session: 300000,
-          teachers: [{ teacher_id: 'manager-1', custom_allowance: 1 }],
-        },
-        { lockedTeacherId: null },
-      );
-
-      expect(mockTx.classTeacher.update).toHaveBeenCalled();
-    });
 
     it('rejects teachers not assigned to the class', async () => {
       await expect(

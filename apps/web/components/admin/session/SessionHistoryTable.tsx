@@ -29,6 +29,7 @@ type SessionAttendanceRecordWithStudent = SessionAttendanceRecord & {
 };
 import { ClassDetail } from "@/dtos/class.dto";
 import { formatCurrency } from "@/lib/class.helpers";
+import { appendLeftClassAttendance } from "@/lib/session-attendance-roster";
 import {
   isNonNegativeMoneyInput,
   moneyInputInitialFromNumber,
@@ -210,6 +211,7 @@ type AttendanceFormItem = {
   review: StudentReviewFormValue;
   tuitionFee: string;
   defaultTuitionFee: number | null;
+  leftClass?: boolean;
 };
 
 function mapSessionAttendanceToFormItems(
@@ -1211,7 +1213,14 @@ export default function SessionHistoryTable({
           };
         });
 
-        setAttendanceItems(merged);
+        // HS đã rời lớp sau buổi này: vẫn phải nằm trong form, nếu không
+        // payload thiếu HS → backend xoá điểm danh + hoàn học phí + giảm trợ cấp.
+        setAttendanceItems(
+          appendLeftClassAttendance(
+            merged,
+            mapSessionAttendanceToFormItems(existingAttendance),
+          ),
+        );
       })
       .catch(() => {
         // Keep seeded session attendance so allowance formula stays accurate.

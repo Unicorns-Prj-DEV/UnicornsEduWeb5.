@@ -958,6 +958,68 @@ describe('SessionUpdateService', () => {
       expect(newRow.create.customerCareStaffId).toBe('care-new');
     });
 
+    it('giữ học phí đã ghi của HS đã rời lớp khi payload bỏ tuitionFee', async () => {
+      const upsert = extraTx();
+      // student-2 đã rời lớp sau buổi: không còn student_class active.
+      (
+        mockPrisma as unknown as {
+          studentClass: { findMany: jest.Mock };
+        }
+      ).studentClass.findMany.mockResolvedValue([
+        {
+          studentId: 'student-1',
+          customStudentTuitionPerSession: 200000,
+          class: { pricingMode: null, studentTuitionPerSession: 200000 },
+        },
+      ]);
+      const row = (id: string, studentId: string, tuitionFee: number) => ({
+        id,
+        studentId,
+        status: AttendanceStatus.excused,
+        tuitionFee,
+        customerCareStaffId: null,
+        customerCareCoef: null,
+        customerCarePaymentStatus: null,
+        saleCsHeadStaffId: null,
+        saleCsHeadPaymentStatus: null,
+        transactionId: null,
+      });
+      mockPrisma.session.findUnique.mockResolvedValue({
+        id: 'session-1',
+        classId: 'class-1',
+        teacherId: 'teacher-1',
+        date: new Date('2026-12-01T00:00:00.000Z'),
+        teacherPaymentStatus: SessionPaymentStatus.unpaid,
+        class: { name: 'ADVANCED 14' },
+        attendance: [
+          row('att-1', 'student-1', 200000),
+          row('att-2', 'student-2', 183750),
+        ],
+      });
+
+      await service.updateSession({
+        id: 'session-1',
+        attendance: [
+          {
+            studentId: 'student-1',
+            status: AttendanceStatus.excused,
+            notes: 'Ốm',
+          },
+          {
+            studentId: 'student-2',
+            status: AttendanceStatus.excused,
+            notes: 'Ốm',
+          },
+        ],
+      });
+
+      const byStudent = new Map(
+        upsert.mock.calls.map(([args]) => [args.create.studentId, args]),
+      );
+      expect(byStudent.get('student-2').create.tuitionFee).toBe(183750);
+      expect(byStudent.get('student-1').create.tuitionFee).toBe(200000);
+    });
+
     it('chụp lại CSKH khi dòng cũ đổi từ vắng (không tính phí) sang vắng có phép (tính phí)', async () => {
       const upsert = extraTx();
       mockPrisma.session.findUnique.mockResolvedValue({

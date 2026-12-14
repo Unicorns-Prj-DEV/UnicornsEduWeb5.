@@ -63,6 +63,29 @@
 >
 > Tài khoản thử: `qa.stg.e2e702040` (`UNIST-64b51825bd`, đã xoá phía LMS, trên staging không role, không lớp). Không kiểm được trên staging: org Test mặc định `25-testdauvao` (áp cho mọi base URL trừ staging, kể cả IP nội bộ prod `http://192.168.160.51`; có unit test).
 
+> **Chạy lại toàn luồng 13/12/2026** (nhánh Moodle THPTQG: tạo OJ thành tuỳ chọn, endpoint tạo tài khoản sau; LMS local → `https://dev.uniedu.vn`, công tắc bật, Moodle tắt; gọi API bằng script): **đạt toàn bộ**, mọi lệnh outbox `done` ở lần gửi đầu (lệnh trung gian bị thay thế đúng thiết kế), log API không chứa mật khẩu.
+>
+> | # | Thao tác trên LMS | Kết quả / ảnh chụp gửi đi | Org trên staging |
+> |---|---|---|---|
+> | 0 | `GET /unioj-student-sync/status`; username-check tên mới / `qa.stg.e2e0812` | `{enabled:true, linkAvailable:true}`; dùng được / đã có | — |
+> | 1 | Tạo học sinh **không** chọn OJ | không `unioj_username`, không lệnh, staging `404` | — |
+> | 2 | Tạo học sinh chọn OJ, giai đoạn test | tạo `role_active:false` → `false, [22]` | [22] |
+> | 3 | → Học thử | `true, []` | [5] |
+> | 4 | → Chính thức + lớp PRE-HSG | `false, [18]` | [18] |
+> | 5 | Thêm lớp role | `true, [18]` | [18, 5] |
+> | 6 | Chỉ còn Combo PRE | `false, [17, 18]` | [17, 18] |
+> | 7 | → Nghỉ học / → Đang học lại | `false, [], leave_all` / `true, []` | [] / [5] |
+> | 8 | `POST /student/:id/unioj-account` cho học sinh bước 1; gọi lại | `201` + `true, []`; lần 2 `409` | [5] |
+> | 9 | Tạo học sinh với username đã có trên OJ | `400`, không tạo tài khoản LMS | — |
+> | 10 | `PUT /student/:id/unioj-link` sang tài khoản đã gắn học sinh khác | `409` (nhánh đổi thành công không đổi code, đã nghiệm thu 10/12) | — |
+> | 11 | **CSKH** tạo học sinh chọn OJ (học thử) | CSKH tự thành người chăm sóc; `true, []` | [5] |
+> | 12 | Admin tạo lại cùng email đang chờ xác thực, chọn OJ, handle khác | `409` (fix 13/12), tài khoản OJ giữ nguyên username | — |
+> | 13 | Tạo học sinh chính thức có lớp PRE-VOI ngay lúc tạo | `false, [17]` | [17] |
+> | 14 | Xoá học sinh (4 em) | `false, [], leave_all` | [] |
+> | 15 | Công tắc tắt (env gốc) | status `{enabled:false, linkAvailable:true}`; tạo kèm OJ → `400` | — |
+>
+> Tài khoản thử còn trên staging (đã xoá phía LMS, không role, không lớp): `lmse2e1312a`, `lmse2e1312b`, `lmse2e1312d`, `lmse2e1312f`.
+
 ## 8.1 Quy trình nghiệp vụ (đã chốt với vận hành)
 
 LMS thêm **giai đoạn học** cho học sinh (`test` / `trial` / `official`) và **cách liên kết OJ** cho từng lớp. Kết quả mong muốn trên UNIOJ:

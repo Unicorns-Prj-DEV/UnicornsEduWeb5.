@@ -38,6 +38,50 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 - **Test:** jest `practice-lesson-scoring`, `split-total-points`, `attempt.service`; vitest `lesson-scoring`.
 - **Docs:** ADR `docs/adr/2026-12-11-jp-custom-lesson-points.md`, `Database Schema.md`, `api/courses.md`, `Hướng dẫn LMS JP.md`, `CONTEXT.md`.
 
+### Added: đồng bộ học sinh LMS → Moodle THPTQG (instance IT, 13/12)
+
+- **Tài khoản Moodle** (`tinthpt.uniedu.vn`): tạo lúc tạo học sinh (checkbox «Tạo tài khoản Moodle», mặc định không chọn), tạo sau trên hồ sơ (`POST /student/:id/moodle-account`, mật khẩu tạm do người tạo gõ, không lưu), hoặc ghép tài khoản tạo tay (`POST /student/:id/moodle-link`). Quyền: Admin, Trưởng phòng Sale & CSKH, CSKH với học sinh mình chăm sóc.
+- **Liên kết Moodle** của khoá (`courses.moodle_course_urls`, chỉ Admin sửa ở popup sửa khoá). **Quyền Moodle**: học thử/chính thức vào hợp khoá Moodle của các khoá có lớp đang học; học sinh test `[]`; nghỉ học/xoá hồ sơ treo mọi ghi danh.
+- Outbox riêng `moodle_student_sync_events` + cron mỗi phút; dispatcher `StudentAccessSyncService` ghi lệnh cho UNIOJ và Moodle cùng transaction (ADR `2026-12-13-moodle-student-sync-separate-outbox`). Badge hồ sơ «Chưa đồng bộ Moodle» (chờ > 30 phút) / «Lỗi đồng bộ Moodle».
+- Endpoint mới: `GET /moodle-student-sync/status`, `GET /moodle-student-sync/username-check`, `GET /unioj-student-sync/status`, `POST /student/:id/unioj-account`.
+- Env: `MOODLE_API_BASE`, `MOODLE_API_KEY`, `MOODLE_STUDENT_SYNC_ENABLED` (mặc định `false`). Migration `20261213090000_moodle_student_sync`.
+
+### Fixed: chặn ghi đè tài khoản đối tác khi tạo học sinh (13/12)
+
+- `POST /users/student`, `POST /users` (role student): email đang chờ xác thực mà hồ sơ học sinh đã gắn UNIOJ (`uniojUsername` / `uniojExternalId`) hoặc Moodle → chọn tạo tài khoản bên đó trả `409`, không gửi lại `external_id` cũ (trước đây UNIOJ/Moodle upsert theo `external_id` → đổi username + mật khẩu tài khoản đang dùng). Ghi username đối tác + lệnh quyền OJ nay cùng một transaction.
+- `POST /student/:id/unioj-account`, `POST /student/:id/moodle-account`: lệnh thứ hai tới khi lệnh đầu còn chờ đối tác → `409` (trước đây lệnh sau ghi đè mật khẩu tạm của lệnh đầu). Khoá trong tiến trình — prod chạy một container API.
+- Nghiệm thu lại toàn luồng UNIOJ trên staging: `docs/api/unioj-student-sync-request-dot2.md` §8.0 (13/12/2026).
+
+### Changed: tạo tài khoản UNIOJ khi tạo học sinh thành tuỳ chọn (13/12)
+
+- `POST /users/student`, `POST /users` (role student): chỉ tạo tài khoản UNIOJ khi `create_unioj_account: true` (checkbox «Tạo tài khoản OJ», mặc định không chọn). Chọn kèm Moodle → kiểm tra username UNIOJ, tạo Moodle, rồi tạo UNIOJ. Bên nào lỗi → không tạo tài khoản LMS.
+- **Web:** fieldset «Tài khoản hệ thống khác» (`PartnerAccountOptionsFields`, dùng chung cho `/admin/users`, trang Học sinh, `/staff/customer-care-detail`) đổi checkbox thành **công tắc (Switch) bật/tắt** «Tạo tài khoản OJ» / «Tạo tài khoản Moodle», mặc định tắt. Công tắc hiện trên mọi instance IT (`linkAvailable` của `GET /unioj-student-sync/status`, `GET /moodle-student-sync/status`); đồng bộ chưa bật trên server (`enabled: false`) → công tắc khoá kèm ghi chú, thay vì ẩn hẳn như trước. Hook mới `useUniojStudentSyncStatus` trả `{ enabled, linkAvailable }`.
+
+### Changed: gộp Trạng thái + Giai đoạn học trong popup sửa học sinh (instance IT, 13/12)
+
+- Popup **Chỉnh sửa hồ sơ học sinh** trên instance IT chỉ còn một select **Trạng thái**: Học sinh test → Học thử → Học chính thức → Nghỉ học (trước đây có hai select «Trạng thái» và «Giai đoạn học» cạnh nhau). Không đổi DB/API: chọn giai đoạn = `status active` + `learning_stage`; chọn Nghỉ học = `status inactive`, giữ giai đoạn đã lưu. JP/ENG/Lý giữ select Đang học / Nghỉ học. Badge giai đoạn trên trang chi tiết ẩn khi học sinh nghỉ. Helper `lib/student-lifecycle.ts` + test.
+
+### Changed: nút «Tạo học sinh» trên trang Học sinh cho Admin (13/12)
+
+- `/admin/students` (Admin) giờ có nút **Tạo học sinh** ở header, mở `CreateCustomerCareStudentPopup variant="saleCsHead"` (tuỳ chọn gán Người chăm sóc, kèm công tắc OJ/Moodle). Trước đây `canCreateStudent` chỉ bật cho Trưởng phòng Sale & CSKH. `resolveStudentAdminCapabilities`: `canCreateStudent = Admin || Trưởng phòng || CSKH` (khớp quyền `POST /users/student`), cờ mới `createStudentVariant` (`saleCsHead` cho Admin/Trưởng phòng, `customerCare` cho CSKH thuần). CSKH vẫn tạo học sinh ở `/staff/customer-care-detail` (không vào được danh sách `/staff/students`), cùng popup nên có đủ công tắc OJ/Moodle. Test: `admin-shell-access.test.ts`.
+
+### Fixed: ô lương từng gia sư trông như bị khoá (13/12)
+
+- Popup «Chỉnh sửa Gia sư & lương» (`ManagedClassTeachersPopup`, `EditClassTeachersPopup`): ô trợ cấp / scale của gia sư chưa có lương riêng trước đây lấy **số** của mức lớp (vd `180.000`) làm placeholder → nhất là ở dark mode trông như giá trị đã nhập, Backspace không xoá được nên người dùng tưởng ô bị khoá (báo lỗi của Quản lý lớp). Placeholder đổi thành chữ nghiêng «Theo lớp» (mức lớp vẫn hiện ở mục «Mức mặc định của lớp»); placeholder các ô tiền khác (vd «Không trần») cũng in nghiêng. Không đổi logic lưu.
+
+### Changed: Quản lý lớp / Trưởng ban sửa được lương của chính mình theo lớp (13/12)
+
+- **Bỏ khoá «không tự chỉnh lương của chính mình» (#276/#277) ở `PATCH /staff-ops/classes/:id/teacher-pay`.** Quản lý lớp kiêm gia sư phải nhờ Admin mỗi lần đổi mức lớp (ô trợ cấp / scale / trần bị khoá vì đang kế thừa) và không sửa được dòng của mình. Giờ gửi được dòng `teachers` của chính mình và mọi mức mặc định lớp. Xoá `apps/api/src/class/class-teacher-pay-policy.ts`; `ClassService.updateClassTeacherPay(id, dto, auditActor?)` bỏ tham số `lockedTeacherId`; controller vẫn kiểm quyền theo lớp (`resolveClassTeacherManagerScope`).
+- Giữ nguyên: không tự thêm / cho nghỉ chính mình (`403`); Luật 1 (#265) ở các đường khác (`PATCH /class/:id/teacher-compensation`, thưởng, trợ cấp, buổi…).
+- Web: `ManagedClassTeachersPopup` mở 3 ô mức lớp + ô lương dòng «(bạn)»; `EditClassTeachersPopup` (`variant="trainingHead"`) mở ô lương dòng của mình (vẫn ẩn nút bỏ); `EditClassBasicInfoPopup` bỏ khoá 3 ô tiền. Xoá `lib/class-teacher-own-pay.ts` (+ test).
+
+### Fix: sửa buổi cũ làm mất điểm danh HS đã rời lớp (10/12)
+
+- **Lỗi:** form sửa buổi chỉ dựng điểm danh từ HS **đang học** của lớp. HS đã rời lớp sau buổi (vd ADVANCED 14 buổi 01/12: Nhật, Quân) biến mất khỏi form → payload thiếu → backend xoá dòng điểm danh, hoàn học phí và giảm trợ cấp gia sư. Đường staff-ops / Trưởng ban Đào tạo / admin còn trả `400` «attendance chỉ được phép chứa học sinh thuộc lớp học hiện tại.» nếu gửi HS đã rời lớp.
+- **Web:** `SessionHistoryTable` gộp thêm điểm danh sẵn có của HS đã rời lớp (`appendLeftClassAttendance`, `apps/web/lib/session-attendance-roster.ts`), thẻ HS có badge **Đã rời lớp**.
+- **API:** sửa buổi (cùng lớp) chấp nhận HS đã có điểm danh trên buổi dù `student_classes` không còn `active` (`SessionRosterService.assertAttendanceStudentsBelongToClass` option `allowInactiveStudentIds`; check tương ứng trong `updateSession`). HS đó không có học phí mặc định → giữ `attendance.tuition_fee` đã ghi khi payload bỏ `tuitionFee`. HS chưa từng có trên buổi vẫn bị chặn như cũ.
+- **Test:** jest `session-roster.service`, `session-update.service`; vitest `session-attendance-roster`.
+
 ### UNIOJ: ghép hàng loạt học sinh đang học với tài khoản OJ cùng tên (10/12)
 
 - **Lý do:** luật vận hành username OJ = account handle LMS; nhiều em đang học đã có tài khoản OJ đúng tên nhưng chưa gắn `external_id`, ghép tay từng hồ sơ quá lâu.

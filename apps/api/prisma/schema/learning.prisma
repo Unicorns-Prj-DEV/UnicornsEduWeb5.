@@ -197,6 +197,9 @@ model Course {
   /// Liên kết UNIOJ (instance IT). Tắt (vd khoá THPTQG) thì mọi lớp của khoá không gán role,
   /// không thêm vào lớp OJ — Liên kết OJ của từng lớp bị bỏ qua.
   uniojLinked         Boolean                  @default(true) @map("unioj_linked")
+  /// Liên kết Moodle (của khoá), instance IT: link khoá Moodle THPTQG `…/course/view.php?id=N`.
+  /// Học sinh Học thử / chính thức đang học một lớp của khoá được vào các khoá Moodle này. Độc lập với `uniojLinked`.
+  moodleCourseUrls    String[]                 @default([]) @map("moodle_course_urls")
   createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
   classes             Class[]

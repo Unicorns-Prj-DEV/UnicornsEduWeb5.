@@ -19,6 +19,8 @@ export type CourseWorkspaceCapabilities = {
   canChangeCourseSaleMode: boolean;
   /** Bật/tắt "Liên kết OJ" của khoá (instance IT): chỉ admin/trợ lí (BE chặn trưởng ban Chuyên môn). */
   canChangeCourseUniojLink: boolean;
+  /** Instance IT: sửa Liên kết Moodle của khoá — chỉ Admin. */
+  canChangeCourseMoodleLink: boolean;
   canViewContentTab: boolean;
   canMutateContent: boolean;
   canViewQuestionTab: boolean;
@@ -90,6 +92,7 @@ export function resolveCourseWorkspaceCapabilities(
     canMutateCourses: andShell(profileCanMutateCourses, allowedOnThisShell),
     canChangeCourseSaleMode: andShell(isFullAdmin, allowedOnThisShell),
     canChangeCourseUniojLink: andShell(isFullAdmin, allowedOnThisShell),
+    canChangeCourseMoodleLink: andShell(isFullAdmin, allowedOnThisShell),
     canViewContentTab,
     canMutateContent: canViewContentTab,
     canViewQuestionTab,

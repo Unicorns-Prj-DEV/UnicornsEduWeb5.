@@ -128,7 +128,9 @@ function EditClassTeachersDialog({
   onSaved,
 }: Omit<Props, "open">) {
   const isTrainingHead = variant === "trainingHead";
-  const lockedTeacherId = isTrainingHead ? actorStaffId || null : null;
+  // Trưởng ban không tự thêm / bỏ chính mình (backend 403); lương dòng của mình
+  // thì sửa được (đã bỏ khoá #277 — 13/12/2026).
+  const selfTeacherId = isTrainingHead ? actorStaffId || null : null;
   // Lớp đã kết thúc: backend chặn thêm / bỏ gia sư → chỉ còn giao Quản lý lớp.
   const rosterLocked = isTrainingHead && classDetail.status === "ended";
   const queryClient = useQueryClient();
@@ -274,7 +276,6 @@ function EditClassTeachersDialog({
 
     const payItems: StaffOpsClassTeacherPayItem[] = [];
     for (const t of selectedTeachers) {
-      if (t.id === lockedTeacherId) continue;
       const rate = normalizeOperatingDeductionRatePercent(t.operatingDeductionRatePercent);
       const initial = initialById.get(t.id);
       // Gia sư mới thêm: backend đặt % vận hành = 0.
@@ -411,7 +412,7 @@ function EditClassTeachersDialog({
   const staffList: ReadonlyArray<{ id: string; fullName?: string | null }> =
     (isTrainingHead ? tutorSearchResult?.data : staffSearchResult?.data) ?? [];
   const availableStaff = staffList.filter(
-    (s) => s.id !== lockedTeacherId && !selectedTeachers.some((t) => t.id === s.id),
+    (s) => s.id !== selfTeacherId && !selectedTeachers.some((t) => t.id === s.id),
   );
   const trainingStaffOptions = (trainingManagerSearchResult ?? []).map(
     (staff) => ({
@@ -487,11 +488,11 @@ function EditClassTeachersDialog({
           </p>
           <div className="space-y-3">
             {selectedTeachers.map((t) => {
-              const rowLocked = rosterLocked || t.id === lockedTeacherId;
+              const canRemove = !rosterLocked && t.id !== selfTeacherId;
               return (
               <fieldset
                 key={t.id}
-                disabled={rowLocked}
+                disabled={rosterLocked}
                 className="min-w-0 rounded-2xl border border-border-default bg-bg-surface p-3 shadow-sm disabled:opacity-80"
               >
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(6.5rem,7.5rem)_auto]">
@@ -539,14 +540,8 @@ function EditClassTeachersDialog({
                               ),
                             );
                           }}
-                          placeholder={
-                            classDetail.allowancePerSessionPerStudent == null
-                              ? ""
-                              : moneyInputInitialFromNumber(
-                                  classDetail.allowancePerSessionPerStudent,
-                                )
-                          }
-                          className="min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:text-text-muted"
+                          placeholder="Theo lớp"
+                          className="min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:font-normal placeholder:italic placeholder:text-text-muted"
                         />
                         <span className="shrink-0 text-xs font-medium text-text-muted">VNĐ</span>
                       </div>
@@ -590,8 +585,8 @@ function EditClassTeachersDialog({
                               ),
                             );
                           }}
-                          placeholder={moneyInputInitialFromNumber(classDetail.scaleAmount ?? 0)}
-                          className="min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:text-text-muted"
+                          placeholder="Theo lớp"
+                          className="min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:font-normal placeholder:italic placeholder:text-text-muted"
                         />
                         <span className="shrink-0 text-xs font-medium text-text-muted">VNĐ</span>
                       </div>
@@ -647,7 +642,7 @@ function EditClassTeachersDialog({
                       </div>
                     </div>
                   </label>
-                  {rowLocked ? null : (
+                  {!canRemove ? null : (
                   <button
                     type="button"
                     onClick={() => setSelectedTeachers((prev) => prev.filter((x) => x.id !== t.id))}
@@ -661,11 +656,9 @@ function EditClassTeachersDialog({
                   )}
                 </div>
                 <p className="mt-2 text-xs text-text-muted sm:text-right">
-                  {t.id === lockedTeacherId
-                    ? "Không sửa được lương của chính mình."
-                    : defaultAllowanceLabel
-                      ? `Để trống để dùng ${defaultAllowanceLabel}.`
-                      : "Để trống để dùng trợ cấp mặc định của lớp."}
+                  {defaultAllowanceLabel
+                    ? `Để trống để dùng ${defaultAllowanceLabel}.`
+                    : "Để trống để dùng trợ cấp mặc định của lớp."}
                 </p>
               </fieldset>
               );
