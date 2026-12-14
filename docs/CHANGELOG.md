@@ -21,6 +21,10 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Added: tên đăng nhập mặc định khi tạo học sinh (14/12)
+
+- Popup «Tạo học sinh» (Admin, Trưởng phòng Sale & CSKH, CSKH) tự điền «Tên đăng nhập» = Tên + viết tắt họ đệm + viết tắt tỉnh + năm sinh, bỏ dấu (Vũ Minh Phương – Vũng Tàu – 2006 → `PhuongVMVT2006`). Gõ tay thì giữ, xoá trống thì tự điền lại. `suggestStudentAccountHandle` trong `apps/web/lib/account-handle.ts`.
+
 ### Fixed: JP — sửa câu / ý trong tiết thực hành mất kỹ năng (14/12)
 
 - `GET /lessons/:id/questions` không trả `question.skills` → form «Sửa câu hỏi» mở từ màn xếp đề (câu lẻ và ý của câu lớn) không chọn sẵn kỹ năng, bấm Lưu báo «Chọn ít nhất một kỹ năng». `LINK_INCLUDE` thêm `skills`; DTO `QuestionLinkResponseDto.question` / `QuestionLinkQuestion` có `skills`.
