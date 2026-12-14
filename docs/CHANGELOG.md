@@ -21,6 +21,12 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Added: Trưởng phòng Sale & CSKH / Trưởng ban Đào tạo chỉnh thưởng/phạt cấp dưới (14/12)
+
+- API: `POST/PATCH/DELETE /sale-cs-team/members/:staffId/bonuses[/:bonusId]` và `/training/tutors/:id/bonuses[/:bonusId]`. Phạm vi = nhân sự dưới cấp (không phải mình / Admin / người mang role trưởng). Số âm = phạt; luôn «Chờ thanh toán»; khoản đã thanh toán chỉ Admin / Kế toán chi sửa (403). Logic chung `BonusService.createManagedBonus/updateManagedBonus/deleteManagedBonus`, có `action_history`.
+- Cờ `permissions.canManageBonuses` (Sale & CSKH) và `management.permissions.canManageBonuses` (Đào tạo).
+- Web `/staff/staffs/:id`: card «Thưởng tháng» có nút + và form `StaffBonusFormDialog` khi có cờ; `StaffBonusCard` thêm `isRowDeletable` ẩn nút xoá ở dòng đã thanh toán.
+
 ### Added: tên đăng nhập mặc định khi tạo học sinh (14/12)
 
 - Popup «Tạo học sinh» (Admin, Trưởng phòng Sale & CSKH, CSKH) tự điền «Tên đăng nhập» = Tên + viết tắt họ đệm + viết tắt tỉnh + năm sinh, bỏ dấu (Vũ Minh Phương – Vũng Tàu – 2006 → `PhuongVMVT2006`). Gõ tay thì giữ, xoá trống thì tự điền lại. `suggestStudentAccountHandle` trong `apps/web/lib/account-handle.ts`.
