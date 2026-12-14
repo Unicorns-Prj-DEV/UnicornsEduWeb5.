@@ -21,7 +21,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { LessonKind } from 'generated/enums';
+import { LessonKind, QuestionSkill } from 'generated/enums';
 import { BlankAnswerConstraint } from './attempt.dto';
 import { CONTENT_LIMITS, HTTP_URL_OPTIONS } from './content-limits';
 
@@ -514,6 +514,8 @@ export interface QuestionLinkResponseDto {
     courseId: string;
     moduleId: string;
     difficultyLevelId: string;
+    /** Kỹ năng (JP) — form sửa câu từ màn xếp đề cần để giữ giá trị. */
+    skills: QuestionSkill[];
     type: string;
     content: string;
     options: unknown;

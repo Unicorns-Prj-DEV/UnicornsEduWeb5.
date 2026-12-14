@@ -21,6 +21,10 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Fixed: JP — sửa câu / ý trong tiết thực hành mất kỹ năng (14/12)
+
+- `GET /lessons/:id/questions` không trả `question.skills` → form «Sửa câu hỏi» mở từ màn xếp đề (câu lẻ và ý của câu lớn) không chọn sẵn kỹ năng, bấm Lưu báo «Chọn ít nhất một kỹ năng». `LINK_INCLUDE` thêm `skills`; DTO `QuestionLinkResponseDto.question` / `QuestionLinkQuestion` có `skills`.
+
 ### Changed: thời lượng làm bài tiết thực hành nhập số (11/12)
 
 - `PracticeDurationField`: thay dropdown 15–180 phút bằng ô nhập số phút (1–720, khớp giới hạn API). Trang tiết lưu khi rời ô / Enter (Escape bỏ nháp); form tạo tiết giữ validate cũ (sai → nút Tạo disabled).

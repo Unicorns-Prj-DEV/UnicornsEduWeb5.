@@ -34,6 +34,7 @@ const LINK_INCLUDE = {
       courseId: true,
       moduleId: true,
       difficultyLevelId: true,
+      skills: true,
       type: true,
       content: true,
       options: true,

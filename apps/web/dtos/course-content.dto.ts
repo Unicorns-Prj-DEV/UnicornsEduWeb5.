@@ -1,5 +1,6 @@
 import type { AudioRef } from "./audio-asset.dto";
 import type {
+  QuestionSkillDto,
   QuestionTypeDto,
   QuestionTypeValue,
   TrueFalseLabelStyleDto,
@@ -91,6 +92,8 @@ export interface QuestionLinkQuestion {
   courseId: string;
   moduleId: string;
   difficultyLevelId: string;
+  /** Kỹ năng (JP) — form sửa câu từ màn xếp đề cần để giữ giá trị. */
+  skills?: QuestionSkillDto[];
   type: QuestionTypeDto;
   content: string;
   options: string[] | null;
