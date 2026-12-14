@@ -18,6 +18,7 @@ import {
 import { useAppConfig } from "@/lib/hooks/useAppConfig";
 import * as userApi from "@/lib/apis/user.api";
 import { getMutationErrorMessage } from "@/lib/mutation-feedback";
+import { suggestStudentAccountHandle } from "@/lib/account-handle";
 import { useCreatePartnerAccountOptions } from "@/lib/hooks/useCreatePartnerAccountOptions";
 import { isMoodleUnavailableError, toastMoodleUnavailable } from "@/lib/moodle-student-sync-error";
 import { isUniojUnavailableError, toastUniojUnavailable } from "@/lib/unioj-student-sync-error";
@@ -53,6 +54,7 @@ type FormTextFieldProps = {
   autoComplete?: string;
   inputMode?: "numeric" | "tel" | "email" | "text";
   placeholder?: string;
+  hint?: string;
   disabled?: boolean;
   onChange: (field: TextFieldKey, value: string) => void;
 };
@@ -67,6 +69,7 @@ function FormTextField({
   autoComplete = "off",
   inputMode,
   placeholder,
+  hint,
   disabled = false,
   onChange,
 }: FormTextFieldProps) {
@@ -90,10 +93,22 @@ function FormTextField({
         onChange={(event) => onChange(field, event.target.value)}
         className={`${INPUT_CLASS} disabled:cursor-not-allowed disabled:opacity-60`}
       />
-      {error ? <span className="text-xs text-error">{error}</span> : null}
+      {error ? (
+        <span className="text-xs text-error">{error}</span>
+      ) : hint ? (
+        <span className="text-xs text-text-muted">{hint}</span>
+      ) : null}
     </label>
   );
 }
+
+/** Ô nguồn của tên đăng nhập mặc định (`suggestStudentAccountHandle`). */
+const HANDLE_SOURCE_FIELDS = new Set<TextFieldKey>([
+  "lastName",
+  "firstName",
+  "province",
+  "birthYear",
+]);
 
 type Props = {
   onClose: () => void;
@@ -126,6 +141,9 @@ export default function CreateCustomerCareStudentPopup({
     EMPTY_CUSTOMER_CARE_STUDENT_FORM,
   );
   const [errors, setErrors] = useState<CustomerCareStudentFormErrors>({});
+  // Tên đăng nhập tự điền từ Họ/Tên/Tỉnh/Năm sinh cho tới khi người tạo gõ tay;
+  // xoá trống ô → quay lại tự điền.
+  const [handleEdited, setHandleEdited] = useState(false);
   // Instance IT: «Tạo tài khoản OJ» / «Tạo tài khoản Moodle» (mặc định không chọn), username = tên đăng nhập LMS.
   const partnerAccounts = useCreatePartnerAccountOptions(form.accountHandle);
   const isDirty =
@@ -167,7 +185,14 @@ export default function CreateCustomerCareStudentPopup({
   });
 
   const setTextField = (field: TextFieldKey, value: string) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    if (field === "accountHandle") setHandleEdited(value.trim() !== "");
+    setForm((prev) => {
+      const next = { ...prev, [field]: value };
+      if (field === "accountHandle" || handleEdited || !HANDLE_SOURCE_FIELDS.has(field)) {
+        return next;
+      }
+      return { ...next, accountHandle: suggestStudentAccountHandle(next) };
+    });
     setErrors((prev) => {
       if (!(field in prev)) return prev;
       const next = { ...prev };
@@ -310,6 +335,8 @@ export default function CreateCustomerCareStudentPopup({
                   {...textFieldProps("accountHandle")}
                   label="Tên đăng nhập"
                   required
+                  placeholder="VD: PhuongVMVT2006"
+                  hint="Tự điền theo Tên + viết tắt họ đệm + tỉnh + năm sinh. Sửa được."
                 />
                 <div className="hidden sm:block" aria-hidden />
                 <FormTextField
