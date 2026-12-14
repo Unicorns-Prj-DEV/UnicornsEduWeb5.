@@ -31,7 +31,11 @@ import type {
   StaffAttemptDetailDto,
   StaffStudentAttemptsDto,
 } from 'src/dtos/attempt.dto';
-import { ATTEMPT_TOTAL_POINTS, questionWeight } from './split-total-points';
+import {
+  ATTEMPT_TOTAL_POINTS,
+  customLessonPoints,
+  questionWeight,
+} from './split-total-points';
 import {
   lessonUnits,
   shuffleUnits,
@@ -174,7 +178,14 @@ export class AttemptService {
         'Đề chưa có câu hỏi, không thể bắt đầu làm bài.',
       );
     }
-    const scoring = this.currentScoring();
+    // JP: tiết có tổng điểm gia sư đặt → thang `custom_points` (đơn vị 1/100 điểm).
+    const customTotal = this.lmsProfile.config.questionWeights
+      ? (item.lesson?.totalPoints ?? null)
+      : null;
+    const scoring =
+      customTotal != null
+        ? AttemptScoring.custom_points
+        : this.currentScoring();
     const isIt = scoring === AttemptScoring.absolute_it;
     const shuffle = item.shuffleQuestions;
     const compounds = isIt
@@ -205,14 +216,22 @@ export class AttemptService {
       });
       const units = shuffle ? shuffleUnits(canonical) : canonical;
       links = units.flatMap((unit) => unit.items);
-      // JP: chia 100 theo trọng số câu-trong-tiết / câu lớn, chốt vào snapshot.
-      const weighted = this.lmsProfile.config.questionWeights;
-      pointsByIndex = unitPoints(
-        units,
-        ATTEMPT_TOTAL_POINTS,
-        (link) => (weighted ? questionWeight(link.points) : 1),
-        (id) => (weighted ? questionWeight(compoundById.get(id)?.points) : 1),
-      );
+      if (customTotal != null) {
+        // JP có tổng điểm đặt sẵn: điểm từng câu/ý = `score`, chốt vào snapshot.
+        pointsByIndex = customLessonPoints(
+          customTotal,
+          links.map((link) => link.score),
+        );
+      } else {
+        // JP: chia 100 theo trọng số câu-trong-tiết / câu lớn, chốt vào snapshot.
+        const weighted = this.lmsProfile.config.questionWeights;
+        pointsByIndex = unitPoints(
+          units,
+          ATTEMPT_TOTAL_POINTS,
+          (link) => (weighted ? questionWeight(link.points) : 1),
+          (id) => (weighted ? questionWeight(compoundById.get(id)?.points) : 1),
+        );
+      }
     }
 
     const startedAt = new Date();

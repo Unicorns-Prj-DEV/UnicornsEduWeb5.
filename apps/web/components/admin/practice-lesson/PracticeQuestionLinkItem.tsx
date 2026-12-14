@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
 import { runBackgroundSave } from "@/lib/mutation-feedback";
@@ -71,6 +71,7 @@ export function PracticeQuestionLinkItem({
   hasElectives,
   isAbsolute,
   weighted,
+  scoreSlot,
   compact,
   canMoveUp,
   canMoveDown,
@@ -91,6 +92,11 @@ export function PracticeQuestionLinkItem({
   isAbsolute: boolean;
   /** Hồ sơ JP: `points` là trọng số (≥ 1, trống = 1), đề chia 100 theo trọng số. */
   weighted: boolean;
+  /**
+   * Tiết có thang điểm (JP): ô/nhãn điểm câu thay cho trọng số. undefined =
+   * tiết đang chia theo trọng số.
+   */
+  scoreSlot?: ReactNode;
   /** Chế độ xem gọn: cắt ngắn đề bài, ẩn phương án/lời giải. */
   compact: boolean;
   canMoveUp: boolean;
@@ -214,8 +220,17 @@ export function PracticeQuestionLinkItem({
             {itExamPart(question.type) === "II" ? "1 điểm" : "0,25 điểm"}
           </Badge>
         ) : null}
+        {scoreSlot !== undefined && !isAbsolute ? (
+          // Thang điểm JP: ô điểm nằm cùng hàng, ngay bên trái các nút thao tác.
+          <div className="ml-auto flex items-center">{scoreSlot}</div>
+        ) : null}
         {canEdit ? (
-          <div className="ml-auto flex items-center">
+          <div
+            className={cn(
+              "flex items-center",
+              (scoreSlot === undefined || isAbsolute) && "ml-auto",
+            )}
+          >
             {inSet ? null : (
               <>
                 <IconButton
@@ -419,7 +434,7 @@ export function PracticeQuestionLinkItem({
           </details>
         ) : null}
 
-        {(hasElectives && isTrueFalse) || !isAbsolute ? (
+        {(hasElectives && isTrueFalse) || (!isAbsolute && scoreSlot === undefined) ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {hasElectives && isTrueFalse ? (
               <QuestionSlotSelect
@@ -428,7 +443,7 @@ export function PracticeQuestionLinkItem({
                 onChange={(slot) => void saveSlot(slot)}
               />
             ) : null}
-            {isAbsolute ? null : editingPoints ? (
+            {isAbsolute || scoreSlot !== undefined ? null : editingPoints ? (
               <span className="inline-flex items-center gap-1">
                 <input
                   type="number"

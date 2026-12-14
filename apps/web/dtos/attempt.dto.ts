@@ -5,7 +5,8 @@ import type {
 export type AttemptStatusDto = "in_progress" | "submitted" | "timed_out";
 
 /** Thang điểm của Bài làm: `equal_100` = 100/N (JP/ENG), `absolute_it` = điểm tuyệt đối 0,25 / 1 (IT). */
-export type AttemptScoringDto = "equal_100" | "absolute_it";
+/** `custom_points` = tiết JP có tổng điểm gia sư đặt, đơn vị 1/100 điểm. */
+export type AttemptScoringDto = "equal_100" | "absolute_it" | "custom_points";
 
 /** Vị trí câu trong đề: Bắt buộc / Tự chọn 1 / Tự chọn 2. */
 export type QuestionSlotDto = "required" | "elective_1" | "elective_2";

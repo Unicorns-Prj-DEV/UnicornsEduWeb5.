@@ -21,6 +21,23 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Fixed: JP — sửa câu / ý trong tiết thực hành mất kỹ năng (14/12)
+
+- `GET /lessons/:id/questions` không trả `question.skills` → form «Sửa câu hỏi» mở từ màn xếp đề (câu lẻ và ý của câu lớn) không chọn sẵn kỹ năng, bấm Lưu báo «Chọn ít nhất một kỹ năng». `LINK_INCLUDE` thêm `skills`; DTO `QuestionLinkResponseDto.question` / `QuestionLinkQuestion` có `skills`.
+
+### Changed: thời lượng làm bài tiết thực hành nhập số (11/12)
+
+- `PracticeDurationField`: thay dropdown 15–180 phút bằng ô nhập số phút (1–720, khớp giới hạn API). Trang tiết lưu khi rời ô / Enter (Escape bỏ nháp); form tạo tiết giữ validate cũ (sai → nút Tạo disabled).
+
+### Added: JP — gia sư đặt tổng điểm tiết thực hành và điểm từng câu (11/12)
+
+- **Nhu cầu:** tiết thực hành JP luôn quy về thang 100 theo trọng số; gia sư muốn tự đặt tổng (vd 10) và điểm từng câu/ý (vd 0,25).
+- **DB:** `lessons.total_points`, `question_links.score` (INT, đơn vị 1/100 điểm), enum `AttemptScoring` thêm `custom_points`. Migration `20261211090000_jp_custom_lesson_points`.
+- **API:** `PUT /lessons/:lessonId/questions/scoring` (Σ điểm câu phải bằng tổng, phải đủ mọi câu; `totalPoints: null` = tắt). Summary thêm `customTotalPoints`, `scoreSum`; `QuestionLink.score`. Bắt đầu làm bài: tiết có tổng → `scoring = custom_points`, `points_possible` = điểm câu (lệch tổng → chia theo tỉ lệ). Chỉ hồ sơ JP. Không chấm lại bài cũ.
+- **Web:** sửa điểm thẳng trên đề: thanh **Tổng điểm** trên đầu danh sách câu (`LessonScoringBar`, sticky; trống = theo trọng số) + ô điểm cạnh từng câu/ý (`ScoreCellInput`) thay nút trọng số; câu lớn tự cộng điểm ý. Bản nháp `useLessonScoringDraft` (chỉ giữ ô đã gõ), thanh báo đã chia/tổng, **Chia đều**, **Huỷ**, **Lưu điểm** (chỉ bật khi khớp); nhập tổng lần đầu tự chia đều; xoá ô tổng + Lưu = tắt thang điểm. Hiện điểm bài làm `custom_points` 2 chữ số thập phân như IT (`isCentiScoring`).
+- **Test:** jest `practice-lesson-scoring`, `split-total-points`, `attempt.service`; vitest `lesson-scoring`.
+- **Docs:** ADR `docs/adr/2026-12-11-jp-custom-lesson-points.md`, `Database Schema.md`, `api/courses.md`, `Hướng dẫn LMS JP.md`, `CONTEXT.md`.
+
 ### Added: đồng bộ học sinh LMS → Moodle THPTQG (instance IT, 13/12)
 
 - **Tài khoản Moodle** (`tinthpt.uniedu.vn`): tạo lúc tạo học sinh (checkbox «Tạo tài khoản Moodle», mặc định không chọn), tạo sau trên hồ sơ (`POST /student/:id/moodle-account`, mật khẩu tạm do người tạo gõ, không lưu), hoặc ghép tài khoản tạo tay (`POST /student/:id/moodle-link`). Quyền: Admin, Trưởng phòng Sale & CSKH, CSKH với học sinh mình chăm sóc.

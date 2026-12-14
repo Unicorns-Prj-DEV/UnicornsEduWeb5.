@@ -22,6 +22,7 @@ export function CompoundUnitCard({
   number,
   prompt,
   weight,
+  scoreLabel,
   count,
   canEdit,
   canMoveUp,
@@ -37,6 +38,8 @@ export function CompoundUnitCard({
   prompt: string;
   /** Trọng số trong tiết (thực hành JP); undefined = không hiển thị. */
   weight?: number | null;
+  /** Điểm câu lớn khi tiết có thang điểm (JP), vd "2,5 điểm" — thay cho trọng số. */
+  scoreLabel?: string;
   count: number;
   canEdit: boolean;
   canMoveUp: boolean;
@@ -57,7 +60,11 @@ export function CompoundUnitCard({
           {label} · Câu lớn
           <span className="ml-1.5 text-xs font-normal text-text-muted">
             {count} ý
-            {weight !== undefined ? ` · Trọng số ${weight ?? 1}` : ""}
+            {scoreLabel
+              ? ` · ${scoreLabel}`
+              : weight !== undefined
+                ? ` · Trọng số ${weight ?? 1}`
+                : ""}
           </span>
         </p>
         {canEdit ? (

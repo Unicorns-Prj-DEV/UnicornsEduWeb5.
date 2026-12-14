@@ -87,7 +87,15 @@ Dùng khi nhiều câu cùng dựa trên **một đoạn văn, ảnh hoặc file
 4. **Trọng số**: bấm nút **Trọng số 1** cạnh câu → gõ số → Enter. Mặc định = 1.
    - Điểm luôn quy về **thang 100**, chia theo trọng số; phần lẻ chia theo phương pháp **Hamilton** (tổng luôn đúng 100).
    - Ví dụ đã test — 6 câu trọng số `1, 3, 1, 2, 1, 1` (tổng 9) → điểm câu `11, 34, 11, 22, 11, 11` = 100.
-5. Chế độ xem **Đầy đủ / Gọn** để soát đề; xem trước hiển thị giới hạn nghe (“nghe tối đa 2 lần · không tua được”).
+5. **Thang điểm** (tuỳ chọn — tự đặt tổng điểm và điểm từng câu thay cho trọng số), sửa thẳng trên đề:
+   - Gõ **Tổng điểm** ở thanh trên đầu danh sách câu (vd 10). Lần đầu, rời ô là tự chia đều cho mọi câu.
+   - Mỗi câu / ý hiện ô điểm thay cho nút trọng số; gõ điểm (được lẻ 2 chữ số, vd `0,25`). Câu lớn tự cộng điểm các ý.
+   - Thanh trên báo “Đã chia x / 10 điểm — còn thiếu / dư …”. Nút **Chia đều** chia lại tổng. **Lưu điểm** chỉ bật khi khớp tổng; **Huỷ** bỏ nháp.
+   - Thêm / gỡ câu sau khi lưu → thanh báo lệch, chỉnh rồi lưu lại. Nếu chưa chỉnh, lượt làm mới tự chia tổng theo tỉ lệ điểm đã nhập.
+   - Xoá ô Tổng điểm rồi **Lưu điểm** → tắt thang điểm, quay về chia 100 theo trọng số.
+   - Bài đã bắt đầu / đã nộp giữ điểm cũ, không chấm lại.
+   - Ô trống trong câu điền từ chia đều điểm của câu (làm tròn tới 0,01).
+6. Chế độ xem **Đầy đủ / Gọn** để soát đề; xem trước hiển thị giới hạn nghe (“nghe tối đa 2 lần · không tua được”).
 
 > Sửa câu trong tiết là sửa **bản gốc trong ngân hàng** (mọi đề dùng câu đó đổi theo). Bài đã nộp giữ nguyên snapshot cũ.
 

@@ -38,7 +38,7 @@ export class BlankAnswerConstraint implements ValidatorConstraintInterface {
   }
 }
 
-export type AttemptScoringDto = 'equal_100' | 'absolute_it';
+export type AttemptScoringDto = 'equal_100' | 'absolute_it' | 'custom_points';
 export type QuestionSlotDto = 'required' | 'elective_1' | 'elective_2';
 
 export class GradeEssayAnswerDto {
