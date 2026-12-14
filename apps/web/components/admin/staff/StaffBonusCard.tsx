@@ -53,6 +53,8 @@ type Props = {
   canEdit?: boolean;
   allowCreate?: boolean;
   allowDelete?: boolean;
+  /** Ẩn nút xoá theo từng dòng (vd. khoản đã thanh toán với các trưởng). */
+  isRowDeletable?: (bonus: MockBonus) => boolean;
 };
 
 export default function StaffBonusCard({
@@ -67,11 +69,16 @@ export default function StaffBonusCard({
   canEdit,
   allowCreate,
   allowDelete,
+  isRowDeletable,
 }: Props) {
   const canEditBonus = canEdit ?? canManage;
   const canCreateBonus = allowCreate ?? canManage;
   const canDeleteBonus = allowDelete ?? canManage;
   const isInteractive = canEditBonus && Boolean(onEditBonus);
+  const showDelete = (bonus: MockBonus) =>
+    canDeleteBonus &&
+    Boolean(onDeleteBonus) &&
+    (isRowDeletable?.(bonus) ?? true);
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
 
   const requestDeleteBonus = async (bonusId: string) => {
@@ -170,7 +177,7 @@ export default function StaffBonusCard({
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <span className="font-semibold tabular-nums text-text-primary">{formatCurrency(b.amount)}</span>
-                    {canDeleteBonus && onDeleteBonus ? (
+                    {showDelete(b) ? (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -249,7 +256,7 @@ export default function StaffBonusCard({
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end">
-                          {canDeleteBonus && onDeleteBonus ? (
+                          {showDelete(b) ? (
                             <button
                               type="button"
                               onClick={(e) => {
