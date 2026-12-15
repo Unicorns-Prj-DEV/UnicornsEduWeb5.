@@ -17,6 +17,7 @@ import {
   StudentStatus,
   UserRole,
   WalletTransactionType,
+  WalletWithdrawKind,
 } from 'generated/enums';
 import { CustomerCareService } from './customer-care.service';
 
@@ -86,10 +87,17 @@ describe('CustomerCareService', () => {
         },
       },
     ]);
+    // Tổng nạp ròng: topup 599k − rút sửa lỗi 100k = 499k.
     mockPrisma.walletTransactionsHistory.groupBy.mockResolvedValue([
       {
         studentId: 'student-1',
-        _sum: { amount: 499_000 },
+        type: WalletTransactionType.topup,
+        _sum: { amount: 599_000 },
+      },
+      {
+        studentId: 'student-1',
+        type: WalletTransactionType.loan,
+        _sum: { amount: 100_000 },
       },
     ]);
 
@@ -122,10 +130,16 @@ describe('CustomerCareService', () => {
     );
     expect(mockPrisma.walletTransactionsHistory.groupBy).toHaveBeenCalledWith(
       expect.objectContaining({
-        by: ['studentId'],
+        by: ['studentId', 'type'],
         where: expect.objectContaining({
           studentId: { in: ['student-1'] },
-          type: WalletTransactionType.topup,
+          OR: [
+            { type: WalletTransactionType.topup },
+            {
+              type: WalletTransactionType.loan,
+              withdrawKind: WalletWithdrawKind.correction,
+            },
+          ],
         }),
         _sum: { amount: true },
       }),
@@ -221,13 +235,29 @@ describe('CustomerCareService', () => {
     const date = new Date('2026-05-15T00:00:00.000Z');
     mockPrisma.staffInfo.findUnique.mockResolvedValue({ id: 'staff-1' });
     mockPrisma.walletTransactionsHistory.count.mockResolvedValue(11);
-    mockPrisma.walletTransactionsHistory.aggregate.mockResolvedValue({
-      _sum: { amount: 4_500_000 },
-    });
+    // Tổng nạp ròng = 4.800.000 topup − 300.000 rút sửa lỗi.
+    mockPrisma.walletTransactionsHistory.groupBy.mockResolvedValue([
+      { type: WalletTransactionType.topup, _sum: { amount: 4_800_000 } },
+      { type: WalletTransactionType.loan, _sum: { amount: 300_000 } },
+    ]);
     mockPrisma.walletTransactionsHistory.findMany.mockResolvedValue([
+      {
+        id: 'correction-1',
+        studentId: 'student-1',
+        type: WalletTransactionType.loan,
+        amount: 300_000,
+        note: 'Điều chỉnh giảm số dư thủ công. Loại: Sửa lỗi thao tác',
+        date,
+        createdAt,
+        student: {
+          id: 'student-1',
+          fullName: 'Nguyen An',
+        },
+      },
       {
         id: 'topup-1',
         studentId: 'student-1',
+        type: WalletTransactionType.topup,
         amount: 500_000,
         note: 'NAPVI student-1 class-1',
         date,
@@ -247,7 +277,13 @@ describe('CustomerCareService', () => {
     );
 
     const expectedWhere = {
-      type: WalletTransactionType.topup,
+      OR: [
+        { type: WalletTransactionType.topup },
+        {
+          type: WalletTransactionType.loan,
+          withdrawKind: WalletWithdrawKind.correction,
+        },
+      ],
       student: {
         customerCareServices: {
           staffId: 'staff-1',
@@ -257,12 +293,11 @@ describe('CustomerCareService', () => {
     expect(mockPrisma.walletTransactionsHistory.count).toHaveBeenCalledWith({
       where: expectedWhere,
     });
-    expect(mockPrisma.walletTransactionsHistory.aggregate).toHaveBeenCalledWith(
-      {
-        where: expectedWhere,
-        _sum: { amount: true },
-      },
-    );
+    expect(mockPrisma.walletTransactionsHistory.groupBy).toHaveBeenCalledWith({
+      by: ['type'],
+      where: expectedWhere,
+      _sum: { amount: true },
+    });
     expect(mockPrisma.walletTransactionsHistory.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expectedWhere,
@@ -273,6 +308,15 @@ describe('CustomerCareService', () => {
     );
     expect(result).toEqual({
       data: [
+        {
+          id: 'correction-1',
+          studentId: 'student-1',
+          studentName: 'Nguyen An',
+          amount: -300_000,
+          note: 'Điều chỉnh giảm số dư thủ công. Loại: Sửa lỗi thao tác',
+          date: date.toISOString(),
+          createdAt: createdAt.toISOString(),
+        },
         {
           id: 'topup-1',
           studentId: 'student-1',

@@ -323,10 +323,36 @@ export interface CreateStudentPayload {
   customer_source: StudentCustomerSource;
 }
 
+/**
+ * Loại rút tiền thủ công.
+ * - `correction`: sửa lỗi thao tác (nạp nhầm/thừa, chuyển nhầm ví…) → trừ vào Tổng nạp.
+ * - `refund`: hoàn tiền thật cho phụ huynh → không ảnh hưởng chỉ số.
+ */
+export type WalletWithdrawKind = "correction" | "refund";
+
+export const WALLET_WITHDRAW_KIND_OPTIONS: ReadonlyArray<{
+  value: WalletWithdrawKind;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: "correction",
+    label: "Sửa lỗi thao tác",
+    hint: "Nạp nhầm/thừa, chuyển nhầm ví, trừ bù buổi… Số tiền sẽ bị trừ khỏi Tổng nạp.",
+  },
+  {
+    value: "refund",
+    label: "Hoàn tiền phụ huynh",
+    hint: "Trả tiền thật cho phụ huynh (học sinh nghỉ, hoàn học phí). Không ảnh hưởng Tổng nạp.",
+  },
+];
+
 export interface UpdateStudentAccountBalancePayload {
   student_id: string;
   amount: number;
   reason: string;
+  /** Bắt buộc khi amount < 0. */
+  withdraw_kind?: WalletWithdrawKind;
 }
 
 export interface UpdateStudentClassesPayload {

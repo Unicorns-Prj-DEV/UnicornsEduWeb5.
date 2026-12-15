@@ -123,7 +123,7 @@ describe('lockOneTimeStudentPackages (16/11)', () => {
     expect(db.attendance.findMany).not.toHaveBeenCalled();
   });
 
-  it('học sinh mới chốt gói lớp; học sinh vào lại đã bị thu chốt số đã thu (dòng đầu tiên)', async () => {
+  it('học sinh mới chốt gói lớp; học sinh vào lại đã bị thu chốt tổng số đã thu (gói + phần thiếu)', async () => {
     const db = makeDb(
       [
         {
@@ -149,7 +149,7 @@ describe('lockOneTimeStudentPackages (16/11)', () => {
         },
         {
           studentId: 'S-back',
-          tuitionFee: 1_999_000,
+          tuitionFee: 399_000,
           session: { classId: 'C1' },
         },
       ],
@@ -170,7 +170,6 @@ describe('lockOneTimeStudentPackages (16/11)', () => {
           tuitionFee: { gt: 0 },
           session: { classId: { in: ['C1'] } },
         },
-        orderBy: [{ session: { date: 'asc' } }, { createdAt: 'asc' }],
       }),
     );
     expect(db.studentClass.update).toHaveBeenCalledWith({
@@ -184,9 +183,9 @@ describe('lockOneTimeStudentPackages (16/11)', () => {
     expect(db.studentClass.update).toHaveBeenCalledWith({
       where: { id: 'sc-back' },
       data: {
-        customTuitionPackageTotal: 1_600_000,
+        customTuitionPackageTotal: 1_999_000,
         customTuitionPackageSession: 80,
-        customStudentTuitionPerSession: 20_000,
+        customStudentTuitionPerSession: 24_988,
       },
     });
   });

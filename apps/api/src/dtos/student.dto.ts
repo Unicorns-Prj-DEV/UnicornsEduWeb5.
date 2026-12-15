@@ -32,6 +32,7 @@ import {
   StudentWalletDirectTopUpRequestStatus,
   UserRole,
   WalletTransactionType,
+  WalletWithdrawKind,
 } from 'generated/enums';
 import { PaginationQueryDto } from './pagination.dto';
 
@@ -480,6 +481,16 @@ export class UpdateStudentAccountBalanceCreateDto {
   @IsString()
   @MinLength(1)
   reason: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Bắt buộc khi rút (amount < 0). `correction` = sửa lỗi thao tác (trừ vào Tổng nạp); `refund` = hoàn tiền phụ huynh (không ảnh hưởng chỉ số). Bỏ qua khi nạp.',
+    enum: WalletWithdrawKind,
+    example: WalletWithdrawKind.correction,
+  })
+  @IsOptional()
+  @IsEnum(WalletWithdrawKind)
+  withdraw_kind?: WalletWithdrawKind;
 }
 
 export class UpdateMyStudentAccountBalanceDto {

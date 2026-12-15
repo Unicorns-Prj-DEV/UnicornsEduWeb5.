@@ -48,7 +48,7 @@ function buildLockWrite(
  * không cần ghi.
  *
  * - Đã có gói riêng (đã chốt, hoặc nhập tay trong cùng request) → giữ nguyên.
- * - Đã bị thu trên lớp → chốt đúng số đã thu, số buổi theo gói lớp.
+ * - Đã bị thu trên lớp → chốt đúng tổng số đã thu, số buổi theo gói lớp.
  * - Chưa bị thu → chốt theo gói lớp hiện tại (gói trống / ≤ 0 thì bỏ qua).
  */
 export function resolveOneTimePackageLock(params: {
@@ -121,7 +121,8 @@ export async function lockOneTimeStudentPackages(
     return 0;
   }
 
-  // Khoản thu gói = dòng điểm danh có mặt/nghỉ phép đầu tiên mang tiền > 0.
+  // Khoản đã thu = tổng các dòng điểm danh có mặt/nghỉ phép mang tiền > 0 (gói
+  // + phần thiếu thu sau khi gói tăng, 15/12), để vào lại lớp không thu thêm.
   const chargedRows = await db.attendance.findMany({
     where: {
       studentId: {
@@ -140,14 +141,14 @@ export async function lockOneTimeStudentPackages(
       tuitionFee: true,
       session: { select: { classId: true } },
     },
-    orderBy: [{ session: { date: 'asc' } }, { createdAt: 'asc' }],
   });
   const chargedFeeByKey = new Map<string, number>();
   for (const row of chargedRows) {
-    const key = `${row.session.classId}:${row.studentId}`;
-    if (!chargedFeeByKey.has(key) && row.tuitionFee != null) {
-      chargedFeeByKey.set(key, row.tuitionFee);
+    if (row.tuitionFee == null) {
+      continue;
     }
+    const key = `${row.session.classId}:${row.studentId}`;
+    chargedFeeByKey.set(key, (chargedFeeByKey.get(key) ?? 0) + row.tuitionFee);
   }
 
   let locked = 0;

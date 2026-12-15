@@ -116,6 +116,14 @@ enum WalletTransactionType {
   extend
 }
 
+/// Phân loại rút tiền thủ công (giao dịch `loan` từ trang chi tiết học sinh).
+/// `correction`: sửa lỗi thao tác (nạp nhầm/thừa, chuyển nhầm ví, bù buổi) → trừ vào Tổng nạp.
+/// `refund`: hoàn tiền thật cho phụ huynh → không ảnh hưởng chỉ số.
+enum WalletWithdrawKind {
+  correction
+  refund
+}
+
 enum StudentWalletSepayOrderStatus {
   pending
   completed

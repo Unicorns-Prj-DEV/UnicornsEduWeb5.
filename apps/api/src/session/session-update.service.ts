@@ -73,7 +73,7 @@ import {
   resolveSnapshotBlockCountForPricingMode,
 } from '../common/class-pricing-mode.util';
 import {
-  findOneTimeChargedStudentIds,
+  findOneTimeChargedAmounts,
   lockOneTimeClassCharges,
 } from '../common/one-time-charge.util';
 import {
@@ -1107,20 +1107,20 @@ export class SessionUpdateService {
           );
         }
 
-        const oneTimeAlreadyChargedStudentIds = new Set<string>();
+        const oneTimeChargedAmountByStudentId = new Map<string, number>();
         if (
           shouldRebuildAttendanceState &&
           nextAttendanceStudentIds.length > 0 &&
           isOneTimePricingMode(existingSession.class.pricingMode)
         ) {
           await lockOneTimeClassCharges(tx, nextClassId);
-          const charged = await findOneTimeChargedStudentIds(tx, {
+          const charged = await findOneTimeChargedAmounts(tx, {
             classId: nextClassId,
             studentIds: nextAttendanceStudentIds,
             excludeSessionId: existingSession.id,
           });
-          charged.forEach((studentId) =>
-            oneTimeAlreadyChargedStudentIds.add(studentId),
+          charged.forEach((amount, studentId) =>
+            oneTimeChargedAmountByStudentId.set(studentId, amount),
           );
         }
 
@@ -1177,7 +1177,7 @@ export class SessionUpdateService {
                   classTuitionPackageSession:
                     studentClass.class?.tuitionPackageSession,
                   blockCount: existingSession.snapshotBlockCount,
-                  oneTimeAlreadyCharged: oneTimeAlreadyChargedStudentIds.has(
+                  oneTimeChargedAmount: oneTimeChargedAmountByStudentId.get(
                     studentClass.studentId,
                   ),
                 },
@@ -1279,12 +1279,16 @@ export class SessionUpdateService {
                       existingAttendance?.tuitionFee ?? null,
                     ) ?? null)
                   : null;
-              const oneTimeAlreadyCharged = oneTimeAlreadyChargedStudentIds.has(
-                attendanceItem.studentId,
-              );
+              // Đã thu gói ở buổi khác: chỉ thu phần gói còn thiếu (15/12),
+              // `defaultTuitionFee` đã là phần thiếu (tính với số đã thu).
+              const oneTimeAlreadyCharged =
+                (oneTimeChargedAmountByStudentId.get(
+                  attendanceItem.studentId,
+                ) ?? 0) > 0;
               const resolvedTuitionFee = oneTimeAlreadyCharged
                 ? this.sessionValidationService.resolveOneTimeAlreadyChargedTuitionFee(
                     attendanceItem.status,
+                    defaultTuitionFee,
                   )
                 : data.attendance !== undefined
                   ? this.sessionValidationService.resolveChargeableAttendanceTuitionFee(

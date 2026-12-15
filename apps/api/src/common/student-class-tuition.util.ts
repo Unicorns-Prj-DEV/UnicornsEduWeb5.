@@ -10,6 +10,7 @@ import {
   isBlockPricingMode,
   isOneTimePricingMode,
 } from './class-pricing-mode.util';
+import { resolveOneTimeShortfall } from './one-time-charge.util';
 
 export function normalizeNullableMoney(
   value: number | null | undefined,
@@ -159,13 +160,18 @@ export function resolveSessionChargeTuitionFee(options: {
   effectivePackageSession?: number | null;
   hasCustomPackageOverride?: boolean;
   blockCount?: number | null;
-  oneTimeAlreadyCharged?: boolean;
+  /**
+   * Lớp `one_time`: tổng học phí đã thu ở các buổi khác (`findOneTimeChargedAmounts`).
+   * > 0 → chỉ thu phần gói còn thiếu (0đ nếu đã đủ).
+   */
+  oneTimeChargedAmount?: number | null;
 }): number | null {
   if (isOneTimePricingMode(options.pricingMode)) {
-    if (options.oneTimeAlreadyCharged) {
-      return 0;
-    }
     const packageTotal = normalizeNullableMoney(options.effectivePackageTotal);
+    const chargedAmount = Number(options.oneTimeChargedAmount ?? 0);
+    if (Number.isFinite(chargedAmount) && chargedAmount > 0) {
+      return resolveOneTimeShortfall(packageTotal, chargedAmount);
+    }
     if (packageTotal != null && packageTotal > 0) {
       return packageTotal;
     }

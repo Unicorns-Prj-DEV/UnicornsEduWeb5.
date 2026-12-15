@@ -29,6 +29,13 @@ import {
 } from 'generated/enums';
 import { hasTrainingAccess } from 'src/common/training-access';
 import {
+  NET_TOPUP_PRISMA_WHERE,
+  netTopupAmountSql,
+  netTopupWhereSql,
+  signedNetTopupAmount,
+  sumNetTopupByStudentId,
+} from 'src/common/wallet-net-topup';
+import {
   type AdminDashboardActionAlertDto,
   type AdminDashboardActionAlertListDto,
   type AdminDashboardBreakdownItemDto,
@@ -1138,9 +1145,9 @@ export class DashboardService {
     const [row] = await this.prisma.$queryRaw<AggregateMoneySqlRow[]>(
       Prisma.sql`
         SELECT
-          COALESCE(SUM(COALESCE(wallet_transactions_history.amount, 0)), 0) AS "totalAmount"
+          COALESCE(SUM(${netTopupAmountSql()}), 0) AS "totalAmount"
         FROM wallet_transactions_history
-        WHERE wallet_transactions_history.type::text = 'topup'
+        WHERE ${netTopupWhereSql()}
           AND wallet_transactions_history.created_at >= ${params.monthStart}
           AND wallet_transactions_history.created_at < ${params.monthEnd}
       `,
@@ -3184,12 +3191,12 @@ export class DashboardService {
         },
       }),
       this.prisma.walletTransactionsHistory.groupBy({
-        by: ['studentId'],
+        by: ['studentId', 'type'],
         where: {
           studentId: {
             in: normalizedStudentIds,
           },
-          type: WalletTransactionType.topup,
+          ...NET_TOPUP_PRISMA_WHERE,
           createdAt: {
             gte: range.monthStart,
             lt: range.monthEnd,
@@ -3209,9 +3216,9 @@ export class DashboardService {
         ]),
       ),
       topupByStudentId: new Map(
-        topupRows.map((row) => [
-          row.studentId,
-          normalizeMoneyAmount(row._sum.amount),
+        [...sumNetTopupByStudentId(topupRows)].map(([studentId, amount]) => [
+          studentId,
+          normalizeMoneyAmount(amount),
         ]),
       ),
     };
@@ -3837,12 +3844,12 @@ export class DashboardService {
       Prisma.sql`
         SELECT
           customer_care_service.staff_id AS "staffId",
-          COALESCE(SUM(COALESCE(wallet_transactions_history.amount, 0)), 0) AS "monthlyRevenue"
+          COALESCE(SUM(${netTopupAmountSql()}), 0) AS "monthlyRevenue"
         FROM wallet_transactions_history
         INNER JOIN customer_care_service
           ON customer_care_service.student_id = wallet_transactions_history.student_id
         WHERE customer_care_service.staff_id IN (${Prisma.join(staffIds)})
-          AND wallet_transactions_history.type::text = 'topup'
+          AND ${netTopupWhereSql()}
           AND wallet_transactions_history.created_at >= ${range.monthStart}
           AND wallet_transactions_history.created_at < ${range.monthEnd}
         GROUP BY customer_care_service.staff_id
@@ -5434,14 +5441,14 @@ export class DashboardService {
             return {
               rowKey: query.rowKey,
               title: 'Chi tiết Tổng nạp (Dòng tiền vào)',
-              description: `Các giao dịch nạp tiền, nộp học phí phát sinh trong ${periodLabel}.`,
+              description: `Các giao dịch nạp tiền, nộp học phí phát sinh trong ${periodLabel}, đã trừ các lần rút sửa lỗi thao tác.`,
               amount,
               sources: [
                 {
                   key: 'topup-total',
                   label: `Nạp ví trong ${periodLabel}`,
                   amount,
-                  note: `Tổng tiền mặt thực tế phụ huynh/học sinh đã nạp vào tài khoản.`,
+                  note: `Tổng tiền phụ huynh/học sinh đã nạp vào tài khoản, trừ rút sửa lỗi thao tác (nạp nhầm/thừa, chuyển nhầm ví). Hoàn tiền phụ huynh không trừ.`,
                   tone: 'positive',
                 },
               ],
@@ -6009,7 +6016,7 @@ export class DashboardService {
                     gte: period.monthStart,
                     lt: period.monthEnd,
                   },
-                  type: 'topup',
+                  ...NET_TOPUP_PRISMA_WHERE,
                 },
                 include: { student: true },
                 orderBy: { createdAt: 'desc' },
@@ -6040,13 +6047,23 @@ export class DashboardService {
             ]);
 
             const items = [
-              ...topupHistory.map((item) => ({
-                id: `topup-${item.id}`,
-                label: `Tiền nạp - Học sinh ${item.student.fullName}`,
-                secondaryLabel: 'Dòng tiền vào',
-                amount: item.amount,
-                note: `Nạp tiền vào ví ngày ${item.date.toISOString().slice(0, 10)} (Thu +)`,
-              })),
+              ...topupHistory.map((item) =>
+                item.type === WalletTransactionType.topup
+                  ? {
+                      id: `topup-${item.id}`,
+                      label: `Tiền nạp - Học sinh ${item.student.fullName}`,
+                      secondaryLabel: 'Dòng tiền vào',
+                      amount: item.amount,
+                      note: `Nạp tiền vào ví ngày ${item.date.toISOString().slice(0, 10)} (Thu +)`,
+                    }
+                  : {
+                      id: `topup-${item.id}`,
+                      label: `Rút sửa lỗi - Học sinh ${item.student.fullName}`,
+                      secondaryLabel: 'Trừ Tổng nạp',
+                      amount: signedNetTopupAmount(item),
+                      note: `Rút sửa lỗi thao tác ngày ${item.date.toISOString().slice(0, 10)} (Trừ -)`,
+                    },
+              ),
               ...staffRows.map((row) => ({
                 id: `staff-${row.staffId}`,
                 label: `Chi phí - Nhân sự ${formatCostStaffName(row)}`,
@@ -6131,16 +6148,16 @@ export class DashboardService {
               wallet_transactions_history.id,
               wallet_transactions_history.created_at AS "dateTime",
               student_info.full_name AS "studentName",
-              COALESCE(wallet_transactions_history.amount, 0) AS amount,
+              ${netTopupAmountSql()} AS amount,
               wallet_transactions_history.note AS note,
-              SUM(COALESCE(wallet_transactions_history.amount, 0)) OVER (
+              SUM(${netTopupAmountSql()}) OVER (
                 ORDER BY
                   wallet_transactions_history.created_at ASC,
                   wallet_transactions_history.id ASC
               ) AS "cumulativeAfter"
             FROM wallet_transactions_history
             INNER JOIN student_info ON student_info.id = wallet_transactions_history.student_id
-            WHERE wallet_transactions_history.type::text = 'topup'
+            WHERE ${netTopupWhereSql()}
           )
           SELECT
             id,
@@ -6657,9 +6674,9 @@ export class DashboardService {
             monthly_topup AS (
               SELECT
                 date_trunc('month', wallet_transactions_history.created_at)::date AS month_start,
-                COALESCE(SUM(COALESCE(wallet_transactions_history.amount, 0)), 0) AS amount
+                COALESCE(SUM(${netTopupAmountSql()}), 0) AS amount
               FROM wallet_transactions_history
-              WHERE wallet_transactions_history.type::text = 'topup'
+              WHERE ${netTopupWhereSql()}
                 AND wallet_transactions_history.created_at >= ${periodStartDate}
                 AND wallet_transactions_history.created_at < ${periodEndExclusiveDate}
               GROUP BY 1
@@ -6866,9 +6883,9 @@ export class DashboardService {
             LEFT JOIN (
               SELECT
                 student_id,
-                COALESCE(SUM(amount), 0) AS "totalTopup"
+                COALESCE(SUM(${netTopupAmountSql(null)}), 0) AS "totalTopup"
               FROM wallet_transactions_history
-              WHERE type::text = 'topup' AND amount > 0
+              WHERE ${netTopupWhereSql(null)} AND amount > 0
                 ${topupInPeriod}
               GROUP BY student_id
             ) wt ON wt.student_id = si.id

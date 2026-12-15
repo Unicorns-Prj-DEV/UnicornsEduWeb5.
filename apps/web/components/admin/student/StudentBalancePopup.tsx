@@ -4,13 +4,18 @@ import Image from "next/image";
 import { useMemo, useState, type SyntheticEvent } from "react";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { StudentSePayStaticQrResponse } from "@/dtos/student.dto";
+import {
+  WALLET_WITHDRAW_KIND_OPTIONS,
+  type StudentSePayStaticQrResponse,
+  type WalletWithdrawKind,
+} from "@/dtos/student.dto";
 import * as studentApi from "@/lib/apis/student.api";
 import { copyStudentWalletQrWithToast } from "@/lib/clipboard-qr";
 import { formatCurrency } from "@/lib/class.helpers";
 import { parseMoneyInput } from "@/lib/money-input.helpers";
 import { runBackgroundSave } from "@/lib/mutation-feedback";
 import { MoneyInput } from "@/components/ui/MoneyInput";
+import UpgradedSelect from "@/components/ui/UpgradedSelect";
 
 type BalanceMode = "topup" | "withdraw";
 type TopUpMethod = "sepay" | "direct";
@@ -37,7 +42,11 @@ type Props = {
   onClose: () => void;
   student: BalanceSubject;
   onSuccess?: () => void | Promise<void>;
-  submitBalanceChange?: (amount: number, reason?: string) => Promise<unknown>;
+  submitBalanceChange?: (
+    amount: number,
+    reason?: string,
+    withdrawKind?: WalletWithdrawKind,
+  ) => Promise<unknown>;
   invalidateQueryKeys?: QueryKey[];
   allowNegativeBalance?: boolean;
   directBalanceChangeEnabled?: boolean;
@@ -121,6 +130,7 @@ export default function StudentBalancePopup({
   const [amountInput, setAmountInput] = useState("");
   const [topUpMethod, setTopUpMethod] = useState<TopUpMethod>(preferredTopUpMethod);
   const [reasonInput, setReasonInput] = useState("");
+  const [withdrawKind, setWithdrawKind] = useState<WalletWithdrawKind | "">("");
   const [isCopyingQr, setIsCopyingQr] = useState(false);
 
   const sePayTopupEnabled =
@@ -141,6 +151,11 @@ export default function StudentBalancePopup({
       : -withdrawAmount
     : 0;
   const directReason = reasonInput.trim();
+  const isDirectWithdraw = mode === "withdraw" && directBalanceChangeSelected;
+  const selectedWithdrawKind = isDirectWithdraw && withdrawKind ? withdrawKind : undefined;
+  const withdrawKindHint = WALLET_WITHDRAW_KIND_OPTIONS.find(
+    (option) => option.value === withdrawKind,
+  )?.hint;
   const nextBalance = currentBalance + deltaAmount;
   const modeCopy = {
     ...MODE_COPY[mode],
@@ -255,6 +270,11 @@ export default function StudentBalancePopup({
       return;
     }
 
+    if (isDirectWithdraw && !selectedWithdrawKind) {
+      toast.error("Vui lòng chọn loại rút tiền.");
+      return;
+    }
+
     if (directBalanceChangeSelected && directReasonRequired && !directReason) {
       toast.error("Vui lòng nhập lý do chỉnh số dư thủ công.");
       return;
@@ -288,11 +308,16 @@ export default function StudentBalancePopup({
           : "Không thể rút tiền khỏi tài khoản học sinh."),
       action: () =>
         submitBalanceChange
-          ? submitBalanceChange(deltaAmount, directReason || undefined)
+          ? submitBalanceChange(
+              deltaAmount,
+              directReason || undefined,
+              selectedWithdrawKind,
+            )
           : studentApi.updateStudentAccountBalance({
               student_id: student.id,
               amount: deltaAmount,
               reason: directReason,
+              withdraw_kind: selectedWithdrawKind,
             }),
       onSuccess: async () => {
         await Promise.all(
@@ -513,6 +538,30 @@ export default function StudentBalancePopup({
                       placeholder="Ví dụ: 500.000…"
                     />
                   </label>
+                ) : null}
+
+                {isDirectWithdraw ? (
+                  <div className="mt-4 flex flex-col gap-1 text-sm text-text-secondary">
+                    <span id="student-withdraw-kind-label">Loại rút tiền</span>
+                    <UpgradedSelect
+                      labelId="student-withdraw-kind-label"
+                      name="withdraw_kind"
+                      value={withdrawKind}
+                      onValueChange={(value) =>
+                        setWithdrawKind(value as WalletWithdrawKind)
+                      }
+                      options={WALLET_WITHDRAW_KIND_OPTIONS.map((option) => ({
+                        value: option.value,
+                        label: option.label,
+                      }))}
+                      placeholder="Chọn loại rút…"
+                    />
+                    {withdrawKindHint ? (
+                      <p className="text-xs leading-relaxed text-text-muted">
+                        {withdrawKindHint}
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
 
                 {directBalanceChangeSelected && directReasonRequired ? (
