@@ -20,6 +20,9 @@ const TOOLBAR_BUTTON_CLASS =
 /**
  * Tab **Chuyên đề** trang lớp admin/staff: thêm/gỡ chuyên đề, thêm/gỡ lẻ tiết,
  * nhóm nội dung theo thứ tự của lớp (kéo-thả khi `canManageContent`).
+ *
+ * Nội dung lớp chỉ Admin, gia sư của lớp và Quản lý lớp vào được (BE
+ * `validateStaffClassAccess`); role khác thấy thông báo, không gọi API.
  */
 export default function ClassModulesTab({
   classId,
@@ -27,9 +30,36 @@ export default function ClassModulesTab({
   practiceActionsBasePath,
 }: {
   classId: string;
-  /** Thêm/gỡ chuyên đề, thêm/gỡ lẻ tiết, sắp thứ tự, xem tiến độ lý thuyết. */
+  /**
+   * Admin / gia sư của lớp / Quản lý lớp: thêm/gỡ chuyên đề, thêm/gỡ lẻ tiết,
+   * sắp thứ tự, xem tiến độ lý thuyết. `false` → chỉ hiện thông báo.
+   */
   canManageContent: boolean;
   /** Có thì hiện nút Kết quả / Chấm bài cho tiết thực hành. */
+  practiceActionsBasePath?: string | null;
+}) {
+  if (!canManageContent) {
+    return (
+      <div className="rounded-xl border border-dashed border-border-default p-6 text-center text-sm text-text-muted">
+        Nội dung chuyên đề chỉ hiển thị cho Admin, gia sư của lớp và Quản lý
+        lớp.
+      </div>
+    );
+  }
+
+  return (
+    <ClassModulesWorkspace
+      classId={classId}
+      practiceActionsBasePath={practiceActionsBasePath}
+    />
+  );
+}
+
+function ClassModulesWorkspace({
+  classId,
+  practiceActionsBasePath,
+}: {
+  classId: string;
   practiceActionsBasePath?: string | null;
 }) {
   const queryClient = useQueryClient();
@@ -46,41 +76,37 @@ export default function ClassModulesTab({
 
   return (
     <div className="space-y-3">
-      {canManageContent ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setModulesOpen(true)}
-            className={TOOLBAR_BUTTON_CLASS}
-          >
-            <Layers className="size-3.5" />
-            Chuyên đề
-          </button>
-          <button
-            type="button"
-            onClick={() => setPracticeAddOpen(true)}
-            className={TOOLBAR_BUTTON_CLASS}
-          >
-            <Plus className="size-3.5" />
-            Thêm tiết
-          </button>
-        </div>
-      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setModulesOpen(true)}
+          className={TOOLBAR_BUTTON_CLASS}
+        >
+          <Layers className="size-3.5" />
+          Chuyên đề
+        </button>
+        <button
+          type="button"
+          onClick={() => setPracticeAddOpen(true)}
+          className={TOOLBAR_BUTTON_CLASS}
+        >
+          <Plus className="size-3.5" />
+          Thêm tiết
+        </button>
+      </div>
 
       <ClassModuleGroups
         classId={classId}
-        canReorder={canManageContent}
+        canReorder
         practiceActionsBasePath={practiceActionsBasePath}
         onOpenItem={(id) => setOpenContent({ id, token: Date.now() })}
-        onOpenTheoryProgress={
-          canManageContent ? setTheoryProgressItem : undefined
-        }
-        onRemoveItem={canManageContent ? setRemoveItem : undefined}
+        onOpenTheoryProgress={setTheoryProgressItem}
+        onRemoveItem={setRemoveItem}
       />
 
       <ClassContentManager
         classId={classId}
-        canManage={canManageContent}
+        canManage
         practiceActionsBasePath={practiceActionsBasePath}
         addOnly
         addOpen={practiceAddOpen}
@@ -101,13 +127,11 @@ export default function ClassModulesTab({
         />
       ) : null}
 
-      {canManageContent ? (
-        <RemoveClassContentItemDialog
-          classId={classId}
-          target={removeItem}
-          onClose={() => setRemoveItem(null)}
-        />
-      ) : null}
+      <RemoveClassContentItemDialog
+        classId={classId}
+        target={removeItem}
+        onClose={() => setRemoveItem(null)}
+      />
 
       {theoryProgressItem ? (
         <TheoryProgressDialog

@@ -38,7 +38,7 @@ describe('CourseContentService — ClassContent methods', () => {
         findMany: jest.fn().mockResolvedValue([]),
         aggregate: jest.fn().mockResolvedValue({ _max: { order: null } }),
       },
-      class: { findUnique: jest.fn() },
+      class: { findUnique: jest.fn(), findFirst: jest.fn() },
       staffInfo: { findFirst: jest.fn(), findUnique: jest.fn() },
       classTeacher: { findFirst: jest.fn() },
       courseLessonPlanMember: {
@@ -433,6 +433,77 @@ describe('CourseContentService — ClassContent methods', () => {
           },
         }),
       );
+    });
+
+    describe('quyền staff (validateStaffClassAccess)', () => {
+      const staffActor = {
+        userId: 'user-staff-1',
+        userEmail: 'staff@test.com',
+        roleType: UserRole.staff,
+      };
+
+      beforeEach(() => {
+        mockPrisma.classContentItem.findMany.mockResolvedValue([]);
+        mockPrisma.classTeacher.findFirst.mockResolvedValue(null);
+        mockPrisma.class.findFirst.mockResolvedValue(null);
+      });
+
+      it('gia sư active của lớp vào được', async () => {
+        mockPrisma.staffInfo.findFirst.mockResolvedValue({
+          id: 'staff-1',
+          roles: ['teacher'],
+        });
+        mockPrisma.classTeacher.findFirst.mockResolvedValue({
+          teacherId: 'staff-1',
+        });
+
+        await expect(
+          service.listClassContentItems('cls-1', staffActor),
+        ).resolves.toEqual([]);
+        expect(mockPrisma.class.findFirst).not.toHaveBeenCalled();
+      });
+
+      it.each([['training'], ['training_head']])(
+        'Quản lý lớp (%s, không dạy lớp) vào được lớp mình quản lý',
+        async (role) => {
+          mockPrisma.staffInfo.findFirst.mockResolvedValue({
+            id: 'staff-qll',
+            roles: ['teacher', role],
+          });
+          mockPrisma.class.findFirst.mockResolvedValue({ id: 'cls-1' });
+
+          await expect(
+            service.listClassContentItems('cls-1', staffActor),
+          ).resolves.toEqual([]);
+          expect(mockPrisma.class.findFirst).toHaveBeenCalledWith({
+            where: { id: 'cls-1', trainingManagerStaffId: 'staff-qll' },
+            select: { id: true },
+          });
+        },
+      );
+
+      it('Ban Đào tạo không quản lý lớp → 403', async () => {
+        mockPrisma.staffInfo.findFirst.mockResolvedValue({
+          id: 'staff-qll',
+          roles: ['training_head'],
+        });
+
+        await expect(
+          service.listClassContentItems('cls-1', staffActor),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      });
+
+      it('CSKH không phải gia sư / Quản lý lớp → 403, không tra lớp quản lý', async () => {
+        mockPrisma.staffInfo.findFirst.mockResolvedValue({
+          id: 'staff-cskh',
+          roles: ['customer_care'],
+        });
+
+        await expect(
+          service.listClassContentItems('cls-1', staffActor),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(mockPrisma.class.findFirst).not.toHaveBeenCalled();
+      });
     });
   });
 
