@@ -72,7 +72,7 @@ import {
   resolveSnapshotBlockCountForPricingMode,
 } from '../common/class-pricing-mode.util';
 import {
-  findOneTimeChargedStudentIds,
+  findOneTimeChargedAmounts,
   lockOneTimeClassCharges,
 } from '../common/one-time-charge.util';
 
@@ -454,21 +454,48 @@ export class SessionCreateService {
                 .map((item) => item.studentId),
             },
           );
-          const oneTimeAlreadyChargedStudentIds = isOneTimeClass
-            ? await findOneTimeChargedStudentIds(tx, {
+          const oneTimeChargedAmountByStudentId = isOneTimeClass
+            ? await findOneTimeChargedAmounts(tx, {
                 classId: data.classId,
                 studentIds: [...uniqueAttendanceStudentIds],
               })
-            : new Set<string>();
+            : new Map<string, number>();
 
           const resolvedAttendance = resolvedAttendanceInput.map(
             (attendanceItem) => {
               const customerCare = customerCareByStudentId.get(
                 attendanceItem.studentId,
               );
-              const oneTimeAlreadyCharged = oneTimeAlreadyChargedStudentIds.has(
+              const studentClass = studentClassByStudentId.get(
                 attendanceItem.studentId,
               );
+              const oneTimeChargedAmount =
+                oneTimeChargedAmountByStudentId.get(attendanceItem.studentId) ??
+                0;
+              // Đã thu gói ở buổi khác: chỉ thu phần gói còn thiếu (15/12).
+              const defaultTuitionFee =
+                this.sessionValidationService.resolveDefaultStudentTuitionPerSession(
+                  {
+                    pricingMode: classTeacher.class.pricingMode,
+                    customTuitionPerSession:
+                      studentClass?.customStudentTuitionPerSession,
+                    customTuitionPerBlock: studentClass?.customTuitionPerBlock,
+                    customTuitionPackageTotal:
+                      studentClass?.customTuitionPackageTotal,
+                    customTuitionPackageSession:
+                      studentClass?.customTuitionPackageSession,
+                    classTuitionPerSession:
+                      studentClass?.class?.studentTuitionPerSession,
+                    classTuitionPerBlock:
+                      studentClass?.class?.studentTuitionPerBlock,
+                    classTuitionPackageTotal:
+                      studentClass?.class?.tuitionPackageTotal,
+                    classTuitionPackageSession:
+                      studentClass?.class?.tuitionPackageSession,
+                    blockCount: snapshotBlockCount,
+                    oneTimeChargedAmount,
+                  },
+                );
 
               return {
                 studentId: attendanceItem.studentId,
@@ -476,48 +503,17 @@ export class SessionCreateService {
                 notes: attendanceItem.notes ?? null,
                 customerCareCoef: customerCare?.profitPercent,
                 customerCareStaffId: customerCare?.staffId,
-                tuitionFee: oneTimeAlreadyCharged
-                  ? this.sessionValidationService.resolveOneTimeAlreadyChargedTuitionFee(
-                      attendanceItem.status,
-                    )
-                  : this.sessionValidationService.resolveChargeableAttendanceTuitionFee(
-                      attendanceItem.status,
-                      attendanceItem.tuitionFee,
-                      this.sessionValidationService.resolveDefaultStudentTuitionPerSession(
-                        {
-                          pricingMode: classTeacher.class.pricingMode,
-                          customTuitionPerSession: studentClassByStudentId.get(
-                            attendanceItem.studentId,
-                          )?.customStudentTuitionPerSession,
-                          customTuitionPerBlock: studentClassByStudentId.get(
-                            attendanceItem.studentId,
-                          )?.customTuitionPerBlock,
-                          customTuitionPackageTotal:
-                            studentClassByStudentId.get(
-                              attendanceItem.studentId,
-                            )?.customTuitionPackageTotal,
-                          customTuitionPackageSession:
-                            studentClassByStudentId.get(
-                              attendanceItem.studentId,
-                            )?.customTuitionPackageSession,
-                          classTuitionPerSession: studentClassByStudentId.get(
-                            attendanceItem.studentId,
-                          )?.class?.studentTuitionPerSession,
-                          classTuitionPerBlock: studentClassByStudentId.get(
-                            attendanceItem.studentId,
-                          )?.class?.studentTuitionPerBlock,
-                          classTuitionPackageTotal: studentClassByStudentId.get(
-                            attendanceItem.studentId,
-                          )?.class?.tuitionPackageTotal,
-                          classTuitionPackageSession:
-                            studentClassByStudentId.get(
-                              attendanceItem.studentId,
-                            )?.class?.tuitionPackageSession,
-                          blockCount: snapshotBlockCount,
-                          oneTimeAlreadyCharged,
-                        },
+                tuitionFee:
+                  oneTimeChargedAmount > 0
+                    ? this.sessionValidationService.resolveOneTimeAlreadyChargedTuitionFee(
+                        attendanceItem.status,
+                        defaultTuitionFee,
+                      )
+                    : this.sessionValidationService.resolveChargeableAttendanceTuitionFee(
+                        attendanceItem.status,
+                        attendanceItem.tuitionFee,
+                        defaultTuitionFee,
                       ),
-                    ),
                 accountBalance: studentAccountBalanceByStudentId.get(
                   attendanceItem.studentId,
                 ),

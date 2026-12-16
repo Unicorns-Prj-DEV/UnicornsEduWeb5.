@@ -91,7 +91,7 @@ import {
   resolveAllowanceReconstructionBlockCount,
   resolveSnapshotBlockCountForPricingMode,
 } from 'src/common/class-pricing-mode.util';
-import { findOneTimeChargedStudentIds } from 'src/common/one-time-charge.util';
+import { findOneTimeChargedAmounts } from 'src/common/one-time-charge.util';
 import { lockOneTimeStudentPackages } from 'src/common/one-time-package-lock';
 import {
   assertClassTuitionBeforeFirstStudent,
@@ -867,9 +867,11 @@ export class ClassService {
       orderBy: [{ createdAt: 'asc' }, { studentId: 'asc' }],
     });
 
-    const oneTimeChargedStudentIds = isOneTimePricingMode(classInfo.pricingMode)
-      ? await findOneTimeChargedStudentIds(db, { classId: id })
-      : new Set<string>();
+    const oneTimeChargedAmountByStudentId = isOneTimePricingMode(
+      classInfo.pricingMode,
+    )
+      ? await findOneTimeChargedAmounts(db, { classId: id })
+      : new Map<string, number>();
 
     const students = classStudents.map((student) => {
       const customTuitionPerSession = normalizeStudentClassCustomTuitionMoney(
@@ -902,7 +904,7 @@ export class ClassService {
             effectivePackageTotal: effectiveTuitionPackageTotal,
             effectivePackageSession: effectiveTuitionPackageSession,
             hasCustomPackageOverride: packageOverride,
-            oneTimeAlreadyCharged: oneTimeChargedStudentIds.has(
+            oneTimeChargedAmount: oneTimeChargedAmountByStudentId.get(
               student.studentId,
             ),
           })

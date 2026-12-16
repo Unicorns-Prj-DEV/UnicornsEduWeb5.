@@ -365,7 +365,8 @@ export class SessionValidationService {
     classTuitionPackageTotal?: number | null;
     classTuitionPackageSession?: number | null;
     blockCount?: number | null;
-    oneTimeAlreadyCharged?: boolean;
+    /** Lớp `one_time`: tổng học phí đã thu ở các buổi khác của lớp. */
+    oneTimeChargedAmount?: number | null;
   }): number | null {
     const {
       effectivePackageTotal,
@@ -388,7 +389,7 @@ export class SessionValidationService {
       effectivePackageSession,
       hasCustomPackageOverride,
       blockCount: options.blockCount,
-      oneTimeAlreadyCharged: options.oneTimeAlreadyCharged,
+      oneTimeChargedAmount: options.oneTimeChargedAmount,
     });
   }
 
@@ -423,11 +424,16 @@ export class SessionValidationService {
     return this.resolveAttendanceTuitionFee(overrideValue, defaultValue);
   }
 
-  /** Lớp `one_time` đã thu gói ở buổi khác: buổi tính phí 0đ, vắng không có học phí. */
+  /**
+   * Lớp `one_time` đã thu gói ở buổi khác: buổi tính phí chỉ thu phần gói còn
+   * thiếu (`shortfall`, 0đ nếu đã đủ), vắng không có học phí. Bỏ qua học phí
+   * nhập tay để không thu trùng gói.
+   */
   resolveOneTimeAlreadyChargedTuitionFee(
     status: AttendanceStatus,
+    shortfall: number | null = 0,
   ): number | null {
-    return this.isTuitionChargeableStatus(status) ? 0 : null;
+    return this.isTuitionChargeableStatus(status) ? (shortfall ?? 0) : null;
   }
 
   normalizeCoefficient(value: number | null | undefined) {

@@ -21,6 +21,19 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Changed
+- **Lớp bán một lần thu nốt phần gói còn thiếu (15/12):** trước đây học sinh lớp `one_time` đã bị thu một lần thì mọi buổi sau 0đ, nên sửa gói tăng sau buổi thu (vd THPTQG 02: 1.600.000 → 1.999.000) không trừ thêm, học sinh dư tiền trên ví. Nay số đã thu = tổng `attendance.tuition_fee` present/excused > 0 trên lớp (`findOneTimeChargedAmounts` thay `findOneTimeChargedStudentIds`, không thêm cột); buổi present/excused kế tiếp thu `max(0, gói − đã thu)` (`resolveOneTimeShortfall`, `resolveSessionChargeTuitionFee.oneTimeChargedAmount`). Áp dụng ở tạo buổi, sửa buổi (loại trừ chính buổi đang sửa nên idempotent) và hiển thị học phí còn thu ở chi tiết lớp. Gói giảm sau khi thu không tự hoàn. Chốt gói khi vào lại lớp (`lockOneTimeStudentPackages`) dùng tổng đã thu thay vì dòng thu đầu tiên. Prod (15/12): 3 học sinh đang học THPTQG 02 thiếu 398.999đ sẽ bị thu ở buổi có mặt/nghỉ phép kế tiếp.
+
+### Changed: Tách rút tiền thủ công thành 2 loại — sửa lỗi thao tác / hoàn tiền phụ huynh (15/12)
+
+- **Vấn đề:** rút thủ công (`type = loan`) không trừ Tổng nạp, nên nạp nhầm/thừa, chuyển nhầm ví làm Tổng nạp và doanh số nạp CSKH bị thổi phồng (IT: 95 lần rút từ 21/05/2026, ~29,4tr).
+- **Schema:** enum `WalletWithdrawKind { correction, refund }` + cột `wallet_transactions_history.withdraw_kind` (nullable). Migration `20261215090000_wallet_withdraw_kind`.
+- **API:** `PATCH /student/update-student-account-balance` nhận `withdraw_kind`, **bắt buộc khi `amount < 0`** (400 nếu thiếu). Note giao dịch thêm `Loại: …`; audit ghi loại rút.
+- **Tổng nạp (ròng)** = Σ `topup` − Σ rút `correction`. Rút `refund` và rút cũ (`NULL`) không ảnh hưởng. Áp dụng cho: KPI/chi tiết Tổng nạp + lịch sử nạp (`getMonthlyTopupTotal`, `getAdminTopupHistory` — dòng sửa lỗi hiện số âm), cột Tổng nạp thống kê tháng (`monthly_topup`), Tổng nạp CSKH theo tháng + portfolio CSKH, lịch sử nạp trang CSKH (`GET /customer-care/staff/:staffId/topup-history`, dòng sửa lỗi số âm), nạp 21 ngày (danh sách học sinh, CSKH), Tổng nạp ở thống kê học sinh. Helper chung `apps/api/src/common/wallet-net-topup.ts`.
+- **Không đổi:** Doanh thu/Lợi nhuận (theo học phí điểm danh), Tổng nợ (`monthly_unpaid`), Học sinh mới (`QUALIFYING_TOP_UP_WHERE_SQL`).
+- **Web:** popup rút tiền (`StudentBalancePopup`) thêm `UpgradedSelect` «Loại rút tiền» bắt buộc, không chọn sẵn; có dòng giải thích ảnh hưởng tới Tổng nạp.
+- **Dữ liệu cũ:** 100 lần rút cũ (IT 95, JP 3, ENG 1, Physics 1) để `NULL`; backfill phân loại làm riêng sau khi duyệt.
+
 ### Added: Trưởng phòng Sale & CSKH / Trưởng ban Đào tạo chỉnh thưởng/phạt cấp dưới (14/12)
 
 - API: `POST/PATCH/DELETE /sale-cs-team/members/:staffId/bonuses[/:bonusId]` và `/training/tutors/:id/bonuses[/:bonusId]`. Phạm vi = nhân sự dưới cấp (không phải mình / Admin / người mang role trưởng). Số âm = phạt; luôn «Chờ thanh toán»; khoản đã thanh toán chỉ Admin / Kế toán chi sửa (403). Logic chung `BonusService.createManagedBonus/updateManagedBonus/deleteManagedBonus`, có `action_history`.

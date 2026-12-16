@@ -36,6 +36,7 @@ import {
   StudentWalletDirectTopUpRequestStatus,
   UserRole,
   WalletTransactionType,
+  WalletWithdrawKind,
 } from 'generated/enums';
 import { Prisma } from '../../generated/client';
 import {
@@ -109,6 +110,11 @@ import { MailService } from 'src/mail/mail.service';
 import { NotificationService } from 'src/notification/notification.service';
 import { AuthIdentityCacheService } from 'src/auth/auth-identity-cache.service';
 import { MANUAL_TOP_UP_NOTE_PREFIX } from 'src/common/manual-top-up-note';
+import {
+  NET_TOPUP_PRISMA_WHERE,
+  sumNetTopupByStudentId,
+  WALLET_WITHDRAW_KIND_LABEL,
+} from 'src/common/wallet-net-topup';
 
 const RECENT_TOP_UP_DAYS = 21;
 const RECENT_TOP_UP_THRESHOLD = 300_000;
@@ -220,6 +226,8 @@ type StudentAccountBalanceChangeOptions = {
   withdrawNotePrefix: string;
   auditDescription: string;
   reason?: string | null;
+  /** Bắt buộc khi rút; lưu vào `withdraw_kind` của dòng `loan`. */
+  withdrawKind?: WalletWithdrawKind | null;
 };
 
 type PersistedStudentWalletSepayOrder = {
@@ -1587,16 +1595,16 @@ export class StudentService {
     since.setDate(since.getDate() - RECENT_TOP_UP_DAYS);
 
     const rows = await this.prisma.walletTransactionsHistory.groupBy({
-      by: ['studentId'],
+      by: ['studentId', 'type'],
       where: {
         studentId: { in: studentIds },
-        type: WalletTransactionType.topup,
+        ...NET_TOPUP_PRISMA_WHERE,
         createdAt: { gte: since },
       },
       _sum: { amount: true },
     });
 
-    return new Map(rows.map((row) => [row.studentId, row._sum.amount ?? 0]));
+    return sumNetTopupByStudentId(rows);
   }
 
   async getStudentById(id: string, access?: StudentDetailAccess) {
@@ -2609,11 +2617,14 @@ export class StudentService {
           : options.withdrawNotePrefix;
       const reasonText = options.reason?.trim();
       const operator = normalizedAmount > 0 ? '+' : '-';
+      const withdrawKind =
+        normalizedAmount < 0 ? (options.withdrawKind ?? null) : null;
 
       await tx.walletTransactionsHistory.create({
         data: {
           studentId: student.id,
           type: transactionType,
+          withdrawKind,
           amount: transactionAmount,
           note: `${notePrefix}${reasonText ? ` Lý do: ${reasonText}.` : ''} | Số dư: ${this.formatVND(balanceBefore)} ${operator} ${this.formatVND(transactionAmount)} = ${this.formatVND(balanceAfter)}`,
           date: new Date(),
@@ -3558,16 +3569,31 @@ export class StudentService {
       );
     }
 
+    const isWithdraw = data.amount < 0;
+    if (isWithdraw && !data.withdraw_kind) {
+      throw new BadRequestException(
+        'Vui lòng chọn loại rút tiền: sửa lỗi thao tác hoặc hoàn tiền phụ huynh.',
+      );
+    }
+
     const updated = await this.applyStudentAccountBalanceChange(
       data.student_id,
       data.amount,
       {
         allowNegativeBalance: true,
         topupNotePrefix: MANUAL_TOP_UP_NOTE_PREFIX,
-        withdrawNotePrefix:
-          'Điều chỉnh giảm số dư thủ công từ trang chi tiết học sinh.',
-        auditDescription: 'Điều chỉnh số dư học sinh',
+        // Giữ nguyên tiền tố cũ để lịch sử ví đồng nhất; nhãn loại rút chỉ để
+        // người đọc — logic chỉ số dựa vào cột `withdraw_kind`, không dựa note.
+        withdrawNotePrefix: `Điều chỉnh giảm số dư thủ công từ trang chi tiết học sinh.${
+          data.withdraw_kind
+            ? ` Loại: ${WALLET_WITHDRAW_KIND_LABEL[data.withdraw_kind]}.`
+            : ''
+        }`,
+        auditDescription: isWithdraw
+          ? `Rút tiền học sinh (${data.withdraw_kind ? WALLET_WITHDRAW_KIND_LABEL[data.withdraw_kind] : 'chưa phân loại'})`
+          : 'Điều chỉnh số dư học sinh',
         reason,
+        withdrawKind: isWithdraw ? data.withdraw_kind : null,
       },
       auditActor,
     );

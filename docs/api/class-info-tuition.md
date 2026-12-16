@@ -138,11 +138,11 @@ Bất biến: ở lớp `one_time`, mọi học sinh đang học có `student_cl
 
 Helper `apps/api/src/common/one-time-package-lock.ts`:
 
-- `resolveOneTimePackageLock` — đã có gói riêng (kể cả `0đ` miễn phí, hoặc nhập tay cùng request) → giữ; đã bị thu trên lớp → chốt **đúng số đã thu** (dòng `attendance` present/excused `tuition_fee > 0` đầu tiên theo `sessions.date`, `created_at`), số buổi theo gói lớp; chưa thu → gói lớp hiện tại (gói trống / ≤ 0 → bỏ qua). Ghi kèm `custom_student_tuition_per_session` suy ra bằng `resolveDerivedTuitionPerSession` (gói ÷ số buổi, làm tròn; gói `0đ` → `0`; số buổi trống/≤ 0 → `null`), như mọi đường ghi gói riêng khác.
+- `resolveOneTimePackageLock` — đã có gói riêng (kể cả `0đ` miễn phí, hoặc nhập tay cùng request) → giữ; đã bị thu trên lớp → chốt **đúng tổng số đã thu** (tổng các dòng `attendance` present/excused `tuition_fee > 0` của lớp — gói + phần thiếu thu sau, 15/12), số buổi theo gói lớp; chưa thu → gói lớp hiện tại (gói trống / ≤ 0 → bỏ qua). Ghi kèm `custom_student_tuition_per_session` suy ra bằng `resolveDerivedTuitionPerSession` (gói ÷ số buổi, làm tròn; gói `0đ` → `0`; số buổi trống/≤ 0 → `null`), như mọi đường ghi gói riêng khác.
 - `lockOneTimeStudentPackages(tx, [{ classId, studentId }])` — chỉ chạm lớp `one_time`, học sinh đang học, gói riêng `null`. Gọi trong cùng transaction sau khi ghi roster ở: `createClass`, `updateClass` (sau khi ghi lớp → dùng gói mới), `updateClassStudents`, `updateClassStudentTuition` (xoá gói riêng → chốt lại theo gói lớp), `StudentService.updateStudentClasses` (thêm + vào lại), `UserService.createStudentUser`.
 - `lockOneTimePackagesForActiveStudents(tx, classIds)` — khi khoá bật bán một lần (`docs/api/courses.md`).
 
-Vào lại lớp: các đường vào lại reset `custom_*` về `null` rồi chốt lại → học sinh đã từng bị thu giữ đúng số đã thu (và không bị thu thêm, vì `findOneTimeChargedStudentIds`); chưa thu → giá lớp lúc vào lại.
+Vào lại lớp: các đường vào lại reset `custom_*` về `null` rồi chốt lại → học sinh đã từng bị thu giữ đúng tổng số đã thu (và không bị thu thêm: `findOneTimeChargedAmounts` trả số đã thu, buổi sau thu `gói − đã thu` = 0đ); chưa thu → giá lớp lúc vào lại.
 
 **Fix kèm:** `PATCH /class/:id` với `student_ids` trước đây reset học phí riêng của cả học sinh **đang học**; giờ chỉ học sinh vào lại (đang `inactive`) bị reset, giống `StudentService`.
 
