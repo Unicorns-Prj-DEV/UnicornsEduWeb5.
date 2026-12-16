@@ -12,6 +12,7 @@ import { ProtectedVideoService } from 'src/protected-video/protected-video.servi
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ActionHistoryService } from 'src/action-history/action-history.service';
 import { CourseAccessService } from 'src/class/course-access.service';
+import { hasTrainingAccess } from 'src/common/training-access';
 import type { Prisma } from '../../generated/client';
 import {
   ClassContentRemovalImpactDto,
@@ -189,13 +190,25 @@ export class CourseContentSupportService {
 
     const isTeacher = await this.prisma.classTeacher.findFirst({
       where: { classId, teacherId: staffInfo.id, status: 'active' },
+      select: { teacherId: true },
     });
+    if (isTeacher) return;
 
-    // #267: Trợ lí không còn truy cập nội dung lớp; chỉ giáo viên của lớp
-    // (hoặc Admin, đã xử lý phía trên).
-    if (!isTeacher) {
-      throw new ForbiddenException('You do not have access to this class');
+    // 16/12/2026: Quản lý lớp (Ban Đào tạo được giao lớp) quản lý nội dung lớp
+    // như gia sư — cùng phạm vi #275 (làm mọi việc của gia sư trên lớp mình).
+    if (hasTrainingAccess(staffInfo.roles)) {
+      const managedClass = await this.prisma.class.findFirst({
+        where: { id: classId, trainingManagerStaffId: staffInfo.id },
+        select: { id: true },
+      });
+      if (managedClass) return;
     }
+
+    // #267: Trưởng phòng Sale & CSKH / CSKH / Kế toán / Trưởng ban Đào tạo không
+    // quản lý lớp không vào nội dung lớp (Admin đã xử lý phía trên).
+    throw new ForbiddenException(
+      'Chỉ Admin, gia sư hoặc Quản lý lớp mới quản lý được nội dung lớp này.',
+    );
   }
 
   protected async validateStudentClassAccess(

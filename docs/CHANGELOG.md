@@ -21,6 +21,9 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 ## [Unreleased]
 
+### Changed
+- **Quản lý lớp quản lý tab Chuyên đề của lớp mình (16/12):** nhân sự JP (Trưởng ban Đào tạo kiêm gia sư, là Quản lý lớp của 24 lớp VIP nhưng chỉ dạy lớp Demo) mở tab **Chuyên đề** bị lỗi đỏ *«Không tải được nội dung theo chuyên đề.»* và không thêm được chuyên đề: `validateStaffClassAccess` chỉ cho Admin + gia sư `active` của lớp (`403`), FE vẫn gọi API. Nay `validateStaffClassAccess` cho thêm **Quản lý lớp** (role `training`/`training_head` + `classes.training_manager_staff_id` = mình); `ClassContentController` + `ClassCourseModuleController` dùng `CLASS_CONTENT_STAFF_ROLES` (`teacher`, `training`, `training_head`) để Quản lý lớp không kiêm gia sư qua được guard. Web `/staff/classes/:id`: `canManageContent = isTeacherWorkspaceActor || isManagingTrainer`; `ClassModulesTab` không có quyền → thông báo trung tính, không gọi API (hết lỗi đỏ với CSKH / Trưởng phòng Sale & CSKH / Kế toán / Trưởng ban Đào tạo không quản lý lớp). Thay ghi chú #275 «Tab Chuyên đề giữ quyền gia sư». Test: `course-content.service.spec.ts` (gia sư / Quản lý lớp / Ban Đào tạo không quản lý / CSKH), allowlist Trưởng ban Đào tạo trong `admin-deny-by-default.spec.ts`. Docs: `api/courses.md`, `pages/staff.md`.
+
 ### Added: Trưởng phòng Sale & CSKH / Trưởng ban Đào tạo chỉnh thưởng/phạt cấp dưới (14/12)
 
 - API: `POST/PATCH/DELETE /sale-cs-team/members/:staffId/bonuses[/:bonusId]` và `/training/tutors/:id/bonuses[/:bonusId]`. Phạm vi = nhân sự dưới cấp (không phải mình / Admin / người mang role trưởng). Số âm = phạt; luôn «Chờ thanh toán»; khoản đã thanh toán chỉ Admin / Kế toán chi sửa (403). Logic chung `BonusService.createManagedBonus/updateManagedBonus/deleteManagedBonus`, có `action_history`.
