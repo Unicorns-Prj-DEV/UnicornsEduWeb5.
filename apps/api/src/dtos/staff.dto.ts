@@ -711,3 +711,33 @@ export interface StaffTrainingRolesResultDto {
   id: string;
   roles: StaffRole[];
 }
+
+/** Một dòng trong file Excel «Danh sách gia sư» (`GET /staff/export/excel`). */
+export interface StaffTutorExportRowDto {
+  id: string;
+  fullName: string;
+  email: string | null;
+  status: 'active' | 'inactive';
+  university: string | null;
+  /** Mọi thành tích theo thứ tự hiển thị (nổi bật đứng đầu). */
+  achievements: string[];
+  /** Ảnh đại diện gốc (bucket private `avatars`) — chỉ dùng khi xuất ZIP kèm ảnh. */
+  avatarPath: string | null;
+  /** Ảnh gốc từng thành tích (bucket private `achievements`), cùng thứ tự `achievements`. */
+  achievementImagePaths: Array<string | null>;
+}
+
+/** Thư mục ảnh của một gia sư bên trong file ZIP (cột thêm trong Excel của ZIP). */
+export interface StaffTutorExportImageFolderDto {
+  /** Đường dẫn tương đối trong ZIP, vd `anh/001-nguyen-van-a`. */
+  folder: string;
+  imageCount: number;
+}
+
+export interface StaffTutorExportPayloadDto {
+  rows: StaffTutorExportRowDto[];
+  /** true khi số nhân sự khớp bộ lọc vượt trần xuất. */
+  truncated: boolean;
+  total: number;
+  generatedAt: Date;
+}

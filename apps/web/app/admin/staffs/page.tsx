@@ -11,6 +11,7 @@ import { ROLE_LABELS, STAFF_CREATOR_HEAD_ROLES } from "@/lib/staff.constants";
 import { StaffListTableSkeleton } from "@/components/admin/staff";
 import HeadCreateStaffButton from "@/components/staff/HeadCreateStaffButton";
 import StaffListAvatar from "@/components/admin/staff/StaffListAvatar";
+import ExportTutorsButtons from "@/components/admin/staff/ExportTutorsButtons";
 import StaffListPagination from "@/components/admin/staff/StaffListPagination";
 import StaffAchievementsDialog, {
   StaffAchievementsButton,
@@ -329,8 +330,24 @@ function AdminStaffPageContent() {
                   Quản lý đội ngũ, theo dõi vai trò và lớp phụ trách tập trung.
                 </p>
               </div>
-              {canCreateStaff ? (
-                <HeadCreateStaffButton invalidateQueryKeys={[["staff", "list"]]} />
+              {canCreateStaff || isAdmin ? (
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                  {isAdmin ? (
+                    <ExportTutorsButtons
+                      filters={{
+                        search: search.trim() || undefined,
+                        status: filterStatus,
+                        province: filterProvince.trim() || undefined,
+                        university: filterUniversity.trim() || undefined,
+                        highSchool: filterHighSchool.trim() || undefined,
+                        className: filterClass.trim() || undefined,
+                      }}
+                    />
+                  ) : null}
+                  {canCreateStaff ? (
+                    <HeadCreateStaffButton invalidateQueryKeys={[["staff", "list"]]} />
+                  ) : null}
+                </div>
               ) : null}
 
             </div>

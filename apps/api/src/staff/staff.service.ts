@@ -65,6 +65,7 @@ import {
   PatchStaffClassTeacherOperatingDeductionDto,
   UpdateStaffTrainingRolesDto,
   StaffTrainingRolesResultDto,
+  type StaffTutorExportPayloadDto,
 } from 'src/dtos/staff.dto';
 import {
   isTrainingHeadSubordinate,
@@ -241,6 +242,21 @@ const CURRENT_TEACHING_CLASS_TEACHER_WHERE = {
   OR: [{ status: null }, { status: 'active' }],
   class: { status: ClassStatus.running },
 } satisfies Prisma.ClassTeacherWhereInput;
+
+/** Bộ lọc danh sách nhân sự (query `GET /staff` và `GET /staff/export/excel`). */
+export interface StaffListFilters {
+  search?: string;
+  status?: string;
+  classId?: string;
+  className?: string;
+  province?: string;
+  university?: string;
+  highSchool?: string;
+  role?: string;
+}
+
+/** Trần số dòng một lần xuất Excel danh sách gia sư (chặn query quá lớn). */
+export const STAFF_TUTOR_EXPORT_MAX_ROWS = 5000;
 
 function isDepositPaymentStatus(status: string | null | undefined) {
   const normalized = String(status ?? '')
@@ -1290,28 +1306,13 @@ export class StaffService {
       });
   }
 
-  async getStaff(
-    query: PaginationQueryDto & {
-      search?: string;
-      status?: string;
-      classId?: string;
-      className?: string;
-      province?: string;
-      university?: string;
-      highSchool?: string;
-      role?: string;
-    },
-    /** #270: người xem — quyết định trường nhạy cảm nào được trả về. */
-    viewer?: StaffSensitiveViewer,
-  ) {
-    const parsedPage = Number(query.page);
-    const parsedLimit = Number(query.limit);
-    const page =
-      Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
-    const limit =
-      Number.isInteger(parsedLimit) && parsedLimit >= 1
-        ? Math.min(parsedLimit, 100)
-        : 20;
+  /**
+   * Bộ lọc danh sách nhân sự dùng chung cho `GET /staff` (phân trang) và
+   * `GET /staff/export/excel` (xuất toàn bộ khớp bộ lọc).
+   */
+  private buildStaffListWhere(
+    query: StaffListFilters,
+  ): Prisma.StaffInfoWhereInput {
     const normalizedStatus = query.status?.trim();
     const trimmedClassId = query.classId?.trim();
     const trimmedClassName = query.className?.trim();
@@ -1331,7 +1332,7 @@ export class StaffService {
       ? (trimmedRole as StaffRole)
       : undefined;
 
-    const where: Prisma.StaffInfoWhereInput = {
+    return {
       ...buildNameSearchWhere(query.search),
       ...(trimmedUniversity
         ? {
@@ -1394,6 +1395,22 @@ export class StaffService {
           }
         : {}),
     };
+  }
+
+  async getStaff(
+    query: PaginationQueryDto & StaffListFilters,
+    /** #270: người xem — quyết định trường nhạy cảm nào được trả về. */
+    viewer?: StaffSensitiveViewer,
+  ) {
+    const parsedPage = Number(query.page);
+    const parsedLimit = Number(query.limit);
+    const page =
+      Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+    const limit =
+      Number.isInteger(parsedLimit) && parsedLimit >= 1
+        ? Math.min(parsedLimit, 100)
+        : 20;
+    const where = this.buildStaffListWhere(query);
 
     const total = await this.prisma.staffInfo.count({ where });
     const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -1464,6 +1481,79 @@ export class StaffService {
         page: safePage,
         limit,
       },
+    };
+  }
+
+  /**
+   * Dữ liệu xuất Excel «Danh sách gia sư»: mọi nhân sự role `teacher` khớp
+   * bộ lọc danh sách (không phân trang, trần `STAFF_TUTOR_EXPORT_MAX_ROWS`),
+   * kèm trường đại học và toàn bộ thành tích. Chỉ Admin gọi (controller).
+   */
+  async getTutorExport(
+    filters: Omit<StaffListFilters, 'role'>,
+  ): Promise<StaffTutorExportPayloadDto> {
+    const where = this.buildStaffListWhere({
+      ...filters,
+      role: StaffRole.teacher,
+    });
+
+    const [total, rows] = await Promise.all([
+      this.prisma.staffInfo.count({ where }),
+      this.prisma.staffInfo.findMany({
+        where,
+        take: STAFF_TUTOR_EXPORT_MAX_ROWS,
+        orderBy: [
+          { status: 'asc' },
+          { user: { first_name: 'asc' } },
+          { user: { last_name: 'asc' } },
+        ],
+        select: {
+          id: true,
+          status: true,
+          university: true,
+          user: {
+            select: {
+              first_name: true,
+              last_name: true,
+              accountHandle: true,
+              email: true,
+              avatarPath: true,
+            },
+          },
+          achievements: {
+            orderBy: [
+              { isHighlight: 'desc' },
+              { sortOrder: 'asc' },
+              { createdAt: 'asc' },
+            ],
+            select: { title: true, imagePath: true },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      rows: rows.map((staff) => {
+        const achievements = staff.achievements
+          .map((a) => ({
+            title: a.title.trim(),
+            imagePath: a.imagePath?.trim() || null,
+          }))
+          .filter((a) => a.title);
+        return {
+          id: staff.id,
+          fullName: this.resolveStaffFullName(staff.user),
+          email: staff.user?.email ?? null,
+          status: staff.status,
+          university: staff.university?.trim() || null,
+          achievements: achievements.map((a) => a.title),
+          avatarPath: staff.user?.avatarPath?.trim() || null,
+          achievementImagePaths: achievements.map((a) => a.imagePath),
+        };
+      }),
+      truncated: total > rows.length,
+      total,
+      generatedAt: new Date(),
     };
   }
 
@@ -6213,6 +6303,7 @@ export class StaffService {
       select: {
         id: true,
         roles: true,
+        status: true,
         userId: true,
         user: {
           select: {

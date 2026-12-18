@@ -12,8 +12,11 @@ import {
   Post,
   Query,
   Req,
+  Res,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   ParseStaffIdPipe,
   ParseClassIdPipe,
@@ -70,6 +73,8 @@ import {
 } from 'src/dtos/landing-profile.dto';
 import { normalizeHttpHttpsUrl } from 'src/storage/supabase-storage';
 import { StaffService } from './staff.service';
+import { StaffTutorExportExcelService } from './staff-tutor-export-excel.service';
+import { StaffTutorExportZipService } from './staff-tutor-export-zip.service';
 import type { RequestWithResolvedAuthContext } from 'src/auth/auth-request-context';
 
 @Controller('staff')
@@ -78,7 +83,11 @@ import type { RequestWithResolvedAuthContext } from 'src/auth/auth-request-conte
 @AllowStaffRolesOnAdminRoutes(StaffRole.accountant_expense)
 @Roles(UserRole.admin)
 export class StaffController {
-  constructor(private readonly staffService: StaffService) {}
+  constructor(
+    private readonly staffService: StaffService,
+    private readonly staffTutorExportExcelService: StaffTutorExportExcelService,
+    private readonly staffTutorExportZipService: StaffTutorExportZipService,
+  ) {}
 
   @Get('assignable-users')
   // #270: trả email người dùng → chỉ Admin (tạo hồ sơ nhân sự cũng chỉ Admin).
@@ -306,6 +315,127 @@ export class StaffController {
       },
       { userId: user.id, roleType: user.roleType },
     );
+  }
+
+  @Get('export/excel')
+  // Xuất có email + toàn bộ thành tích → chỉ Admin (không mở cho Kế toán chi).
+  @AllowStaffRolesOnAdminRoutes()
+  @ApiOperation({
+    summary: 'Export tutor list (university + achievements) as Excel',
+    description:
+      'Download an .xlsx of every staff with role `teacher` matching the same filters as GET /staff (search, status, classId, className, province, university, highSchool) — no pagination, capped at 5000 rows. Columns: name, email, status, university, high school, province, current classes, highlight achievement, achievement count, all achievements. Admin only.',
+  })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: ['active', 'inactive'],
+    description: 'Omit to export every status.',
+  })
+  @ApiQuery({ name: 'classId', required: false, type: String })
+  @ApiQuery({ name: 'className', required: false, type: String })
+  @ApiQuery({ name: 'province', required: false, type: String })
+  @ApiQuery({ name: 'university', required: false, type: String })
+  @ApiQuery({ name: 'highSchool', required: false, type: String })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Excel file (application/vnd.openxmlformats-officedocument.spreadsheetml.sheet).',
+  })
+  @ApiResponse({ status: 403, description: 'Admin only.' })
+  async exportTutorsExcel(
+    @Res({ passthrough: true }) res: Response,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('classId') classId?: string,
+    @Query('className') className?: string,
+    @Query('province') province?: string,
+    @Query('university') university?: string,
+    @Query('highSchool') highSchool?: string,
+  ): Promise<StreamableFile> {
+    const payload = await this.staffService.getTutorExport({
+      search,
+      status,
+      classId,
+      className,
+      province,
+      university,
+      highSchool,
+    });
+    const excelBuffer =
+      await this.staffTutorExportExcelService.toExcelBuffer(payload);
+    const datePart = payload.generatedAt.toISOString().slice(0, 10);
+    const filename = `danh-sach-gia-su-${datePart}.xlsx`;
+
+    res.set({
+      'Content-Type':
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Length': excelBuffer.length,
+    });
+
+    return new StreamableFile(excelBuffer);
+  }
+
+  @Get('export/zip')
+  // Ảnh gốc (bucket private, không watermark) + email → chỉ Admin.
+  @AllowStaffRolesOnAdminRoutes()
+  @ApiOperation({
+    summary: 'Export tutor list + original images as ZIP',
+    description:
+      'Stream a .zip containing `danh-sach-gia-su.xlsx` (same rows/filters as GET /staff/export/excel, plus «Thư mục ảnh» + «Số ảnh» columns) and folder `anh/<NNN>-<slug>/` per tutor with the ORIGINAL (non-watermarked) avatar `anh-dai-dien.<ext>` and achievement images `thanh-tich-<NN>-<slug>.<ext>`. Images that fail to download are listed in `LOI-TAI-ANH.txt`. Chunked response (no Content-Length). Admin only.',
+  })
+  @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: ['active', 'inactive'],
+    description: 'Omit to export every status.',
+  })
+  @ApiQuery({ name: 'classId', required: false, type: String })
+  @ApiQuery({ name: 'className', required: false, type: String })
+  @ApiQuery({ name: 'province', required: false, type: String })
+  @ApiQuery({ name: 'university', required: false, type: String })
+  @ApiQuery({ name: 'highSchool', required: false, type: String })
+  @ApiResponse({ status: 200, description: 'ZIP file (application/zip).' })
+  @ApiResponse({
+    status: 400,
+    description: 'Storage (Supabase) chưa cấu hình.',
+  })
+  @ApiResponse({ status: 403, description: 'Admin only.' })
+  async exportTutorsZip(
+    @Res({ passthrough: true }) res: Response,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('classId') classId?: string,
+    @Query('className') className?: string,
+    @Query('province') province?: string,
+    @Query('university') university?: string,
+    @Query('highSchool') highSchool?: string,
+  ): Promise<StreamableFile> {
+    const payload = await this.staffService.getTutorExport({
+      search,
+      status,
+      classId,
+      className,
+      province,
+      university,
+      highSchool,
+    });
+    const { stream, abort } =
+      await this.staffTutorExportZipService.createZipStream(payload);
+    // Client huỷ tải giữa chừng → dừng tải ảnh từ Storage.
+    res.on('close', () => {
+      if (!res.writableFinished) abort();
+    });
+
+    const datePart = payload.generatedAt.toISOString().slice(0, 10);
+    res.set({
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="danh-sach-gia-su-kem-anh-${datePart}.zip"`,
+    });
+
+    return new StreamableFile(stream);
   }
 
   @Get('landing-tutors/count')

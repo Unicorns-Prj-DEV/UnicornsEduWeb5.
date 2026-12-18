@@ -6,6 +6,8 @@ import { PrismaModule } from 'src/prisma/prisma.module';
 import { FixedSalarySettingsModule } from 'src/fixed-salary-settings/fixed-salary-settings.module';
 import { StaffController } from './staff.controller';
 import { StaffService } from './staff.service';
+import { StaffTutorExportExcelService } from './staff-tutor-export-excel.service';
+import { StaffTutorExportZipService } from './staff-tutor-export-zip.service';
 
 @Module({
   imports: [
@@ -16,7 +18,11 @@ import { StaffService } from './staff.service';
     FixedSalarySettingsModule,
   ],
   controllers: [StaffController],
-  providers: [StaffService],
+  providers: [
+    StaffService,
+    StaffTutorExportExcelService,
+    StaffTutorExportZipService,
+  ],
   exports: [StaffService],
 })
 export class StaffModule {}
