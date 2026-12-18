@@ -475,3 +475,13 @@ export interface StaffInfoDto {
     bank_qr_link: string;
     status: StaffStatus;
 }
+
+/** Bộ lọc `GET /staff/export/excel` — cùng bộ lọc danh sách nhân sự, role cố định `teacher`. */
+export interface StaffTutorExportParams {
+  search?: string;
+  status?: "" | StaffStatus;
+  province?: string;
+  university?: string;
+  highSchool?: string;
+  className?: string;
+}
