@@ -292,9 +292,20 @@ describe('Staff sensitive routes (#270)', () => {
     },
   );
 
+  it.each(['exportTutorsExcel', 'exportTutorsZip'])(
+    'StaffController.%s chỉ Admin (không mở cho Kế toán chi)',
+    (methodName) => {
+      expect(getAllowedStaffRoles(StaffController, methodName)).toEqual([]);
+    },
+  );
+
   it('StaffController.getStaffById chuyển người xem từ JWT xuống service', async () => {
     const staffService = { getStaffById: jest.fn().mockResolvedValue({}) };
-    const controller = new StaffController(staffService as never);
+    const controller = new StaffController(
+      staffService as never,
+      {} as never,
+      {} as never,
+    );
 
     await controller.getStaffById(
       { id: 'user-1', roleType: 'staff' } as never,

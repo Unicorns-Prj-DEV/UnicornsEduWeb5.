@@ -20,6 +20,7 @@ import {
     StaffListResponse,
     StaffOption,
     StaffStatus,
+    StaffTutorExportParams,
     UpdateStaffPayload,
     UpdateStaffWithFixedSalaryOverridesPayload,
 } from '@/dtos/staff.dto';
@@ -385,4 +386,57 @@ export async function regenerateStaffMeetLink(
         `/staff/${safeId}/regenerate-meet-link`,
     );
     return response.data;
+}
+
+function buildTutorExportQuery(params: StaffTutorExportParams) {
+    return {
+        ...(params.search ? { search: params.search } : {}),
+        ...(params.status ? { status: params.status } : {}),
+        ...(params.province ? { province: params.province } : {}),
+        ...(params.university ? { university: params.university } : {}),
+        ...(params.highSchool ? { highSchool: params.highSchool } : {}),
+        ...(params.className ? { className: params.className } : {}),
+    };
+}
+
+function resolveDownloadFilename(contentDisposition: unknown, fallback: string) {
+    const match = typeof contentDisposition === "string"
+        ? contentDisposition.match(/filename="?([^"]+)"?/)
+        : null;
+    return match?.[1] ?? fallback;
+}
+
+/** Tải Excel «Danh sách gia sư» (trường ĐH + thành tích) render sẵn ở server. Admin only. */
+export async function downloadStaffTutorExportExcel(
+    params: StaffTutorExportParams,
+): Promise<{ blob: Blob; filename: string }> {
+    const response = await api.get<Blob>("/staff/export/excel", {
+        params: buildTutorExportQuery(params),
+        responseType: "blob",
+    });
+
+    return {
+        blob: response.data,
+        filename: resolveDownloadFilename(response.headers["content-disposition"], "danh-sach-gia-su.xlsx"),
+    };
+}
+
+/**
+ * Tải ZIP «Danh sách gia sư kèm ảnh gốc» (Excel + ảnh đại diện/thành tích không watermark).
+ * Server stream chunked (không có tổng dung lượng) → `onProgress` chỉ báo số byte đã nhận.
+ */
+export async function downloadStaffTutorExportZip(
+    params: StaffTutorExportParams,
+    onProgress?: (loadedBytes: number) => void,
+): Promise<{ blob: Blob; filename: string }> {
+    const response = await api.get<Blob>("/staff/export/zip", {
+        params: buildTutorExportQuery(params),
+        responseType: "blob",
+        onDownloadProgress: (event) => onProgress?.(event.loaded),
+    });
+
+    return {
+        blob: response.data,
+        filename: resolveDownloadFilename(response.headers["content-disposition"], "danh-sach-gia-su-kem-anh.zip"),
+    };
 }
