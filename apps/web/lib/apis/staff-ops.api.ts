@@ -43,7 +43,7 @@ import {
   normalizeMakeupScheduleEvent,
   normalizeMakeupScheduleFeedResponse,
 } from "./class-schedule.api";
-import { normalizeClassSurvey } from "./class.api";
+import { normalizeClassRecord, normalizeClassSurvey } from "./class.api";
 import { api } from "../client";
 
 export async function getClasses(params: {
@@ -80,7 +80,7 @@ export async function getClasses(params: {
 export async function getClassById(id: string): Promise<ClassDetail> {
   const safeId = encodeURIComponent(id);
   const response = await api.get(`/staff-ops/classes/${safeId}`);
-  return response.data as ClassDetail;
+  return normalizeClassRecord(response.data as ClassDetail);
 }
 
 export async function getClassSurveys(
@@ -141,7 +141,10 @@ export async function updateClassSchedule(
 ): Promise<{ class: ClassDetail; warnings: string[] }> {
   const safeId = encodeURIComponent(id);
   const response = await api.patch<{ class: ClassDetail; warnings: string[] }>(`/staff-ops/classes/${safeId}/schedule`, data);
-  return response.data;
+  return {
+    ...response.data,
+    class: normalizeClassRecord(response.data.class),
+  };
 }
 
 export async function updateClassTeacherPay(
@@ -150,7 +153,7 @@ export async function updateClassTeacherPay(
 ): Promise<ClassDetail> {
   const safeId = encodeURIComponent(id);
   const response = await api.patch(`/staff-ops/classes/${safeId}/teacher-pay`, data);
-  return response.data as ClassDetail;
+  return normalizeClassRecord(response.data as ClassDetail);
 }
 
 export async function addClassTeacher(
@@ -159,7 +162,7 @@ export async function addClassTeacher(
 ): Promise<ClassDetail> {
   const safeId = encodeURIComponent(id);
   const response = await api.post(`/staff-ops/classes/${safeId}/teachers`, data);
-  return response.data as ClassDetail;
+  return normalizeClassRecord(response.data as ClassDetail);
 }
 
 export async function stopClassTeacher(

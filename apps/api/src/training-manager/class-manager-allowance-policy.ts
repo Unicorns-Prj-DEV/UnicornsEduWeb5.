@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { StaffRole } from 'generated/enums';
+import { SALE_CS_HEAD_ROLE } from 'src/common/sale-cs-head-access';
 import {
   assertNotEditingOwnCompensation,
   type StaffPolicyActor,
@@ -8,29 +9,40 @@ import {
 /**
  * Quyền trên «Quản lý lớp» của lớp (biên bản 12/11/2026 mục 5.2, 6, 7).
  *
- * - **% trợ cấp quản lý lớp** (`classes.training_manager_rate_percent` và %
- *   trên từng buổi): Admin và **Trưởng ban Đào tạo** sửa (12/2026, nới từ
- *   #276 chỉ-Admin). Ban Đào tạo, Quản lý lớp, Trưởng phòng, Kế toán vẫn 403.
- *   Trưởng ban không được sửa % của lớp/buổi mà **chính mình** là Quản lý lớp
- *   (luật tự-chỉnh-lương, `assertNotEditingOwnCompensation`).
- * - **Giao / gỡ Quản lý lớp:** Admin và Trưởng ban Đào tạo trên **mọi lớp**
- *   (#277, mục 5.2 + 7).
+ * - **Giao / gỡ Quản lý lớp + % trợ cấp quản lý của lớp**
+ *   (`classes.training_manager_rate_percent`, lúc tạo lớp và
+ *   `PATCH /class/:id/training-manager`): Admin, **Trưởng ban Đào tạo** và
+ *   **Trưởng phòng Sale & CSKH** trên mọi lớp (12/2026, nới từ #277). Hai role
+ *   trưởng được gán **chính mình** làm Quản lý lớp và tự nhập % của mình —
+ *   ngoại lệ có chủ đích của luật tự-chỉnh-lương cho riêng % mức lớp.
+ * - **% trợ cấp quản lý trên từng buổi** (`sessions.training_manager_rate_percent`):
+ *   vẫn Admin + Trưởng ban Đào tạo, và Trưởng ban không sửa % buổi mà chính
+ *   mình là Quản lý lớp (`assertNotEditingOwnCompensation`).
  * - **Gán Quản lý lớp bắt buộc kèm % > 0** (12/2026): trước đây gán được với %
  *   trống → snapshot buổi học rỗng, quản lý không nhận trợ cấp (VIP24 JP,
  *   BASIC 25 IT). Xem `assertTrainingManagerRateRequired`.
  */
 
+/** % trợ cấp quản lý trên **từng buổi**: Admin + Trưởng ban Đào tạo. */
 export function canEditClassManagerAllowanceRate(
   actor: Pick<StaffPolicyActor, 'isAdmin' | 'roles'>,
 ): boolean {
   return actor.isAdmin || actor.roles.includes(StaffRole.training_head);
 }
 
+/** Giao / gỡ Quản lý lớp và sửa % trợ cấp quản lý **mức lớp** (kể cả của mình). */
 export function canAssignClassManager(
   actor: Pick<StaffPolicyActor, 'isAdmin' | 'roles'>,
 ): boolean {
-  return actor.isAdmin || actor.roles.includes(StaffRole.training_head);
+  return (
+    actor.isAdmin ||
+    actor.roles.includes(StaffRole.training_head) ||
+    actor.roles.includes(SALE_CS_HEAD_ROLE)
+  );
 }
+
+export const CLASS_MANAGER_ASSIGN_FORBIDDEN_MESSAGE =
+  'Chỉ Admin, Trưởng ban Đào tạo hoặc Trưởng phòng Sale & CSKH được giao / gỡ Quản lý lớp.';
 
 export const CLASS_MANAGER_RATE_FORBIDDEN_MESSAGE =
   'Chỉ Admin hoặc Trưởng ban Đào tạo được sửa % trợ cấp quản lý lớp.';
@@ -66,31 +78,14 @@ export function assertTrainingManagerRateRequired(
 }
 
 /**
- * `PATCH /class/:id/training-manager` nhận cả người quản lý lẫn %. Kiểm từng
- * phần **thật sự đổi** so với giá trị hiện tại, để form gửi lại % cũ không bị
- * chặn oan khi role chỉ được giao/gỡ quản lý (Trưởng ban Đào tạo, #277).
+ * `PATCH /class/:id/training-manager` nhận cả người quản lý lẫn % mức lớp.
+ * Admin + hai role trưởng làm được cả hai, kể cả gán chính mình và tự nhập %
+ * của mình (12/2026). Role khác → 403.
  */
 export function assertClassTrainingManagerUpdateAllowed(
   actor: StaffPolicyActor,
-  change: {
-    changesManager: boolean;
-    changesRate: boolean;
-    /** Quản lý lớp hiện tại và sau khi sửa — dùng cho luật tự-chỉnh-lương. */
-    managerStaffIds?: Iterable<string | null | undefined>;
-  },
 ): void {
-  if (
-    !canAssignClassManager(actor) &&
-    !canEditClassManagerAllowanceRate(actor)
-  ) {
-    throw new ForbiddenException(
-      'Chỉ Admin hoặc Trưởng ban Đào tạo được giao / gỡ Quản lý lớp.',
-    );
-  }
-  if (change.changesRate) {
-    assertCanEditClassManagerAllowanceRate(actor, change.managerStaffIds);
-  }
-  if (change.changesManager && !canAssignClassManager(actor)) {
-    throw new ForbiddenException('Không có quyền giao hoặc gỡ Quản lý lớp.');
+  if (!canAssignClassManager(actor)) {
+    throw new ForbiddenException(CLASS_MANAGER_ASSIGN_FORBIDDEN_MESSAGE);
   }
 }

@@ -18,7 +18,10 @@ import {
  * - **Trưởng ban Đào tạo:** thông tin lớp + gia sư + Quản lý lớp + lương gia
  *   sư (trợ cấp mỗi học sinh, trợ cấp tối đa, scale, trợ cấp riêng/scale
  *   riêng/% vận hành từng gia sư). Không học phí, không học sinh.
- * - **Trưởng phòng Sale & CSKH:** thông tin lớp + học phí + học sinh.
+ * - **Trưởng phòng Sale & CSKH:** thông tin lớp + học phí + học sinh + Quản lý
+ *   lớp (12/2026).
+ * - Hai role trưởng được gán **chính mình** làm Quản lý lớp và tự nhập % trợ
+ *   cấp quản lý của mình (12/2026); vẫn không tự gán mình làm gia sư.
  * - Người mang cả hai role trưởng được hợp hai tập trường.
  * - Lịch học lúc tạo lớp, cách thu học phí, «không cần điểm danh» và tạo
  *   lớp ở trạng thái kết thúc: chỉ Admin. Sau khi tạo, hai role trưởng sửa
@@ -75,14 +78,18 @@ export const CLASS_WRITE_FIELD_LABELS: Record<string, string> = {
 /** Trường cả hai role trưởng đều được gửi (tạo lớp + Thông tin lớp). */
 const HEAD_CLASS_INFO_FIELDS = ['name', 'course_id', 'max_students'] as const;
 
+/** Quản lý lớp + % mức lớp: cả hai role trưởng khi tạo lớp (12/2026). */
+const HEAD_CLASS_MANAGER_FIELDS = [
+  'training_manager_staff_id',
+  'training_manager_rate_percent',
+] as const;
+
 const TRAINING_HEAD_CREATE_FIELDS = [
   'allowance_per_session_per_student',
   'max_allowance_per_session',
   'scale_amount',
   'teacher_ids',
   'teachers',
-  'training_manager_staff_id',
-  'training_manager_rate_percent',
 ] as const;
 
 const SALE_CS_HEAD_CREATE_FIELDS = [
@@ -127,6 +134,7 @@ export function allowedCreateClassFields(
   const allowed = new Set<string>();
   if (scope.isTrainingHead || scope.isSaleCsHead) {
     HEAD_CLASS_INFO_FIELDS.forEach((field) => allowed.add(field));
+    HEAD_CLASS_MANAGER_FIELDS.forEach((field) => allowed.add(field));
   }
   if (scope.isTrainingHead) {
     TRAINING_HEAD_CREATE_FIELDS.forEach((field) => allowed.add(field));
@@ -170,13 +178,9 @@ export function assertCreateClassAllowed(
     ...(data.teacher_ids ?? []),
     ...(data.teachers ?? []).map((teacher) => teacher.teacher_id),
   ];
-  // % trợ cấp quản lý lớp là thu nhập của Quản lý lớp: Trưởng ban không tự
-  // đặt % cho chính mình (gán mình làm quản lý → nhờ Admin).
-  const managerIds =
-    data.training_manager_rate_percent != null
-      ? [data.training_manager_staff_id]
-      : [];
-  assertNotEditingOwnCompensation(actor, [...teacherIds, ...managerIds]);
+  // Quản lý lớp + % của chính mình được phép (12/2026) — chỉ chặn tự gán mình
+  // làm gia sư.
+  assertNotEditingOwnCompensation(actor, teacherIds);
 }
 
 /**

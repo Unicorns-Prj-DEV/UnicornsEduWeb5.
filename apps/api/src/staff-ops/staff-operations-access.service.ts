@@ -73,6 +73,12 @@ export interface StaffClassWorkAccess {
   isAdmin: boolean;
   isClassTeacher: boolean;
   isClassManager: boolean;
+  /**
+   * Actor mang role Trưởng ban Đào tạo (12/2026: được sửa ngày hiệu lực lịch
+   * lớp như Admin). Không tự mở quyền vào lớp — vẫn phải là gia sư / Quản lý
+   * lớp của lớp.
+   */
+  isTrainingHead?: boolean;
 }
 
 /** Admin hoặc Quản lý lớp làm được trên mọi buổi của lớp (#275). */
@@ -462,6 +468,7 @@ export class StaffOperationsAccessService {
       isAdmin: false,
       isClassTeacher,
       isClassManager,
+      isTrainingHead: staff.roles.includes(StaffRole.training_head),
     };
   }
 

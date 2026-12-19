@@ -142,7 +142,12 @@ function normalizeClassEndEligibility(
   };
 }
 
-function normalizeClassRecord<T extends ClassListItem>(record: T): T {
+/**
+ * Prisma Decimal (`trainingManagerRatePercent`, `operatingDeductionRatePercent`)
+ * về JSON là string — chuẩn hoá về number. Dùng chung cho `/class/:id` và
+ * `/staff-ops/classes/:id` (staff-ops.api.ts).
+ */
+export function normalizeClassRecord<T extends ClassListItem>(record: T): T {
   const source = record as T & Record<string, unknown>;
   const endClassEligibility = normalizeClassEndEligibility(source);
   const trainingManagerRatePercent =
