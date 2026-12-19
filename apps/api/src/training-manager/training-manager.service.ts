@@ -37,13 +37,12 @@ import {
   assertActorNotEditingOwnCompensation,
   resolveStaffPolicyActor,
 } from 'src/common/staff-role-policy';
+import { SALE_CS_HEAD_ROLE } from 'src/common/sale-cs-head-access';
 import { computeStaffSensitiveView } from 'src/common/staff-sensitive-view';
 import {
   assertCanEditClassManagerAllowanceRate,
   assertClassTrainingManagerUpdateAllowed,
   assertTrainingManagerRateRequired,
-  canAssignClassManager,
-  canEditClassManagerAllowanceRate,
 } from './class-manager-allowance-policy';
 import {
   grantTrainingRoleForManager,
@@ -115,7 +114,8 @@ export class TrainingManagerService {
 
     const rows = await this.prisma.staffInfo.findMany({
       where: {
-        roles: { hasSome: [...TRAINING_ACCESS_ROLES] },
+        // Ban Đào Tạo + Trưởng phòng Sale & CSKH (tự gán mình làm QLL, 12/2026).
+        roles: { hasSome: [...TRAINING_ACCESS_ROLES, SALE_CS_HEAD_ROLE] },
         status: StaffStatus.active,
         ...(search
           ? {
@@ -175,15 +175,11 @@ export class TrainingManagerService {
     dto: UpdateClassTrainingManagerDto,
     actor: ActionHistoryActor & { userId: string; roleType: UserRole },
   ) {
-    const policyActor = await resolveStaffPolicyActor(this.prisma, actor);
-    if (
-      !canAssignClassManager(policyActor) &&
-      !canEditClassManagerAllowanceRate(policyActor)
-    ) {
-      throw new ForbiddenException(
-        'Chỉ Admin hoặc Trưởng ban Đào tạo được giao / gỡ Quản lý lớp.',
-      );
-    }
+    // Admin + Trưởng ban Đào tạo + Trưởng phòng Sale & CSKH: giao / gỡ Quản lý
+    // lớp và % mức lớp, kể cả gán chính mình và tự nhập % của mình (12/2026).
+    assertClassTrainingManagerUpdateAllowed(
+      await resolveStaffPolicyActor(this.prisma, actor),
+    );
 
     const existing = await this.prisma.class.findUnique({
       where: { id: classId },
@@ -206,9 +202,6 @@ export class TrainingManagerService {
         ? undefined
         : normalizeTrainingManagerRatePercent(dto.trainingManagerRatePercent);
 
-    // % trợ cấp quản lý lớp: Admin + Trưởng ban Đào tạo (không tự sửa % của
-    // mình); giao/gỡ quản lý theo `canAssignClassManager` (#277). Chỉ xét phần
-    // thật sự đổi.
     const currentRate =
       existing.trainingManagerRatePercent == null
         ? null
@@ -216,13 +209,6 @@ export class TrainingManagerService {
     const finalStaffId =
       nextStaffId !== undefined ? nextStaffId : existing.trainingManagerStaffId;
     const finalRate = nextRate !== undefined ? nextRate : currentRate;
-    assertClassTrainingManagerUpdateAllowed(policyActor, {
-      changesManager:
-        nextStaffId !== undefined &&
-        nextStaffId !== existing.trainingManagerStaffId,
-      changesRate: nextRate !== undefined && nextRate !== currentRate,
-      managerStaffIds: [existing.trainingManagerStaffId, finalStaffId],
-    });
     // Có Quản lý lớp thì bắt buộc % > 0 — tránh snapshot buổi học rỗng
     // (quản lý không nhận trợ cấp cho các buổi tạo trong lúc % trống).
     assertTrainingManagerRateRequired(finalStaffId, finalRate);

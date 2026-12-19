@@ -7,15 +7,21 @@ import { SALE_CS_HEAD_ROLE } from "@/lib/sale-cs-head-access";
  *
  * - Admin: mọi phần (lịch, cách thu, trạng thái, không điểm danh…).
  * - Trưởng ban Đào tạo: thông tin lớp + gia sư + Quản lý lớp + lương gia sư.
- * - Trưởng phòng Sale & CSKH: thông tin lớp + học phí + học sinh.
+ * - Trưởng phòng Sale & CSKH: thông tin lớp + học phí + học sinh + Quản lý lớp.
  * - Kiêm cả hai: hợp hai phần.
+ * - Hai role trưởng được gán chính mình làm Quản lý lớp và tự nhập % (12/2026).
  */
 export type ClassWriteAccess = {
   isAdmin: boolean;
   /** Được tạo lớp và sửa Thông tin lớp (tên, khoá học, sĩ số). */
   canWriteClassInfo: boolean;
-  /** Gia sư, Quản lý lớp, lương gia sư (trợ cấp, scale, % vận hành). */
+  /** Gia sư, lương gia sư (trợ cấp, scale, % vận hành). */
   canEditTeachersAndPay: boolean;
+  /**
+   * Giao / gỡ Quản lý lớp + % trợ cấp quản lý mức lớp (kể cả chính mình).
+   * Khớp BE `canAssignClassManager`.
+   */
+  canAssignClassManager: boolean;
   /** Học phí lớp + học sinh khi tạo lớp. */
   canEditTuitionAndStudents: boolean;
   /** Lịch học, cách thu học phí, trạng thái, không điểm danh, kết thúc/xoá lớp. */
@@ -39,6 +45,7 @@ export function resolveClassWriteAccess(input: {
     isAdmin,
     canWriteClassInfo: isAdmin || isTrainingHead || isSaleCsHead,
     canEditTeachersAndPay: isAdmin || isTrainingHead,
+    canAssignClassManager: isAdmin || isTrainingHead || isSaleCsHead,
     canEditTuitionAndStudents: isAdmin || isSaleCsHead,
     canEditAdminOnlyFields: isAdmin,
     staffId: input.staffId ?? null,

@@ -462,6 +462,7 @@ describe('StaffOperationsAccessService', () => {
         isAdmin: false,
         isClassTeacher: false,
         isClassManager: true,
+        isTrainingHead: false,
       });
       expect(mockPrisma.class.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -486,6 +487,8 @@ describe('StaffOperationsAccessService', () => {
       expect(access).toMatchObject({
         isClassTeacher: true,
         isClassManager: true,
+        // 19/12/2026: cờ Trưởng ban → giữ `effectiveFrom` khi sửa lịch.
+        isTrainingHead: true,
       });
       expect(canWorkOnClassSession(access, 'teacher-other')).toBe(true);
     });

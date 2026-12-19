@@ -46,6 +46,7 @@ import StudentClassTuitionPopup from "@/components/admin/student/StudentClassTui
 import QueryRefreshStrip from "@/components/ui/query-refresh-strip";
 import MonthNav from "@/components/admin/MonthNav";
 import ClassModulesTab from "@/components/admin/class/ClassModulesTab";
+import ClassTrainingManagerAssignDialog from "@/components/admin/class/ClassTrainingManagerAssignDialog";
 import ClassUniojLinkCard from "@/components/admin/class/ClassUniojLinkCard";
 import ClassTabList from "@/components/class-timeline/ClassTabList";
 import {
@@ -181,6 +182,7 @@ export default function AdminClassDetailPage() {
   const [basicInfoPopupOpen, setBasicInfoPopupOpen] = useState(false);
   const [tuitionPopupOpen, setTuitionPopupOpen] = useState(false);
   const [teachersPopupOpen, setTeachersPopupOpen] = useState(false);
+  const [managerAssignDialogOpen, setManagerAssignDialogOpen] = useState(false);
   const [schedulePopupOpen, setSchedulePopupOpen] = useState(false);
   const [studentsPopupOpen, setStudentsPopupOpen] = useState(false);
   /** #273: popup Học phí lớp mở trước khi thêm học sinh đầu tiên. */
@@ -388,6 +390,12 @@ export default function AdminClassDetailPage() {
         classTrainingManagerStaffId:
           classDetail?.trainingManager?.id ?? classDetail?.trainingManagerStaffId ?? null,
       }));
+  /**
+   * 12/2026: Trưởng phòng Sale & CSKH giao / gỡ Quản lý lớp (kể cả chính mình)
+   * + % mức lớp, qua `PATCH /class/:id/training-manager`. Chỉ hiện nút riêng khi
+   * không có form «Gia sư & quản lý» (Admin / Trưởng ban đã có trong form đó).
+   */
+  const canAssignManagerOnly = isSaleCsHead && !canEditTeacherCompensation;
 
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
@@ -965,7 +973,7 @@ export default function AdminClassDetailPage() {
         />
       ) : isTrainingHead ? (
         // #267/#277: thay cả danh sách gia sư chỉ Admin — Trưởng ban lưu theo
-        // từng route staff-ops (thêm / dừng dạy / lương / Quản lý lớp, % chỉ Admin).
+        // từng route staff-ops (thêm / dừng dạy / lương / Quản lý lớp + % mức lớp).
         <EditClassTeachersPopup
           open={teachersPopupOpen}
           onClose={() => setTeachersPopupOpen(false)}
@@ -980,6 +988,18 @@ export default function AdminClassDetailPage() {
           classDetail={classDetail}
         />
       )}
+      {managerAssignDialogOpen && canAssignManagerOnly && classDetail ? (
+        <ClassTrainingManagerAssignDialog
+          classDetail={classDetail}
+          onClose={() => setManagerAssignDialogOpen(false)}
+          onChanged={() =>
+            Promise.all([
+              queryClient.invalidateQueries({ queryKey: classDetailQueryKey }),
+              queryClient.invalidateQueries({ queryKey: ["class", "list"] }),
+            ])
+          }
+        />
+      ) : null}
       {canManageClassLifecycle ? (
         <EditClassSchedulePopup
           open={schedulePopupOpen}
@@ -1076,6 +1096,14 @@ export default function AdminClassDetailPage() {
                   className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors duration-200 hover:bg-bg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:min-h-0 sm:w-auto"
                 >
                   Chỉnh sửa
+                </button>
+              ) : canAssignManagerOnly ? (
+                <button
+                  type="button"
+                  onClick={() => setManagerAssignDialogOpen(true)}
+                  className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors duration-200 hover:bg-bg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:min-h-0 sm:w-auto"
+                >
+                  Quản lý lớp
                 </button>
               ) : null
             }

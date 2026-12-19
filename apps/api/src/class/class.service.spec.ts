@@ -983,23 +983,34 @@ describe('ClassService', () => {
       );
     });
 
-    it('Trưởng ban Đào tạo tự gán mình làm Quản lý lớp kèm % → 403, không tạo lớp', async () => {
+    it('12/2026: Trưởng ban Đào tạo tự gán mình làm Quản lý lớp kèm % được', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce(
         staffUserWith([StaffRole.training_head]),
       );
+      mockTx.staffInfo.findUnique.mockResolvedValueOnce({
+        id: 'UNISTAFF-self000001',
+        roles: [StaffRole.training_head],
+        status: 'active',
+      });
 
-      await expect(
-        service.createClass(
-          {
-            name: 'Math 10A',
-            course_id: 'basic-category-id',
-            training_manager_staff_id: 'UNISTAFF-self000001',
-            training_manager_rate_percent: 10,
-          },
-          headActor,
-        ),
-      ).rejects.toBeInstanceOf(ForbiddenException);
-      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      await service.createClass(
+        {
+          name: 'Math 10A',
+          course_id: 'basic-category-id',
+          training_manager_staff_id: 'UNISTAFF-self000001',
+          training_manager_rate_percent: 10,
+        },
+        headActor,
+      );
+
+      expect(mockTx.class.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            trainingManagerStaffId: 'UNISTAFF-self000001',
+            trainingManagerRatePercent: 10,
+          }),
+        }),
+      );
     });
 
     it.each([[undefined], [0]])(
@@ -1017,7 +1028,7 @@ describe('ClassService', () => {
       },
     );
 
-    it('Quản lý lớp không phải Đào Tạo/gia sư đang hoạt động → 400', async () => {
+    it('Quản lý lớp không phải Đào Tạo/gia sư/Trưởng phòng đang hoạt động → 400', async () => {
       mockTx.staffInfo.findUnique.mockResolvedValueOnce({
         id: 'UNISTAFF-manager0001',
         roles: [StaffRole.customer_care],
@@ -1032,7 +1043,7 @@ describe('ClassService', () => {
           training_manager_rate_percent: 5,
         }),
       ).rejects.toThrow(
-        'Quản lý lớp phải là nhân sự Đào Tạo hoặc gia sư đang hoạt động.',
+        'Quản lý lớp phải là nhân sự Đào Tạo, gia sư hoặc Trưởng phòng Sale & CSKH đang hoạt động.',
       );
       expect(mockTx.class.create).not.toHaveBeenCalled();
     });
@@ -1515,6 +1526,7 @@ describe('ClassService', () => {
         isAdmin: boolean;
         isClassTeacher: boolean;
         isClassManager: boolean;
+        isTrainingHead: boolean;
       }>,
     ) => ({
       staffId: 'staff-1',
@@ -1582,6 +1594,58 @@ describe('ClassService', () => {
             }),
           ],
         },
+        undefined,
+      );
+    });
+
+    it('Trưởng ban Đào tạo (Quản lý lớp) giữ được ngày hiệu lực', async () => {
+      mockStaffOperationsAccess.resolveClassWorkAccess.mockResolvedValue(
+        workAccess({
+          staffId: 'head-1',
+          isClassManager: true,
+          isTrainingHead: true,
+        }),
+      );
+      const updateScheduleSpy = jest
+        .spyOn(service, 'updateClassSchedule')
+        .mockResolvedValue({ id: 'class-1' } as never);
+
+      await service.updateClassScheduleForStaff(
+        'user-1',
+        UserRole.staff,
+        'class-1',
+        otherTeacherSlot as never,
+      );
+
+      expect(updateScheduleSpy).toHaveBeenCalledWith(
+        'class-1',
+        otherTeacherSlot,
+        undefined,
+      );
+    });
+
+    it('Trưởng ban Đào tạo chỉ là gia sư của lớp: vẫn khoá slot của mình nhưng giữ ngày hiệu lực', async () => {
+      mockStaffOperationsAccess.resolveClassWorkAccess.mockResolvedValue(
+        workAccess({
+          staffId: 'teacher-2',
+          isClassTeacher: true,
+          isTrainingHead: true,
+        }),
+      );
+      const updateScheduleSpy = jest
+        .spyOn(service, 'updateClassSchedule')
+        .mockResolvedValue({ id: 'class-1' } as never);
+
+      await service.updateClassScheduleForStaff(
+        'user-1',
+        UserRole.staff,
+        'class-1',
+        otherTeacherSlot as never,
+      );
+
+      expect(updateScheduleSpy).toHaveBeenCalledWith(
+        'class-1',
+        otherTeacherSlot,
         undefined,
       );
     });

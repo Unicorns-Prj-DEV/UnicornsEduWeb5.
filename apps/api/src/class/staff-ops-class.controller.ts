@@ -484,7 +484,7 @@ export class StaffOpsClassController {
       'Upsert schedule slots. Slot active nhưng vắng mặt trong `schedule` sẽ được giữ nguyên — ' +
       'xoá phải liệt kê id trong `removedEntryIds`. Gia sư (teacher-only role) chỉ được thêm/sửa/xoá ' +
       'slot có `teacherId` là chính mình; đụng vào slot của gia sư khác sẽ bị từ chối (403). ' +
-      '#275: Admin và Quản lý lớp sửa mọi slot của lớp (Quản lý lớp không backdate `effectiveFrom`); ' +
+      '#275: Admin và Quản lý lớp sửa mọi slot của lớp. `effectiveFrom` (kể cả backdate) chỉ Admin và Trưởng ban Đào tạo (12/2026); role khác bị bỏ qua, tính từ hôm nay; ' +
       'lớp không được giao / Kế toán → 403. ' +
       'Truyền `expectedUpdatedAt` để bật optimistic lock.',
   })

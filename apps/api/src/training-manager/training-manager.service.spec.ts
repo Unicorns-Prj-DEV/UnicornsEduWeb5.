@@ -342,6 +342,25 @@ describe('TrainingManagerService', () => {
       expect(mockPrisma.staffInfo.update).not.toHaveBeenCalled();
     });
 
+    it('12/2026: Trưởng phòng Sale & CSKH làm Quản lý lớp được cấp thêm role training', async () => {
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-1',
+        roles: [StaffRole.sale_customer_care_head],
+        status: StaffStatus.active,
+      });
+
+      await service.updateClassTrainingManager(
+        classId,
+        { trainingManagerStaffId: 'staff-1', trainingManagerRatePercent: 5 },
+        adminActor,
+      );
+      expect(mockPrisma.staffInfo.update).toHaveBeenCalledWith({
+        where: { id: 'staff-1' },
+        data: { roles: { push: StaffRole.training } },
+        select: { id: true },
+      });
+    });
+
     it('rejects staff that is neither training nor teacher', async () => {
       mockPrisma.staffInfo.findUnique.mockResolvedValue({
         id: 'staff-1',
@@ -423,7 +442,6 @@ describe('TrainingManagerService', () => {
     it.each([
       [[StaffRole.training]],
       [[StaffRole.training, StaffRole.teacher]],
-      [[StaffRole.sale_customer_care_head]],
       [[StaffRole.accountant_expense]],
       [[StaffRole.accountant_income]],
     ])('từ chối %p sửa % của lớp', async (roles) => {
@@ -439,23 +457,32 @@ describe('TrainingManagerService', () => {
       expect(mockPrisma.class.update).not.toHaveBeenCalled();
     });
 
-    it('Trưởng ban Đào tạo sửa % lớp mà chính mình là Quản lý lớp → 403', async () => {
-      asStaff([StaffRole.training_head]);
+    it.each([
+      [[StaffRole.training_head]],
+      [[StaffRole.sale_customer_care_head]],
+    ])(
+      '12/2026: %p sửa % lớp mà chính mình là Quản lý lớp được',
+      async (roles) => {
+        asStaff(roles);
 
-      await expect(
-        service.updateClassTrainingManager(
+        await service.updateClassTrainingManager(
           classId,
           { trainingManagerRatePercent: 5 },
           staffActor,
-        ),
-      ).rejects.toThrow(
-        'Không được tự chỉnh lương, trợ cấp hoặc thanh toán của chính mình.',
-      );
-      expect(mockPrisma.class.update).not.toHaveBeenCalled();
-    });
+        );
+        expect(mockPrisma.class.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ trainingManagerRatePercent: 5 }),
+          }),
+        );
+      },
+    );
 
-    it('Trưởng ban Đào tạo sửa % lớp của Quản lý lớp khác được', async () => {
-      asStaff([StaffRole.training_head]);
+    it.each([
+      [[StaffRole.training_head]],
+      [[StaffRole.sale_customer_care_head]],
+    ])('%p sửa % lớp của Quản lý lớp khác được', async (roles) => {
+      asStaff(roles);
       mockPrisma.class.findUnique.mockResolvedValue({
         id: classId,
         trainingManagerStaffId: 'staff-other',
@@ -516,14 +543,26 @@ describe('TrainingManagerService', () => {
       expect(mockPrisma.class.update).not.toHaveBeenCalled();
     });
 
-    // #277: Trưởng ban Đào tạo giao / gỡ Quản lý lớp trên mọi lớp.
+    // #277 + 12/2026: hai role trưởng giao / gỡ Quản lý lớp trên mọi lớp.
     it.each([
-      ['giao', 'staff-other'],
-      ['gỡ', null],
+      ['Trưởng ban Đào tạo', StaffRole.training_head, 'giao', 'staff-other'],
+      ['Trưởng ban Đào tạo', StaffRole.training_head, 'gỡ', null],
+      [
+        'Trưởng phòng Sale & CSKH',
+        StaffRole.sale_customer_care_head,
+        'giao',
+        'staff-other',
+      ],
+      [
+        'Trưởng phòng Sale & CSKH',
+        StaffRole.sale_customer_care_head,
+        'gỡ',
+        null,
+      ],
     ])(
-      'Trưởng ban Đào tạo được %s Quản lý lớp trên lớp không quản lý',
-      async (_label, nextStaffId) => {
-        asStaff([StaffRole.training_head]);
+      '%s được %s Quản lý lớp trên lớp không quản lý',
+      async (_label, role, _action, nextStaffId) => {
+        asStaff([role]);
         mockPrisma.staffInfo.findUnique.mockResolvedValue({
           id: 'staff-other',
           roles: [StaffRole.training],
@@ -553,8 +592,8 @@ describe('TrainingManagerService', () => {
     it.each([
       [[StaffRole.training]],
       [[StaffRole.training, StaffRole.teacher]],
-      [[StaffRole.sale_customer_care_head]],
       [[StaffRole.accountant_expense]],
+      [[StaffRole.customer_care]],
     ])('từ chối %p giao / gỡ Quản lý lớp', async (roles) => {
       asStaff(roles);
 

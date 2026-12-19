@@ -76,6 +76,9 @@ const TRAINING_HEAD_GROUPS = new Set([
   '% trợ cấp quản lý lớp',
 ]);
 const SALE_HEAD_GROUPS = new Set([
+  // 12/2026: Trưởng phòng Sale & CSKH giao được Quản lý lớp lúc tạo lớp.
+  'Quản lý lớp',
+  '% trợ cấp quản lý lớp',
   'học phí theo buổi',
   'học phí theo block',
   'học phí trọn gói',
@@ -178,21 +181,28 @@ describe('#274 assertCreateClassAllowed', () => {
       );
     });
 
-    it('Trưởng ban Đào tạo tự đặt % trợ cấp quản lý lớp cho mình → 403', () => {
-      expect(() =>
-        assertCreateClassAllowed(trainingHead, {
-          ...base,
-          training_manager_staff_id: SELF_STAFF_ID,
-          training_manager_rate_percent: 5,
-        }),
-      ).toThrow(
-        'Không được tự chỉnh lương, trợ cấp hoặc thanh toán của chính mình.',
-      );
-    });
+    it.each([
+      ['Trưởng ban Đào tạo', trainingHead],
+      ['Trưởng phòng Sale & CSKH', saleHead],
+    ])(
+      '12/2026: %s tự gán mình làm Quản lý lớp kèm % của mình được',
+      (_label, actor) => {
+        expect(() =>
+          assertCreateClassAllowed(actor, {
+            ...base,
+            training_manager_staff_id: SELF_STAFF_ID,
+            training_manager_rate_percent: 5,
+          }),
+        ).not.toThrow();
+      },
+    );
 
-    it('Trưởng ban Đào tạo đặt % trợ cấp cho Quản lý lớp khác được', () => {
+    it.each([
+      ['Trưởng ban Đào tạo', trainingHead],
+      ['Trưởng phòng Sale & CSKH', saleHead],
+    ])('%s đặt % trợ cấp cho Quản lý lớp khác được', (_label, actor) => {
       expect(() =>
-        assertCreateClassAllowed(trainingHead, {
+        assertCreateClassAllowed(actor, {
           ...base,
           training_manager_staff_id: OTHER_STAFF_ID,
           training_manager_rate_percent: 5,

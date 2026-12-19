@@ -25,18 +25,20 @@ describe("#274 resolveClassWriteAccess", () => {
       isAdmin: false,
       canWriteClassInfo: true,
       canEditTeachersAndPay: true,
+      canAssignClassManager: true,
       canEditTuitionAndStudents: false,
       canEditAdminOnlyFields: false,
       staffId: "S1",
     });
   });
 
-  it("Trưởng phòng: học phí + học sinh, không gia sư/lương", () => {
+  it("Trưởng phòng: học phí + học sinh + Quản lý lớp, không gia sư/lương", () => {
     expect(
       resolveClassWriteAccess({ isAdmin: false, staffRoles: ["sale_customer_care_head"] }),
     ).toMatchObject({
       canWriteClassInfo: true,
       canEditTeachersAndPay: false,
+      canAssignClassManager: true,
       canEditTuitionAndStudents: true,
       canEditAdminOnlyFields: false,
     });
@@ -61,6 +63,9 @@ describe("#274 resolveClassWriteAccess", () => {
     (role) => {
       expect(
         resolveClassWriteAccess({ isAdmin: false, staffRoles: [role] }).canWriteClassInfo,
+      ).toBe(false);
+      expect(
+        resolveClassWriteAccess({ isAdmin: false, staffRoles: [role] }).canAssignClassManager,
       ).toBe(false);
     },
   );

@@ -1580,20 +1580,18 @@ export class ClassService {
       roleType,
       id,
     );
-    if (!access.isAdmin && access.isClassManager) {
-      // Quản lý lớp không backdate ngày hiệu lực (chỉ Admin).
-      dto = {
-        ...dto,
-        schedule: dto.schedule.map((entry) => ({
-          ...entry,
-          effectiveFrom: undefined,
-        })),
-      };
-    } else if (!access.isAdmin && access.isClassTeacher && access.staffId) {
+    if (
+      !access.isAdmin &&
+      !access.isClassManager &&
+      access.isClassTeacher &&
+      access.staffId
+    ) {
       await this.assertTeacherOnlyOwnScheduleEntries(access.staffId, id, dto);
-      // Chỉ Admin/Trợ lý được backdate ngày hiệu lực; gia sư tự sửa lịch của
-      // chính mình luôn dùng now() -- bỏ qua effectiveFrom nếu có gửi lên,
-      // tránh gia sư tự backdate qua gọi thẳng API (bypass UI).
+    }
+    // Ngày hiệu lực (kể cả backdate): Admin + Trưởng ban Đào tạo (12/2026).
+    // Quản lý lớp / gia sư khác luôn tính từ hôm nay — bỏ effectiveFrom nếu có
+    // gửi lên, tránh tự backdate qua gọi thẳng API (bypass UI).
+    if (!access.isAdmin && !access.isTrainingHead) {
       dto = {
         ...dto,
         schedule: dto.schedule.map((entry) => ({
