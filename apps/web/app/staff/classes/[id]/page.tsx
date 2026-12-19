@@ -569,7 +569,11 @@ export default function StaffClassDetailPage() {
     classDetail?.trainingManager?.id === actorStaffId;
   const canManageClassTeachers =
     (isManagingTrainer || isTrainingHead) && classDetail?.status !== "ended";
-  /** #277: giao / gỡ Quản lý lớp — Admin hoặc Trưởng ban Đào tạo (% chỉ Admin). */
+  /**
+   * #277: giao / gỡ Quản lý lớp + % mức lớp — Admin hoặc Trưởng ban Đào tạo (kể
+   * cả gán chính mình, 12/2026). Trưởng phòng Sale & CSKH dùng trang admin
+   * (`shouldUseAdminClassDetailPage`) nên không đi qua đây.
+   */
   const canAssignClassManager = isAdmin || isTrainingHead;
   /** Thấy lương mọi gia sư của lớp: Admin, Quản lý lớp, Trưởng ban Đào tạo. */
   const seesAllTeacherCompensation = isAdmin || isManagingTrainer || isTrainingHead;
@@ -1030,7 +1034,8 @@ export default function StaffClassDetailPage() {
         allowTeacherSelection={isManagingTrainer}
         defaultTeacherId={defaultScheduleTeacherId}
         readOnly={canOpenReadonlyClassForms}
-        allowEffectiveFromEdit={isAdmin}
+        // 12/2026: Trưởng ban Đào tạo cũng sửa ngày hiệu lực (BE `isTrainingHead`).
+        allowEffectiveFromEdit={isAdmin || canEditClassInfo}
         onSubmitSchedule={handleScheduleSubmit}
       />
 
@@ -1039,8 +1044,6 @@ export default function StaffClassDetailPage() {
           classDetail={classDetail}
           onClose={() => setManagerAssignDialogOpen(false)}
           onChanged={invalidateClassTeacherQueries}
-          actorStaffId={actorStaffId || null}
-          isAdmin={isAdmin}
         />
       ) : null}
 

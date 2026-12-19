@@ -176,13 +176,6 @@ function EditClassTeachersDialog({
       ? String(classDetail.trainingManagerRatePercent)
       : "",
   );
-  // Trưởng ban sửa được % trợ cấp quản lý lớp, trừ khi chính mình là Quản lý
-  // lớp (BE `assertNotEditingOwnCompensation`).
-  const managerIsSelf =
-    isTrainingHead &&
-    !!actorStaffId &&
-    (trainingManagerStaffId === actorStaffId ||
-      classDetail.trainingManager?.id === actorStaffId);
 
   const { data: staffSearchResult } = useQuery({
     queryKey: ["staff", "list", { page: 1, limit: 50, search: debouncedTeacherSearch }],
@@ -295,23 +288,16 @@ function EditClassTeachersDialog({
     const nextManagerId = trainingManagerStaffId.trim() || null;
     const managerChanged = nextManagerId !== (classDetail.trainingManager?.id ?? null);
     const initialRate = classDetail.trainingManagerRatePercent ?? null;
-    let nextRate = initialRate;
-    if (!managerIsSelf) {
-      const rateResult = resolveTrainingManagerRateForSave(
-        nextManagerId,
-        trainingManagerRateInput,
-      );
-      if (!rateResult.ok) {
-        toast.error(rateResult.message);
-        return;
-      }
-      nextRate = rateResult.rate;
-    } else if (nextManagerId && !(initialRate != null && initialRate > 0)) {
-      toast.error(
-        "Lớp chưa có % trợ cấp quản lý lớp — nhờ Admin đặt % khi giao chính bạn làm Quản lý lớp.",
-      );
+    // 12/2026: Trưởng ban được gán chính mình làm Quản lý lớp và tự nhập % mức lớp.
+    const rateResult = resolveTrainingManagerRateForSave(
+      nextManagerId,
+      trainingManagerRateInput,
+    );
+    if (!rateResult.ok) {
+      toast.error(rateResult.message);
       return;
     }
+    const nextRate = rateResult.rate;
     const rateChanged = nextRate !== initialRate;
     const managerOrRateChanged = managerChanged || rateChanged;
 
@@ -670,9 +656,8 @@ function EditClassTeachersDialog({
                 Quản lý lớp (Đào tạo)
               </p>
               <p className="mt-1 text-xs leading-5 text-text-muted">
-                {isTrainingHead
-                  ? "Chọn nhân sự đào tạo phụ trách lớp và tỷ lệ trợ cấp theo buổi (bắt buộc khi có quản lý). Không sửa được % của chính mình."
-                  : "Chọn nhân sự đào tạo phụ trách lớp và tỷ lệ trợ cấp theo buổi (bắt buộc khi có quản lý)."}
+                Chọn nhân sự phụ trách lớp (có thể là chính bạn) và tỷ lệ trợ cấp theo
+                buổi (bắt buộc khi có quản lý).
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem] sm:items-end">
@@ -700,13 +685,7 @@ function EditClassTeachersDialog({
                       inputMode="decimal"
                       value={trainingManagerRateInput}
                       onChange={(e) => setTrainingManagerRateInput(e.target.value)}
-                      disabled={managerIsSelf}
-                      title={
-                        managerIsSelf
-                          ? "Không sửa được % trợ cấp quản lý lớp của chính mình."
-                          : undefined
-                      }
-                      placeholder={managerIsSelf ? "—" : "VD: 5"}
+                      placeholder="VD: 5"
                       className="min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:text-text-muted"
                     />
                     <span className="shrink-0 text-xs font-medium text-text-muted">%</span>

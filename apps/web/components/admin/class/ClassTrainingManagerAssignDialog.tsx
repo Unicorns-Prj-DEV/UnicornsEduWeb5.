@@ -29,10 +29,6 @@ type Props = {
   onClose: () => void;
   /** Gọi sau khi lưu để làm mới dữ liệu lớp. */
   onChanged: () => Promise<unknown>;
-  /** Staff id người đang mở — không cho tự sửa % trợ cấp của chính mình. */
-  actorStaffId?: string | null;
-  /** Admin được sửa % của mọi người, kể cả chính mình. */
-  isAdmin?: boolean;
 };
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -44,16 +40,15 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 /**
- * #277 — Trưởng ban Đào tạo (và Admin) giao / gỡ Quản lý lớp trên mọi lớp,
- * kèm % trợ cấp quản lý lớp (bắt buộc > 0 khi có quản lý). Trưởng ban không
- * sửa % khi chính mình là Quản lý lớp. Backend chặn 403 với role khác.
+ * #277 — Admin, Trưởng ban Đào tạo và Trưởng phòng Sale & CSKH giao / gỡ Quản
+ * lý lớp trên mọi lớp, kèm % trợ cấp quản lý lớp (bắt buộc > 0 khi có quản lý).
+ * 12/2026: hai role trưởng được gán chính mình và tự nhập % mức lớp. Backend
+ * chặn 403 với role khác.
  */
 export default function ClassTrainingManagerAssignDialog({
   classDetail,
   onClose,
   onChanged,
-  actorStaffId = null,
-  isAdmin = false,
 }: Props) {
   const initialManagerId = classDetail.trainingManager?.id ?? "";
   const initialRate = classDetail.trainingManagerRatePercent ?? null;
@@ -63,13 +58,9 @@ export default function ClassTrainingManagerAssignDialog({
   const [rateInput, setRateInput] = useState(initialRateDraft);
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   const isDirty = managerId !== initialManagerId || rateInput !== initialRateDraft;
-  const rateLocked =
-    !isAdmin &&
-    !!actorStaffId &&
-    (managerId === actorStaffId || initialManagerId === actorStaffId);
 
   const { data: trainingStaff = [], isLoading } = useQuery({
-    // Ban Đào Tạo đang hoạt động (`training` / `training_head`, backend lọc).
+    // Ban Đào Tạo, gia sư, Trưởng phòng Sale & CSKH đang hoạt động (backend lọc).
     queryKey: ["staff", "training-manager-options", { limit: 50 }],
     queryFn: () => trainingManagerApi.getTrainingManagerOptions({ limit: 50 }),
     staleTime: 60_000,
@@ -102,17 +93,6 @@ export default function ClassTrainingManagerAssignDialog({
   });
 
   const handleSave = () => {
-    if (rateLocked) {
-      // % giữ nguyên; lớp chưa có % thì không giao được (BE 400) → nhờ Admin.
-      if (managerId && !(initialRate != null && initialRate > 0)) {
-        toast.error(
-          "Lớp chưa có % trợ cấp quản lý lớp — nhờ Admin đặt % khi giao chính bạn làm Quản lý lớp.",
-        );
-        return;
-      }
-      saveMutation.mutate({ nextManagerId: managerId, nextRate: initialRate });
-      return;
-    }
     const rateResult = resolveTrainingManagerRateForSave(managerId || null, rateInput);
     if (!rateResult.ok) {
       toast.error(rateResult.message);
@@ -189,17 +169,12 @@ export default function ClassTrainingManagerAssignDialog({
                 name="class-training-manager-rate"
                 value={rateInput}
                 onChange={(e) => setRateInput(e.target.value)}
-                disabled={!managerId || rateLocked || saveMutation.isPending}
+                disabled={!managerId || saveMutation.isPending}
                 placeholder={managerId ? "VD: 5" : "Chọn Quản lý lớp trước"}
                 className="min-w-0 flex-1 bg-transparent text-right text-sm font-semibold tabular-nums text-text-primary outline-none placeholder:text-text-muted disabled:cursor-not-allowed"
               />
               <span className="shrink-0 text-xs font-medium text-text-muted">%</span>
             </div>
-            {rateLocked ? (
-              <span className="ml-1 block text-xs text-text-muted">
-                Không sửa được % trợ cấp quản lý lớp của chính mình.
-              </span>
-            ) : null}
           </label>
         </ResponsiveDialogBody>
 

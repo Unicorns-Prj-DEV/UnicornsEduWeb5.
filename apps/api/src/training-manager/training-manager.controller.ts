@@ -53,7 +53,7 @@ export class TrainingManagerController {
   @ApiOperation({
     summary: 'Search active training staff for class manager assignment',
     description:
-      'Nhân sự Ban Đào Tạo đang hoạt động (`training` / `training_head`) để gán Quản lý lớp. Trước đây là `GET /staff/training-manager-options` (bị `GET /staff/:id` che).',
+      'Nhân sự đang hoạt động có thể gán làm Quản lý lớp: Ban Đào Tạo (`training` / `training_head`) và Trưởng phòng Sale & CSKH (`sale_customer_care_head`, 12/2026). Trước đây là `GET /staff/training-manager-options` (bị `GET /staff/:id` che).',
   })
   @ApiQuery({ name: 'search', required: false, type: String })
   @ApiQuery({ name: 'limit', required: false, type: Number })
@@ -73,7 +73,7 @@ export class TrainingManagerController {
   @ApiOperation({
     summary: 'Assign class training manager and rate percent',
     description:
-      'Giao / gỡ Quản lý lớp: Admin và Trưởng ban Đào tạo trên mọi lớp (#277). Sửa % trợ cấp quản lý lớp: Admin và Trưởng ban Đào tạo (không sửa % của lớp mà chính mình là Quản lý lớp). Chỉ kiểm phần thật sự đổi so với giá trị hiện tại (gửi lại % cũ không bị chặn). Lớp có Quản lý lớp thì % phải > 0 — gán quản lý với % trống → 400.',
+      'Giao / gỡ Quản lý lớp và sửa % trợ cấp quản lý mức lớp: Admin, Trưởng ban Đào tạo và Trưởng phòng Sale & CSKH trên mọi lớp (#277, nới 12/2026). Hai role trưởng được gán chính mình làm Quản lý lớp và tự nhập % của mình. Người được gán chưa thuộc Ban Đào Tạo (gia sư / Trưởng phòng Sale & CSKH) được cấp thêm role `training`. Lớp có Quản lý lớp thì % phải > 0 — gán quản lý với % trống → 400.',
   })
   @ApiParam({ name: 'id', description: 'Class ID' })
   @ApiBody({ description: 'Training manager assignment payload' })
@@ -85,7 +85,7 @@ export class TrainingManagerController {
   @ApiResponse({
     status: 403,
     description:
-      'Đổi % trợ cấp quản lý lớp khi không phải Admin («Chỉ Admin được sửa % trợ cấp quản lý lớp.»), hoặc giao / gỡ Quản lý lớp khi không phải Admin / Trưởng ban Đào tạo.',
+      'Không phải Admin / Trưởng ban Đào tạo / Trưởng phòng Sale & CSKH.',
   })
   async updateClassTrainingManager(
     @CurrentUser() user: JwtPayload,
