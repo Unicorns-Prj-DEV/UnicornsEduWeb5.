@@ -3138,6 +3138,7 @@ export class StudentService {
       const created = await sync.provisionAccount({
         ...input,
         external_id: student.id,
+        course_ids: await sync.courseIdsForStudent(studentId),
       });
       const moodleUsername = created.username || handle.toLowerCase();
       await this.saveMoodleUsername(

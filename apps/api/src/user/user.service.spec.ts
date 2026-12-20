@@ -1643,7 +1643,11 @@ describe('UserService', () => {
     };
     const moodleSync = {
       assertCanProvision: jest.fn(),
-      provisionAccount: jest.fn<Promise<unknown>, [{ external_id: string }]>(),
+      courseIdsForClasses: jest.fn<Promise<number[]>, [string[]]>(),
+      provisionAccount: jest.fn<
+        Promise<unknown>,
+        [{ external_id: string; course_ids: number[] }]
+      >(),
     };
     let itService: UserService;
 
@@ -1660,6 +1664,7 @@ describe('UserService', () => {
       uniojSync.enabled = true;
       uniojSync.checkUsername.mockResolvedValue({ available: true });
       moodleSync.assertCanProvision.mockImplementation(() => undefined);
+      moodleSync.courseIdsForClasses.mockResolvedValue([]);
       authService.createPendingUserWithVerificationEmail.mockResolvedValue({
         message: 'ok',
       });
@@ -1845,6 +1850,7 @@ describe('UserService', () => {
       const [moodleInput] = moodleSync.provisionAccount.mock.calls[0];
       const [ojInput] = uniojSync.provisionAccount.mock.calls[0];
       expect(moodleInput.external_id).toBe(ojInput.external_id);
+      expect(moodleInput.course_ids).toEqual([]);
       expect(uniojSync.checkUsername.mock.invocationCallOrder[0]).toBeLessThan(
         moodleSync.provisionAccount.mock.invocationCallOrder[0],
       );
@@ -1858,6 +1864,36 @@ describe('UserService', () => {
           moodleUsername: 'minh.nguyen',
         }) as unknown,
       });
+    });
+
+    it('19/12/2026: tạo Moodle kèm luôn khoá Moodle của các lớp xếp trong form', async () => {
+      mockPrisma.class.findMany.mockResolvedValue([
+        {
+          id: 'class-1',
+          pricingMode: 'per_session',
+          studentTuitionPerSession: 100000,
+        },
+      ]);
+      moodleSync.courseIdsForClasses.mockResolvedValue([2, 3]);
+      moodleSync.provisionAccount.mockResolvedValue({
+        external_id: 'x',
+        username: 'minh.nguyen',
+        created: true,
+      });
+
+      await itService.createStudentUser(
+        {
+          ...payload,
+          class_ids: ['class-1'],
+          create_unioj_account: false,
+          create_moodle_account: true,
+        },
+        adminActor,
+      );
+
+      expect(moodleSync.courseIdsForClasses).toHaveBeenCalledWith(['class-1']);
+      const [moodleInput] = moodleSync.provisionAccount.mock.calls[0];
+      expect(moodleInput.course_ids).toEqual([2, 3]);
     });
 
     it('Moodle từ chối → không gọi UNIOJ, không tạo tài khoản LMS', async () => {

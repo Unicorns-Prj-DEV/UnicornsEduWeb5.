@@ -990,7 +990,9 @@ export class UserService {
       | 'create_unioj_account'
       | 'create_moodle_account'
     > &
-      Partial<Pick<AdminCreateStudentUserDto, 'province' | 'birth_year'>>,
+      Partial<
+        Pick<AdminCreateStudentUserDto, 'province' | 'birth_year' | 'class_ids'>
+      >,
   ): Promise<NewStudentPartnerAccounts | null> {
     const wantUnioj = data.create_unioj_account === true;
     const wantMoodle = data.create_moodle_account === true;
@@ -1082,7 +1084,8 @@ export class UserService {
     };
 
     if (wantMoodle) {
-      const created = await this.moodleStudentSync!.provisionAccount({
+      const moodleSync = this.moodleStudentSync!;
+      const created = await moodleSync.provisionAccount({
         external_id: externalId,
         username: handle,
         password: data.password,
@@ -1090,6 +1093,9 @@ export class UserService {
         province: normalizeOptionalText(data.province) ?? null,
         birth_year: data.birth_year ?? null,
         email: data.email,
+        // Ghi danh luôn khoá Moodle của các lớp xếp trong form; `PUT access` sau khi lưu hồ sơ
+        // gửi lại cùng ảnh chụp.
+        course_ids: await moodleSync.courseIdsForClasses(data.class_ids ?? []),
       });
       // Moodle lưu username chữ thường.
       result.moodleUsername = created.username || handle.toLowerCase();

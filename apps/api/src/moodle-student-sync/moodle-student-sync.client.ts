@@ -21,6 +21,11 @@ export interface MoodleCreateStudentInput {
   province: string | null;
   birth_year: number | null;
   email: string | null;
+  /**
+   * Khoá Moodle ghi danh ngay lúc tạo (đội Moodle bổ sung 19/12/2026) = Quyền Moodle hiện tại.
+   * Lệnh `PUT access` ngay sau đó vẫn gửi, là nguồn chuẩn cho mọi thay đổi về sau.
+   */
+  course_ids: number[];
 }
 
 /** Trạng thái học sinh phía Moodle (4.3 / 4.4 / 4.6). */
