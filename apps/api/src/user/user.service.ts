@@ -88,6 +88,7 @@ import {
   splitFullName,
 } from 'src/common/user-name.util';
 import { releaseCustomerCareAssignmentsOnRoleRemovalInTx } from 'src/customer-care/customer-care-role-release';
+import { enqueueUniojMentorAccessChange } from 'src/unioj-mentor-sync/unioj-mentor-sync.events';
 
 type UserAuditClient = Prisma.TransactionClient | PrismaService;
 const AVATAR_STORAGE_PATH_SEGMENT = 'avatar';
@@ -1426,6 +1427,16 @@ export class UserService {
               await tx.staffInfo.update({
                 where: { id: existingUser.staffInfo.id },
                 data: {
+                  roles: normalizedStaffRoles,
+                },
+              });
+
+              // Bật/tắt role Gia sư → bật/gỡ role mentor UNIOJ (nếu đã liên kết).
+              await enqueueUniojMentorAccessChange(tx, {
+                staffId: existingUser.staffInfo.id,
+                previous: existingUser.staffInfo,
+                next: {
+                  status: existingUser.staffInfo.status,
                   roles: normalizedStaffRoles,
                 },
               });

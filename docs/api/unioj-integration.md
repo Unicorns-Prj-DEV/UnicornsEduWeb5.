@@ -3,6 +3,8 @@
 Tài liệu này mô tả chi tiết tích hợp hệ thống chấm bài UNIOJ vào trang quản lý học tập cá nhân của học sinh tại `/student`.
 
 > Đồng bộ tài khoản học sinh LMS → UNIOJ (tạo tài khoản, gỡ/bật role khi nghỉ/học lại): **đã implement** (instance IT), xem [`unioj-student-sync-request.md`](./unioj-student-sync-request.md) mục 0.
+>
+> Liên kết Gia sư ↔ tài khoản OJ mentor (role unimentor): xem [`unioj-mentor-link.md`](./unioj-mentor-link.md).
 
 ## 1. Luồng hoạt động & Bảo mật
 

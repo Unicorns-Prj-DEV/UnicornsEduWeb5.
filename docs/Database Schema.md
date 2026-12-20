@@ -32,6 +32,8 @@ Tài liệu này được tổng hợp trực tiếp từ Prisma schema tại `a
 - `staff_info`
 - `student_info`
 - `unioj_student_sync_events` (outbox gỡ/bật role UNIOJ, chỉ instance IT)
+- `unioj_mentor_links` (liên kết nhân sự Gia sư ↔ tài khoản OJ mentor, chỉ instance IT)
+- `unioj_mentor_sync_events` (outbox gỡ/bật role unimentor UNIOJ, chỉ instance IT)
 - `moodle_student_sync_events` (outbox quyền khoá Moodle THPTQG, chỉ instance IT)
 
 ### Learning
@@ -1001,6 +1003,23 @@ Chỉ instance `LMS_PROFILE=it`. Glossary: `CONTEXT.md` mục «Đồng bộ h�
 - Cron mỗi phút (`UniojStudentSyncJob`) gửi tối đa 50 lệnh `pending` có `next_attempt_at <= now()`, theo `occurred_at` tăng dần. 429/5xx/timeout: `attempts + 1`, `next_attempt_at` lùi 1, 2, 4… phút (trần 60 phút, tôn trọng `Retry-After`). 401/403 dừng lượt.
 - Index: `(status, next_attempt_at)`, `(external_id)`. Migration `20261126100000_unioj_student_sync`.
 
+### 4.10c-2 Liên kết OJ mentor (`unioj_mentor_links`, `unioj_mentor_sync_events`)
+
+Chỉ instance IT, công tắc `UNIOJ_MENTOR_SYNC_ENABLED`. Luồng: `docs/api/unioj-mentor-link.md`. Migration `20261217090000_unioj_mentor_link`.
+
+`unioj_mentor_links` (model `UniojMentorLink`, 1–1 `staff_info`):
+- `staff_id` (PK, FK → `staff_info.id`, `ON DELETE CASCADE`) — cũng là `external_id` gửi UNIOJ.
+- `username` (`VARCHAR(150)`): tài khoản OJ mentor tự nhập (hoặc admin nhập hộ). Index `(username)`.
+- `status` (`UniojMentorLinkStatus`): bản lưu trạng thái UNIOJ (`pending` chờ xác nhận trên OJ, `linked`, `declined`, `cancelled`).
+- `role_active` (nullable), `organization_ids` (`INT[]`, mặc định `{}`), `requested_at`, `decided_at` (nullable): sao từ `GET /api/partner-mentors/<id>/`.
+- `checked_at`: lần cuối LMS đọc được UNIOJ (GET khi mở trang hoặc POST link).
+
+`unioj_mentor_sync_events` (model `UniojMentorSyncEvent`, outbox):
+- `id` (`VARCHAR(26)`, ULID, gửi làm `event_id`), `external_id` (`VARCHAR(64)`, mã nhân sự — không FK để lệnh sống sau khi xoá nhân sự).
+- `action` (`UniojMentorSyncAction`), `reason` (`mentor_inactive` | `mentor_deleted` | `mentor_reactivated`), `occurred_at`.
+- `status` (`UniojMentorSyncStatus`), `attempts`, `last_error` (`VARCHAR(500)`), `next_attempt_at`, `sent_at`. `activate` gặp `MENTOR_NOT_LINKED` → `done` kèm `last_error`.
+- Index: `(status, next_attempt_at)`, `(external_id)`. Cron `UniojMentorSyncJob` mỗi phút, backoff như 4.10c.
+
 ### 4.10d Đồng bộ học sinh Moodle THPTQG (`moodle_student_sync_events`)
 
 Chỉ instance `LMS_PROFILE=it` và công tắc `MOODLE_STUDENT_SYNC_ENABLED=true`. Glossary: `CONTEXT.md` mục «Đồng bộ học sinh Moodle THPTQG». API: `docs/api/moodle-student-sync.md`. Bảng riêng, không dùng chung outbox UNIOJ (ADR `2026-12-13-moodle-student-sync-separate-outbox`).
@@ -1079,6 +1098,7 @@ Chỉ instance `LMS_PROFILE=it` và công tắc `MOODLE_STUDENT_SYNC_ENABLED=tru
 - `LessonOutputStatus`: `pending | completed | cancelled`
 - `LessonOutputDifficultyBand`: `easy | medium | hard | very_hard | extreme` (nullable trên `lesson_outputs.difficulty_band`)
 - `UniojStudentSyncAction`: `deactivate | activate | sync_access`; `UniojStudentSyncStatus`: `pending | done | failed` (`unioj_student_sync_events`)
+- `UniojMentorLinkStatus`: `pending | linked | declined | cancelled` (`unioj_mentor_links`); `UniojMentorSyncAction`: `deactivate | activate`; `UniojMentorSyncStatus`: `pending | done | failed` (`unioj_mentor_sync_events`)
 - `MoodleStudentSyncStatus`: `pending | done | failed` (`moodle_student_sync_events`)
 - `StudentLearningStage`: `test | trial | official` (`student_info.learning_stage`); `ClassUniojLinkMode`: `role | organization` (`classes.unioj_link_mode`; «không liên kết OJ» là cờ khoá `courses.unioj_linked`)
 - `ProtectedVideoStatus`: `pending | queued | downloading | transcoding | uploading | ready | failed` (`protected_videos.status`)

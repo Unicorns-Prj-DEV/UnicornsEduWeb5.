@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import UniojMentorLinkCard from "@/components/staff/UniojMentorLinkCard";
 import {
   StaffBonusCard,
   StaffFixedSalaryIncomeCard,
@@ -1109,6 +1110,10 @@ export default function StaffSelfDetailPage() {
             </p>
           ) : null}
         </section>
+
+        {(profile?.staffInfo?.roles ?? []).includes("teacher") ? (
+          <UniojMentorLinkCard mode="self" />
+        ) : null}
 
         <div className="grid gap-4 lg:grid-cols-2">
           <StaffCard title="Lớp phụ trách">

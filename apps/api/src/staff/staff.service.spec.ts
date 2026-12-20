@@ -64,6 +64,13 @@ type StaffServiceTestAccess = {
 
 describe('StaffService', () => {
   const mockPrisma = {
+    uniojMentorLink: {
+      findUnique: jest.fn(),
+      update: jest.fn(),
+    },
+    uniojMentorSyncEvent: {
+      create: jest.fn(),
+    },
     user: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
@@ -446,11 +453,13 @@ describe('StaffService', () => {
         id: 'staff-1',
         userId: 'user-1',
         status: StaffStatus.active,
+        roles: [StaffRole.teacher],
       })
       .mockResolvedValueOnce({
         id: 'staff-1',
         userId: 'user-1',
         status: StaffStatus.inactive,
+        roles: [StaffRole.teacher],
       });
     jest.spyOn(service, 'getStaffById').mockResolvedValue({
       id: 'staff-1',
@@ -484,11 +493,13 @@ describe('StaffService', () => {
         id: 'staff-1',
         userId: 'user-1',
         status: StaffStatus.active,
+        roles: [StaffRole.teacher],
       })
       .mockResolvedValueOnce({
         id: 'staff-1',
         userId: 'user-1',
         status: StaffStatus.inactive,
+        roles: [StaffRole.teacher],
       });
     jest.spyOn(service, 'getStaffById').mockResolvedValue({
       id: 'staff-1',
