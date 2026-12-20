@@ -32,6 +32,29 @@ import {
   MOODLE_USERNAME_RULE,
 } from './moodle-student-sync.events';
 
+/** Trường hồ sơ cần để tính Quyền Moodle. */
+const STUDENT_ACCESS_SELECT = {
+  id: true,
+  status: true,
+  studentClasses: {
+    where: { status: StudentClassStatus.active },
+    select: {
+      class: { select: { moodleCourseUrls: true } },
+    },
+  },
+} satisfies Prisma.StudentInfoSelect;
+
+function snapshotOf(
+  student: Prisma.StudentInfoGetPayload<{
+    select: typeof STUDENT_ACCESS_SELECT;
+  }>,
+): MoodleAccessSnapshot {
+  return computeMoodleAccess({
+    status: student.status,
+    activeClasses: student.studentClasses.map((sc) => sc.class),
+  });
+}
+
 export interface MoodleUsernameCheckResult {
   /** false = Moodle đang tắt (instance không phải IT hoặc công tắc tắt), không cần kiểm tra. */
   enabled: boolean;
@@ -160,30 +183,41 @@ export class MoodleStudentSyncService implements OnApplicationBootstrap {
     if (ids.length === 0) return;
     const students = await tx.studentInfo.findMany({
       where: { id: { in: ids }, moodleUsername: { not: null } },
-      select: {
-        id: true,
-        status: true,
-        learningStage: true,
-        studentClasses: {
-          where: { status: StudentClassStatus.active },
-          select: {
-            class: {
-              select: { course: { select: { moodleCourseUrls: true } } },
-            },
-          },
-        },
-      },
+      select: STUDENT_ACCESS_SELECT,
     });
     for (const student of students) {
-      const snapshot = computeMoodleAccess({
-        status: student.status,
-        learningStage: student.learningStage,
-        activeClasses: student.studentClasses.map((sc) => ({
-          course: { moodleCourseUrls: sc.class.course?.moodleCourseUrls ?? [] },
-        })),
-      });
-      await this.writeAccessEvent(tx, student.id, snapshot, reason, occurredAt);
+      await this.writeAccessEvent(
+        tx,
+        student.id,
+        snapshotOf(student),
+        reason,
+        occurredAt,
+      );
     }
+  }
+
+  /**
+   * `course_ids` gửi kèm lệnh tạo tài khoản cho học sinh **sắp tạo**: hợp Liên kết Moodle của
+   * các lớp được xếp trong form (học sinh mới luôn đang học).
+   */
+  async courseIdsForClasses(classIds: Iterable<string>): Promise<number[]> {
+    const ids = [...new Set(classIds)].filter(Boolean);
+    if (ids.length === 0) return [];
+    const classes = await this.prisma.class.findMany({
+      where: { id: { in: ids } },
+      select: { moodleCourseUrls: true },
+    });
+    return computeMoodleAccess({ status: 'active', activeClasses: classes })
+      .course_ids;
+  }
+
+  /** `course_ids` gửi kèm lệnh tạo tài khoản cho học sinh **có sẵn**: Quyền Moodle hiện tại. */
+  async courseIdsForStudent(studentId: string): Promise<number[]> {
+    const student = await this.prisma.studentInfo.findUnique({
+      where: { id: studentId },
+      select: STUDENT_ACCESS_SELECT,
+    });
+    return student ? snapshotOf(student).course_ids : [];
   }
 
   /** Hồ sơ đã xoá: treo mọi ghi danh Moodle. Gọi trong transaction xoá hồ sơ. */
@@ -196,11 +230,7 @@ export class MoodleStudentSyncService implements OnApplicationBootstrap {
     await this.writeAccessEvent(
       tx,
       student.id,
-      computeMoodleAccess({
-        status: null,
-        learningStage: 'official',
-        activeClasses: [],
-      }),
+      computeMoodleAccess({ status: null, activeClasses: [] }),
       'student_deleted',
       occurredAt,
     );

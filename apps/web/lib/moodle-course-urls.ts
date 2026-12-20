@@ -1,19 +1,32 @@
-/** Tách ô «Liên kết Moodle» (mỗi dòng một link) thành danh sách, bỏ dòng trống và link trùng. */
-export function parseMoodleCourseUrls(raw: string): string[] {
-  const seen = new Set<string>();
-  const urls: string[] = [];
-  for (const line of raw.split(/\r?\n/)) {
-    const url = line.trim();
-    if (!url || seen.has(url)) continue;
-    seen.add(url);
-    urls.push(url);
-  }
-  return urls;
+import { MOODLE_COURSE_URL_PATTERN } from "@/dtos/moodle-student-sync.dto";
+
+/** Id khoá Moodle trong link `…/course/view.php?id=N`; sai dạng hoặc `id ≤ 1` (trang chủ) → null. */
+export function parseMoodleCourseId(url: string): number | null {
+  if (!MOODLE_COURSE_URL_PATTERN.test(url)) return null;
+  const match = /[?&]id=(\d+)/.exec(url);
+  const id = match ? Number(match[1]) : NaN;
+  return Number.isSafeInteger(id) && id > 1 ? id : null;
 }
 
-/** Hai danh sách Liên kết Moodle giống nhau không (không tính thứ tự). */
-export function sameMoodleCourseUrls(a: string[], b: string[]): boolean {
-  if (a.length !== b.length) return false;
-  const set = new Set(a);
-  return b.every((url) => set.has(url));
+/** Bỏ khoảng trắng hai đầu + dòng trống (dòng trống không gửi lên API). */
+export function cleanMoodleCourseUrls(urls: readonly string[]): string[] {
+  return urls.map((url) => url.trim()).filter(Boolean);
+}
+
+/**
+ * Lỗi từng dòng của form Liên kết Moodle của lớp: sai dạng hoặc trùng khoá Moodle với dòng trên.
+ * Dòng trống → null (bỏ qua). Backend kiểm tra lại chính thức.
+ */
+export function validateMoodleCourseUrls(urls: readonly string[]): (string | null)[] {
+  const seen = new Map<number, number>();
+  return urls.map((raw, index) => {
+    const url = raw.trim();
+    if (!url) return null;
+    const id = parseMoodleCourseId(url);
+    if (id === null) return "Sai dạng https://tinthpt.uniedu.vn/course/view.php?id=<số>.";
+    const firstRow = seen.get(id);
+    if (firstRow !== undefined) return `Trùng khoá Moodle ở dòng ${firstRow + 1}.`;
+    seen.set(id, index);
+    return null;
+  });
 }

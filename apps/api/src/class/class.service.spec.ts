@@ -1991,6 +1991,115 @@ describe('ClassService', () => {
     });
   });
 
+  describe('updateClassMoodleLink (mỗi lớp gắn khoá Moodle riêng, 20/12)', () => {
+    const url = (id: number) =>
+      `https://tinthpt.uniedu.vn/course/view.php?id=${id}`;
+    const actor = {
+      userId: 'admin-1',
+      userEmail: 'a@x',
+      roleType: UserRole.admin,
+    };
+    const moodleStudentSync = { enabled: true, enqueueAccessSync: jest.fn() };
+    let moodleService: ClassService;
+
+    beforeEach(() => {
+      moodleStudentSync.enabled = true;
+      moodleService = new ClassService(
+        mockPrisma as never,
+        mockStaffOperationsAccess as never,
+        mockActionHistoryService as never,
+        mockCalendarService as never,
+        { reconcile: jest.fn() } as never,
+        undefined,
+        undefined,
+        moodleStudentSync as never,
+      );
+      mockTx.class.findUnique.mockResolvedValue({
+        id: 'class-b',
+        moodleCourseUrls: [url(2)],
+      });
+      mockTx.class.update.mockImplementation(
+        (args: { data: { moodleCourseUrls: string[] } }) => ({
+          id: 'class-b',
+          moodleCourseUrls: args.data.moodleCourseUrls,
+        }),
+      );
+      mockTx.studentClass.findMany.mockResolvedValue([
+        { studentId: 'UNIST-1' },
+        { studentId: 'UNIST-2' },
+      ]);
+    });
+
+    it('lớp B đổi sang khoá id=3: trim + gộp trùng id, đồng bộ Moodle học sinh của lớp, ghi lịch sử', async () => {
+      const result = await moodleService.updateClassMoodleLink(
+        'class-b',
+        { course_urls: [` ${url(3)} `, '', `${url(3)}#top`] },
+        actor as never,
+      );
+
+      expect(mockTx.class.update).toHaveBeenCalledWith({
+        where: { id: 'class-b' },
+        data: { moodleCourseUrls: [url(3)] },
+        select: { id: true, moodleCourseUrls: true },
+      });
+      expect(result.moodleCourseUrls).toEqual([url(3)]);
+      expect(mockTx.studentClass.findMany).toHaveBeenCalledWith({
+        where: { classId: 'class-b' },
+        select: { studentId: true },
+      });
+      expect(moodleStudentSync.enqueueAccessSync).toHaveBeenCalledWith(mockTx, [
+        'UNIST-1',
+        'UNIST-2',
+      ]);
+      expect(mockActionHistoryService.recordUpdate).toHaveBeenCalledWith(
+        mockTx,
+        expect.objectContaining({
+          entityId: 'class-b',
+          description: 'Cập nhật liên kết Moodle của lớp',
+        }),
+      );
+    });
+
+    it('[] = bỏ hết khoá Moodle của lớp', async () => {
+      await moodleService.updateClassMoodleLink('class-b', { course_urls: [] });
+      expect(mockTx.class.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { moodleCourseUrls: [] } }),
+      );
+      expect(moodleStudentSync.enqueueAccessSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('không đổi gì → không đồng bộ, không ghi lịch sử', async () => {
+      await moodleService.updateClassMoodleLink(
+        'class-b',
+        { course_urls: [url(2)] },
+        actor as never,
+      );
+      expect(moodleStudentSync.enqueueAccessSync).not.toHaveBeenCalled();
+      expect(mockActionHistoryService.recordUpdate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['link sai dạng', [url(2), 'https://tinthpt.uniedu.vn/my/']],
+      ['id = 1 (trang chủ Moodle)', [url(1)]],
+      ['quá 20 khoá', Array.from({ length: 21 }, (_, i) => url(i + 2))],
+    ])('%s → 400', async (_label, urls) => {
+      await expect(
+        moodleService.updateClassMoodleLink('class-b', { course_urls: urls }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockTx.class.update).not.toHaveBeenCalled();
+    });
+
+    it('công tắc Moodle tắt → 400, không ghi gì', async () => {
+      moodleStudentSync.enabled = false;
+      await expect(
+        moodleService.updateClassMoodleLink('class-b', {
+          course_urls: [url(3)],
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockTx.class.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('updateClassPricingMode', () => {
     it('rejects enabling block mode when the class has no standard duration', async () => {
       mockPrisma.class.findUnique.mockResolvedValueOnce({

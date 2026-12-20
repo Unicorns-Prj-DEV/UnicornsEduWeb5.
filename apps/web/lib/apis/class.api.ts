@@ -24,6 +24,8 @@ import {
   UpdateClassBasicInfoPayload,
   UpdateClassUniojLinkPayload,
   UpdateClassUniojLinkResponse,
+  UpdateClassMoodleLinkPayload,
+  UpdateClassMoodleLinkResponse,
   UpdateClassPayload,
   UpdateClassPricingModePayload,
   UpdateClassSchedulePayload,
@@ -750,6 +752,16 @@ export async function updateClassUniojLink(
 ): Promise<UpdateClassUniojLinkResponse> {
   const safeId = encodeURIComponent(id);
   const response = await api.patch(`/class/${safeId}/unioj-link`, data);
+  return response.data;
+}
+
+/** **Liên kết Moodle** của lớp (instance IT): Admin + Trưởng ban Đào tạo + Trưởng phòng. */
+export async function updateClassMoodleLink(
+  id: string,
+  data: UpdateClassMoodleLinkPayload,
+): Promise<UpdateClassMoodleLinkResponse> {
+  const safeId = encodeURIComponent(id);
+  const response = await api.patch(`/class/${safeId}/moodle-link`, data);
   return response.data;
 }
 

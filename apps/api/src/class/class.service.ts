@@ -91,7 +91,7 @@ import {
   resolveAllowanceReconstructionBlockCount,
   resolveSnapshotBlockCountForPricingMode,
 } from 'src/common/class-pricing-mode.util';
-import { findOneTimeChargedStudentIds } from 'src/common/one-time-charge.util';
+import { findOneTimeChargedAmounts } from 'src/common/one-time-charge.util';
 import { lockOneTimeStudentPackages } from 'src/common/one-time-package-lock';
 import {
   assertClassTuitionBeforeFirstStudent,
@@ -138,6 +138,12 @@ import {
 import { SessionTrialCatchUpService } from '../session/session-trial-catch-up.service';
 import { UniojStudentSyncService } from 'src/unioj-student-sync/unioj-student-sync.service';
 import { StudentAccessSyncService } from 'src/student-access-sync/student-access-sync.service';
+import { MoodleStudentSyncService } from 'src/moodle-student-sync/moodle-student-sync.service';
+import {
+  MOODLE_COURSE_URL_RULE,
+  MOODLE_MAX_COURSES_PER_CLASS,
+  normalizeMoodleCourseUrls,
+} from 'src/moodle-student-sync/moodle-student-sync.events';
 import {
   normalizeUniojOrganizationUrls,
   UNIOJ_MAX_ORGANIZATIONS_PER_CLASS,
@@ -248,24 +254,33 @@ export class ClassService {
     private readonly uniojStudentSync?: UniojStudentSyncService,
     @Optional()
     private readonly studentAccessSync?: StudentAccessSyncService,
+    @Optional()
+    private readonly moodleStudentSync?: MoodleStudentSyncService,
   ) {}
 
   /**
    * Ghi lệnh đồng bộ quyền đối tác (UNIOJ + Moodle) cho mọi học sinh từng có mặt trong lớp
    * (kể cả vừa bị bỏ khỏi lớp). Gọi trong transaction, sau khi đã ghi thay đổi.
-   * `only: 'unioj'` khi thay đổi chỉ ảnh hưởng quyền OJ (Liên kết OJ của lớp).
+   * `only` khi thay đổi chỉ ảnh hưởng một bên: `'unioj'` (Liên kết OJ của lớp) hoặc
+   * `'moodle'` (Liên kết Moodle của lớp).
    */
   private async enqueueStudentAccessForClass(
     tx: Prisma.TransactionClient,
     classId: string,
-    only?: 'unioj',
+    only?: 'unioj' | 'moodle',
   ): Promise<void> {
     const sync =
-      only === 'unioj' ? this.uniojStudentSync : this.studentAccessSync;
+      only === 'unioj'
+        ? this.uniojStudentSync
+        : only === 'moodle'
+          ? this.moodleStudentSync
+          : this.studentAccessSync;
     const enabled =
       only === 'unioj'
         ? this.uniojStudentSync?.enabled
-        : this.studentAccessSync?.anyEnabled;
+        : only === 'moodle'
+          ? this.moodleStudentSync?.enabled
+          : this.studentAccessSync?.anyEnabled;
     if (!sync || !enabled) return;
     const rows = await tx.studentClass.findMany({
       where: { classId },
@@ -342,6 +357,67 @@ export class ClassService {
             entityType: 'class',
             entityId: id,
             description: 'Cập nhật liên kết OJ của lớp',
+            beforeValue: before,
+            afterValue: after,
+          });
+        }
+      }
+      return after;
+    });
+  }
+
+  /**
+   * **Liên kết Moodle** của lớp (instance IT, 20/12/2026): các link khoá Moodle THPTQG
+   * `…/course/view.php?id=N` (tối đa 20, `[]` = bỏ hết). Mỗi lớp gắn khoá Moodle riêng — học sinh
+   * đang học lớp được ghi danh vào các khoá này, rời lớp thì treo ghi danh. Công tắc Moodle tắt → 400.
+   * Đổi xong đồng bộ lại quyền Moodle của học sinh trong lớp.
+   */
+  async updateClassMoodleLink(
+    id: string,
+    dto: { course_urls: string[] },
+    auditActor?: ActionHistoryActor,
+  ) {
+    if (!this.moodleStudentSync?.enabled) {
+      throw new BadRequestException(
+        'Đồng bộ Moodle đang tắt, chưa đổi được Liên kết Moodle của lớp.',
+      );
+    }
+    const { urls, invalid } = normalizeMoodleCourseUrls(dto.course_urls ?? []);
+    if (invalid.length > 0) {
+      throw new BadRequestException(
+        `Link khoá Moodle không hợp lệ: ${invalid.slice(0, 3).join(', ')}. ${MOODLE_COURSE_URL_RULE}`,
+      );
+    }
+    if (urls.length > MOODLE_MAX_COURSES_PER_CLASS) {
+      throw new BadRequestException(
+        `Một lớp liên kết tối đa ${MOODLE_MAX_COURSES_PER_CLASS} khoá Moodle.`,
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const before = await tx.class.findUnique({
+        where: { id },
+        select: { id: true, moodleCourseUrls: true },
+      });
+      if (!before) {
+        throw new NotFoundException('Class not found');
+      }
+      const after = await tx.class.update({
+        where: { id },
+        data: { moodleCourseUrls: urls },
+        select: { id: true, moodleCourseUrls: true },
+      });
+      const changed =
+        before.moodleCourseUrls.join('\n') !==
+        after.moodleCourseUrls.join('\n');
+      if (changed) {
+        await this.enqueueStudentAccessForClass(tx, id, 'moodle');
+        if (auditActor) {
+          await this.actionHistoryService.recordUpdate(tx, {
+            actor: auditActor,
+            entityType: 'class',
+            entityId: id,
+            description: 'Cập nhật liên kết Moodle của lớp',
             beforeValue: before,
             afterValue: after,
           });
@@ -867,9 +943,11 @@ export class ClassService {
       orderBy: [{ createdAt: 'asc' }, { studentId: 'asc' }],
     });
 
-    const oneTimeChargedStudentIds = isOneTimePricingMode(classInfo.pricingMode)
-      ? await findOneTimeChargedStudentIds(db, { classId: id })
-      : new Set<string>();
+    const oneTimeChargedAmountByStudentId = isOneTimePricingMode(
+      classInfo.pricingMode,
+    )
+      ? await findOneTimeChargedAmounts(db, { classId: id })
+      : new Map<string, number>();
 
     const students = classStudents.map((student) => {
       const customTuitionPerSession = normalizeStudentClassCustomTuitionMoney(
@@ -902,7 +980,7 @@ export class ClassService {
             effectivePackageTotal: effectiveTuitionPackageTotal,
             effectivePackageSession: effectiveTuitionPackageSession,
             hasCustomPackageOverride: packageOverride,
-            oneTimeAlreadyCharged: oneTimeChargedStudentIds.has(
+            oneTimeChargedAmount: oneTimeChargedAmountByStudentId.get(
               student.studentId,
             ),
           })

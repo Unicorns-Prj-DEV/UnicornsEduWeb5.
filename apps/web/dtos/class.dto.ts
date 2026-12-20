@@ -45,6 +45,19 @@ export interface UpdateClassUniojLinkResponse {
     uniojOrganizationUrls: string[];
 }
 
+/**
+ * Payload for PATCH /class/:id/moodle-link — Liên kết Moodle của lớp (IT). Danh sách đầy đủ
+ * (thay thế), `[]` = bỏ hết. Công tắc Moodle tắt → 400.
+ */
+export interface UpdateClassMoodleLinkPayload {
+    course_urls: string[];
+}
+
+export interface UpdateClassMoodleLinkResponse {
+    id: string;
+    moodleCourseUrls: string[];
+}
+
 /** Khoá học — chương trình học độc lập có nội dung học thuật riêng. */
 export interface Course {
     id: string;
@@ -65,11 +78,6 @@ export interface Course {
      * khoá không gán role unistudent, không thêm vào lớp OJ.
      */
     uniojLinked?: boolean;
-    /**
-     * Instance IT — Liên kết Moodle của khoá: link khoá Moodle THPTQG (`…/course/view.php?id=N`).
-     * Mọi lớp của khoá dùng chung. Rỗng = không cấp quyền Moodle nào.
-     */
-    moodleCourseUrls?: string[];
     createdAt?: string;
     updatedAt?: string;
     /**
@@ -151,11 +159,6 @@ export interface UpdateCoursePayload {
     record_sessions?: boolean;
     /** Liên kết OJ của khoá (IT). Chỉ admin/trợ lí đổi được. */
     unioj_linked?: boolean;
-    /**
-     * Liên kết Moodle của khoá (IT, tối đa 20 link). Chỉ Admin; công tắc Moodle tắt → 400.
-     * Gửi danh sách đầy đủ (thay thế), `[]` = bỏ hết.
-     */
-    moodle_course_urls?: string[];
 }
 
 export interface AssignCourseLessonPlanMembersPayload {
@@ -277,6 +280,11 @@ export interface ClassDetail extends ClassListItem {
     uniojLinkMode?: ClassUniojLinkMode;
     /** Các link lớp OJ khi `uniojLinkMode = organization` (Combo PRE = nhiều lớp). */
     uniojOrganizationUrls?: string[];
+    /**
+     * Instance IT — Liên kết Moodle của lớp: link khoá Moodle THPTQG (`…/course/view.php?id=N`).
+     * Mỗi lớp gắn khoá riêng; rỗng = lớp không cấp quyền Moodle.
+     */
+    moodleCourseUrls?: string[];
 }
 
 export interface CreateClassPayload {

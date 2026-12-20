@@ -1,4 +1,4 @@
-import { StudentLearningStage, StudentStatus } from 'generated/enums';
+import { StudentStatus } from 'generated/enums';
 import { PARTNER_USERNAME_PATTERN } from 'src/partner-sync/partner-sync.util';
 
 /** Luật username Moodle THPTQG = luật UNIOJ (tài liệu Moodle 4.3). */
@@ -25,8 +25,8 @@ export function isMoodleStudentSyncSwitchOn(config: {
 export const MOODLE_COURSE_URL_RULE =
   'Link khoá Moodle phải có dạng https://tinthpt.uniedu.vn/course/view.php?id=<số>, ví dụ https://tinthpt.uniedu.vn/course/view.php?id=2';
 
-/** Số khoá Moodle tối đa một khoá học LMS được liên kết. */
-export const MOODLE_MAX_COURSES_PER_COURSE = 20;
+/** Số khoá Moodle tối đa một lớp LMS được liên kết. */
+export const MOODLE_MAX_COURSES_PER_CLASS = 20;
 
 /**
  * Đọc id khoá Moodle từ link `…/course/view.php?id=N` do admin dán. Không kiểm tra domain.
@@ -84,16 +84,15 @@ export interface MoodleAccessSnapshot {
 export interface MoodleAccessInput {
   /** null = hồ sơ đã bị xoá. */
   status: StudentStatus | null;
-  learningStage: StudentLearningStage;
   /** Các lớp học sinh đang học (`student_class.status = active`). */
-  activeClasses: Array<{ course: { moodleCourseUrls: string[] } }>;
+  activeClasses: Array<{ moodleCourseUrls: string[] }>;
 }
 
 /**
- * **Quyền Moodle** (CONTEXT, chốt 13/12/2026):
+ * **Quyền Moodle** (CONTEXT, chốt lại 20/12/2026 — Moodle THPTQG không có học sinh test / học thử
+ * nên không xét giai đoạn học):
  * - Nghỉ học / xoá hồ sơ → `[]` + treo mọi ghi danh.
- * - Học sinh test → `[]` (Moodle không có khoá tương đương Lớp Test).
- * - Học thử / Học chính thức → hợp Liên kết Moodle của các khoá có lớp đang học.
+ * - Còn lại → hợp Liên kết Moodle của các lớp đang học (mỗi lớp gắn khoá Moodle riêng, 20/12/2026).
  */
 export function computeMoodleAccess(
   input: MoodleAccessInput,
@@ -101,12 +100,9 @@ export function computeMoodleAccess(
   if (input.status === null || input.status === StudentStatus.inactive) {
     return { course_ids: [], leave_all_courses: true };
   }
-  if (input.learningStage === StudentLearningStage.test) {
-    return { course_ids: [], leave_all_courses: false };
-  }
   const ids = new Set<number>();
   for (const cls of input.activeClasses) {
-    for (const url of cls.course.moodleCourseUrls) {
+    for (const url of cls.moodleCourseUrls) {
       const id = parseMoodleCourseUrl(url);
       if (id !== null) ids.add(id);
     }

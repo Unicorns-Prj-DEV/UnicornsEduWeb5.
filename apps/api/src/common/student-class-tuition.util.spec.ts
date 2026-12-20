@@ -18,12 +18,43 @@ describe('student-class-tuition.util', () => {
     ).toBe(3199000);
   });
 
-  it('charges zero after the first one-time attendance', () => {
+  it('charges zero after the full one-time package was charged', () => {
     expect(
       resolveSessionChargeTuitionFee({
         pricingMode: 'one_time',
         effectivePackageTotal: 3199000,
-        oneTimeAlreadyCharged: true,
+        oneTimeChargedAmount: 3199000,
+      }),
+    ).toBe(0);
+  });
+
+  it('one_time: charges only the shortfall after the package was raised', () => {
+    expect(
+      resolveSessionChargeTuitionFee({
+        pricingMode: 'one_time',
+        effectivePackageTotal: 1999000,
+        oneTimeChargedAmount: 1600001,
+      }),
+    ).toBe(398999);
+  });
+
+  it('one_time: never refunds when the package was lowered after charging', () => {
+    expect(
+      resolveSessionChargeTuitionFee({
+        pricingMode: 'one_time',
+        effectivePackageTotal: 1600000,
+        oneTimeChargedAmount: 1999000,
+      }),
+    ).toBe(0);
+  });
+
+  it('one_time: charged before but package now empty charges 0', () => {
+    expect(
+      resolveSessionChargeTuitionFee({
+        pricingMode: 'one_time',
+        classTuitionPerSession: 50000,
+        effectivePackageTotal: null,
+        oneTimeChargedAmount: 1600000,
       }),
     ).toBe(0);
   });

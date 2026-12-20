@@ -138,6 +138,8 @@ model WalletTransactionsHistory {
   id                            String                           @id @default(uuid())
   studentId                     String                           @map("student_id")
   type                          WalletTransactionType
+  /// Chỉ có ở rút thủ công (`type = loan`); null = dữ liệu cũ / giao dịch khác.
+  withdrawKind                  WalletWithdrawKind?              @map("withdraw_kind")
   amount                        Int                              @default(0)
   note                          String?
   date                          DateTime                         @default(now()) @db.Date

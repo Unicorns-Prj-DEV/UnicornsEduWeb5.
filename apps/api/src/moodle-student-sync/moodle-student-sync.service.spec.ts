@@ -20,7 +20,11 @@ const url = (id: number) =>
 
 function setup(opts: { isIt?: boolean; switchOn?: boolean } = {}) {
   const prisma = {
-    studentInfo: { findMany: jest.fn().mockResolvedValue([]) },
+    studentInfo: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findUnique: jest.fn().mockResolvedValue(null),
+    },
+    class: { findMany: jest.fn().mockResolvedValue([]) },
     moodleStudentSyncEvent: {
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue(null),
@@ -84,6 +88,46 @@ describe('MoodleStudentSyncService – công tắc', () => {
   });
 });
 
+describe('MoodleStudentSyncService – course_ids lúc tạo tài khoản', () => {
+  it('học sinh sắp tạo: hợp khoá Moodle các lớp trong form', async () => {
+    const { service, prisma } = setup();
+    prisma.class.findMany.mockResolvedValue([
+      { moodleCourseUrls: [url(4), url(2)] },
+      { moodleCourseUrls: [url(2)] },
+      { moodleCourseUrls: [] },
+    ]);
+    await expect(
+      service.courseIdsForClasses(['c1', 'c2', 'c1', 'c3']),
+    ).resolves.toEqual([2, 4]);
+    expect(prisma.class.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['c1', 'c2', 'c3'] } },
+      select: { moodleCourseUrls: true },
+    });
+  });
+
+  it('không xếp lớp → [] và không query', async () => {
+    const { service, prisma } = setup();
+    await expect(service.courseIdsForClasses([])).resolves.toEqual([]);
+    expect(prisma.class.findMany).not.toHaveBeenCalled();
+  });
+
+  it('học sinh có sẵn: Quyền Moodle hiện tại; nghỉ học → []', async () => {
+    const { service, prisma } = setup();
+    prisma.studentInfo.findUnique.mockResolvedValueOnce({
+      id: STUDENT_ID,
+      status: 'active',
+      studentClasses: [{ class: { moodleCourseUrls: [url(3)] } }],
+    });
+    await expect(service.courseIdsForStudent(STUDENT_ID)).resolves.toEqual([3]);
+    prisma.studentInfo.findUnique.mockResolvedValueOnce({
+      id: STUDENT_ID,
+      status: 'inactive',
+      studentClasses: [{ class: { moodleCourseUrls: [url(3)] } }],
+    });
+    await expect(service.courseIdsForStudent(STUDENT_ID)).resolves.toEqual([]);
+  });
+});
+
 describe('MoodleStudentSyncService – enqueueAccessSync', () => {
   it('thay lệnh pending cũ rồi ghi ảnh chụp quyền mới', async () => {
     const { service, prisma } = setup();
@@ -91,10 +135,9 @@ describe('MoodleStudentSyncService – enqueueAccessSync', () => {
       {
         id: STUDENT_ID,
         status: 'active',
-        learningStage: 'official',
         studentClasses: [
-          { class: { course: { moodleCourseUrls: [url(7), url(3)] } } },
-          { class: { course: null } },
+          { class: { moodleCourseUrls: [url(7), url(3)] } },
+          { class: { moodleCourseUrls: [] } },
         ],
       },
     ]);

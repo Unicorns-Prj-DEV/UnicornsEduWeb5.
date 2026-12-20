@@ -1,4 +1,4 @@
-import { StudentLearningStage, StudentStatus } from 'generated/enums';
+import { StudentStatus } from 'generated/enums';
 import {
   computeMoodleAccess,
   isMoodleStudentSyncSwitchOn,
@@ -6,7 +6,7 @@ import {
   parseMoodleCourseUrl,
 } from './moodle-student-sync.events';
 
-const course = (...urls: string[]) => ({ course: { moodleCourseUrls: urls } });
+const cls = (...urls: string[]) => ({ moodleCourseUrls: urls });
 const url = (id: number | string) =>
   `https://tinthpt.uniedu.vn/course/view.php?id=${id}`;
 
@@ -50,46 +50,30 @@ describe('normalizeMoodleCourseUrls', () => {
 });
 
 describe('computeMoodleAccess', () => {
-  const official = StudentLearningStage.official;
-
-  it('đang học: hợp khoá Moodle các lớp, tăng dần, không trùng', () => {
+  it('đang học: hợp Liên kết Moodle của từng lớp, tăng dần, không trùng, bỏ link sai', () => {
     expect(
       computeMoodleAccess({
         status: StudentStatus.active,
-        learningStage: official,
-        activeClasses: [course(url(9), url(3)), course(url(3)), course()],
+        activeClasses: [
+          cls(url(9), url(3)),
+          cls(url(3)),
+          cls(),
+          cls('https://tinthpt.uniedu.vn/course/view.php?id=1'),
+        ],
       }),
     ).toEqual({ course_ids: [3, 9], leave_all_courses: false });
   });
 
-  it('học thử cũng được vào', () => {
+  it('chưa xếp lớp → []', () => {
     expect(
-      computeMoodleAccess({
-        status: StudentStatus.active,
-        learningStage: StudentLearningStage.trial,
-        activeClasses: [course(url(4))],
-      }).course_ids,
-    ).toEqual([4]);
-  });
-
-  it('học sinh test → []', () => {
-    expect(
-      computeMoodleAccess({
-        status: StudentStatus.active,
-        learningStage: StudentLearningStage.test,
-        activeClasses: [course(url(4))],
-      }),
+      computeMoodleAccess({ status: StudentStatus.active, activeClasses: [] }),
     ).toEqual({ course_ids: [], leave_all_courses: false });
   });
 
   it('nghỉ học / xoá hồ sơ → treo mọi ghi danh', () => {
     for (const status of [StudentStatus.inactive, null]) {
       expect(
-        computeMoodleAccess({
-          status,
-          learningStage: official,
-          activeClasses: [course(url(4))],
-        }),
+        computeMoodleAccess({ status, activeClasses: [cls(url(4))] }),
       ).toEqual({ course_ids: [], leave_all_courses: true });
     }
   });

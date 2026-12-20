@@ -157,6 +157,10 @@ model Class {
   uniojOrganizationUrl          String?                     @map("unioj_organization_url") @db.VarChar(300)
   /// Các link lớp trên OJ, dạng `https://oj.uniedu.vn/organization/<id>-<slug>` (Combo PRE = nhiều lớp). Chỉ dùng khi `uniojLinkMode = organization` (≥ 1 link); đổi được bất cứ lúc nào.
   uniojOrganizationUrls         String[]                    @default([]) @map("unioj_organization_urls")
+  /// Liên kết Moodle của lớp (instance IT): link khoá Moodle THPTQG `…/course/view.php?id=N` (tối đa 20).
+  /// Học sinh đang học lớp (StudentClass active, học sinh chưa Nghỉ học) được ghi danh vào các khoá Moodle này;
+  /// rời lớp → treo ghi danh. Độc lập với Liên kết OJ / `Course.uniojLinked`. Rỗng = lớp không cấp quyền Moodle.
+  moodleCourseUrls              String[]                    @default([]) @map("moodle_course_urls")
   createdAt                     DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                     DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
   surveys                       ClassSurvey[]
@@ -197,8 +201,7 @@ model Course {
   /// Liên kết UNIOJ (instance IT). Tắt (vd khoá THPTQG) thì mọi lớp của khoá không gán role,
   /// không thêm vào lớp OJ — Liên kết OJ của từng lớp bị bỏ qua.
   uniojLinked         Boolean                  @default(true) @map("unioj_linked")
-  /// Liên kết Moodle (của khoá), instance IT: link khoá Moodle THPTQG `…/course/view.php?id=N`.
-  /// Học sinh Học thử / chính thức đang học một lớp của khoá được vào các khoá Moodle này. Độc lập với `uniojLinked`.
+  /// @deprecated Thay bằng `Class.moodleCourseUrls` (20/12/2026, mỗi lớp gắn khoá Moodle riêng). Code không đọc/ghi; giữ 1 bản phát hành cho container cũ lúc deploy rồi xoá.
   moodleCourseUrls    String[]                 @default([]) @map("moodle_course_urls")
   createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)

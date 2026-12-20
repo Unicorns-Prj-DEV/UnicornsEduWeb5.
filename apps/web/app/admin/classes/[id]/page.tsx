@@ -48,6 +48,7 @@ import MonthNav from "@/components/admin/MonthNav";
 import ClassModulesTab from "@/components/admin/class/ClassModulesTab";
 import ClassTrainingManagerAssignDialog from "@/components/admin/class/ClassTrainingManagerAssignDialog";
 import ClassUniojLinkCard from "@/components/admin/class/ClassUniojLinkCard";
+import ClassMoodleLinkCard from "@/components/admin/class/ClassMoodleLinkCard";
 import ClassTabList from "@/components/class-timeline/ClassTabList";
 import {
   ClassDetailHero,
@@ -1532,6 +1533,8 @@ export default function AdminClassDetailPage() {
         </ClassRosterCard>
 
         <ClassUniojLinkCard classDetail={classDetail} canEdit={canEditClassInfo} />
+
+        <ClassMoodleLinkCard classDetail={classDetail} canEdit={canEditClassInfo} />
 
         <MakeupScheduleCard
           classId={id}

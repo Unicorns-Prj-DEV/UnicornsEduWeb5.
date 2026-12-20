@@ -214,6 +214,7 @@ describe('StudentService', () => {
     mockPrisma.walletTransactionsHistory.groupBy.mockResolvedValue([
       {
         studentId: 'student-1',
+        type: WalletTransactionType.topup,
         _sum: { amount: 299_000 },
       },
     ]);

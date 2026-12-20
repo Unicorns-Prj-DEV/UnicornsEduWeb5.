@@ -22,10 +22,16 @@ export class MoodleStudentSyncController {
   constructor(private readonly sync: MoodleStudentSyncService) {}
 
   @Get('status')
+  // Thêm Trưởng ban Đào tạo: card «Liên kết Moodle» trên trang lớp cần biết công tắc bật chưa.
+  @AllowStaffRolesOnAdminRoutes(
+    SALE_CS_HEAD_ROLE,
+    StaffRole.customer_care,
+    StaffRole.training_head,
+  )
   @ApiOperation({
     summary: 'Trạng thái tích hợp Moodle THPTQG',
     description:
-      '`enabled`: instance IT và `MOODLE_STUDENT_SYNC_ENABLED=true` (hiện checkbox / nút tạo tài khoản Moodle, ô Liên kết Moodle). `linkAvailable`: instance IT (hiện nút Ghép Moodle).',
+      '`enabled`: instance IT và `MOODLE_STUDENT_SYNC_ENABLED=true` (hiện checkbox / nút tạo tài khoản Moodle, card Liên kết Moodle của lớp). Admin, Trưởng phòng Sale & CSKH, CSKH, Trưởng ban Đào tạo. `linkAvailable`: instance IT (hiện nút Ghép Moodle).',
   })
   @ApiResponse({
     status: 200,

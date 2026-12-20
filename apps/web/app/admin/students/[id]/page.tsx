@@ -499,7 +499,7 @@ export default function AdminStudentDetailPage() {
                     sePayStaticQrErrorMessage={sePayStaticQrErrorMessage}
                     submitBalanceChange={
                         canRequestDirectTopUp || canDirectlyWithdrawWallet
-                            ? (amount, reason) =>
+                            ? (amount, reason, withdrawKind) =>
                                 amount > 0 && canRequestDirectTopUp && !canDirectlyAdjustWallet
                                     ? studentApi.createStudentWalletDirectTopUpRequest(student.id, {
                                         amount,
@@ -509,6 +509,7 @@ export default function AdminStudentDetailPage() {
                                         student_id: student.id,
                                         amount,
                                         reason: reason ?? "",
+                                        withdraw_kind: withdrawKind,
                                     })
                             : undefined
                     }
