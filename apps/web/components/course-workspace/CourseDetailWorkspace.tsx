@@ -1,6 +1,5 @@
 "use client";
 
-import { sameMoodleCourseUrls } from "@/lib/moodle-course-urls";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -141,12 +140,6 @@ function CourseDetailWorkspaceInner({
           course &&
           values.uniojLinked !== (course.uniojLinked ?? true)
             ? { unioj_linked: values.uniojLinked }
-            : {}),
-          ...(capabilities.canChangeCourseMoodleLink &&
-          course &&
-          values.moodleCourseUrls &&
-          !sameMoodleCourseUrls(values.moodleCourseUrls, course.moodleCourseUrls ?? [])
-            ? { moodle_course_urls: values.moodleCourseUrls }
             : {}),
         }),
       onSuccess: invalidateCourseData,
@@ -380,7 +373,6 @@ function CourseDetailWorkspaceInner({
           onSubmit={handleSubmit}
           canChangeSaleMode={capabilities.canChangeCourseSaleMode}
           canChangeUniojLink={capabilities.canChangeCourseUniojLink}
-          canChangeMoodleLink={capabilities.canChangeCourseMoodleLink}
         />
       ) : null}
       {dialog}

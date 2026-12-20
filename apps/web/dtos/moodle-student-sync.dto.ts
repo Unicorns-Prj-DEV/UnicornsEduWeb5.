@@ -34,7 +34,7 @@ export interface StudentMoodleSync {
   since: string;
 }
 
-/** Ví dụ định dạng Liên kết Moodle (của khoá). */
+/** Ví dụ định dạng Liên kết Moodle (của lớp). */
 export const MOODLE_COURSE_URL_EXAMPLE = "https://tinthpt.uniedu.vn/course/view.php?id=2";
 /** Kiểm tra sơ bộ phía client; backend kiểm tra chính thức (`id ≥ 2`). */
 export const MOODLE_COURSE_URL_PATTERN = /^https?:\/\/[^\s/]+\/course\/view\.php\?id=\d+(?:[&#].*)?$/i;

@@ -178,6 +178,14 @@ const ASSISTANT_ADMIN_ROUTE_ALLOWLIST = [
   'UserController.createStudentUser',
   // 26/11: kiểm tra tên đăng nhập UNIOJ trên form tạo học sinh (cùng quyền).
   'UniojStudentSyncController.checkUsername',
+  // 12/2026: tạo / ghép tài khoản OJ, Moodle cho học sinh + trạng thái đồng bộ
+  // (cùng quyền tạo học sinh).
+  'UniojStudentSyncController.status',
+  'MoodleStudentSyncController.checkUsername',
+  'MoodleStudentSyncController.status',
+  'StudentController.createMoodleAccount',
+  'StudentController.createUniojAccount',
+  'StudentController.linkMoodleAccount',
   'UserController.setUserPassword',
   'UserController.setUserAccountHandle',
   // Đăng xuất thiết bị học sinh.
@@ -199,8 +207,9 @@ const ASSISTANT_ADMIN_ROUTE_ALLOWLIST = [
   // (chỉ tên, khoá học, sĩ số — service giới hạn trường).
   'ClassController.createClass',
   'ClassController.updateClassBasicInfo',
-  // Liên kết OJ của lớp (instance IT): cùng quyền Thông tin lớp.
+  // Liên kết OJ / Moodle của lớp (instance IT): cùng quyền Thông tin lớp.
   'ClassController.updateClassUniojLink',
+  'ClassController.updateClassMoodleLink',
   // Kết thúc lớp, Mở lại lớp (basic-info) và Lịch lớp: Admin + hai trưởng.
   'ClassController.endClass',
   'ClassController.updateClassSchedule',
@@ -271,6 +280,7 @@ const SALE_CS_HEAD_CLASS_ROUTES = [
   'createClass',
   'updateClassBasicInfo',
   'updateClassUniojLink',
+  'updateClassMoodleLink',
   // Kết thúc lớp / Lịch lớp: Admin + hai trưởng.
   'endClass',
   'updateClassSchedule',
@@ -292,8 +302,9 @@ const TRAINING_HEAD_ADMIN_ROUTE_ALLOWLIST = [
   'ClassController.getStudentsByClassId',
   'ClassController.listMakeupEventsByClassId',
   'ClassController.updateClassBasicInfo',
-  // Liên kết OJ của lớp (instance IT): cùng quyền Thông tin lớp.
+  // Liên kết OJ / Moodle của lớp (instance IT): cùng quyền Thông tin lớp.
   'ClassController.updateClassUniojLink',
+  'ClassController.updateClassMoodleLink',
   // Kết thúc lớp, Mở lại lớp (basic-info) và Lịch lớp: Admin + hai trưởng.
   'ClassController.endClass',
   'ClassController.updateClassSchedule',
@@ -303,6 +314,8 @@ const TRAINING_HEAD_ADMIN_ROUTE_ALLOWLIST = [
   'ClassController.updateMakeupEventByClassId',
   'ClassController.deleteMakeupEventByClassId',
   'StaffController.searchStaffOptions',
+  // 20/12: trạng thái công tắc Moodle cho card Liên kết Moodle của lớp.
+  'MoodleStudentSyncController.status',
   // 15/11: tạo nhân sự mới (như Trưởng phòng Sale & CSKH).
   'UserController.createStaffUser',
   // 15/11: xoá buổi chưa thanh toán / ghi cọc.
@@ -623,7 +636,12 @@ describe('Admin routes deny-by-default (#267)', () => {
       expect(allowed.sort()).toEqual(TRAINING_HEAD_ADMIN_ROUTE_ALLOWLIST);
     });
 
-    it.each(['createClass', 'updateClassBasicInfo', 'updateClassUniojLink'])(
+    it.each([
+      'createClass',
+      'updateClassBasicInfo',
+      'updateClassUniojLink',
+      'updateClassMoodleLink',
+    ])(
       'Admin, Trưởng ban Đào tạo, Trưởng phòng, kiêm hai role vào được %s',
       async (methodName) => {
         await expect(asAdmin(ClassController, methodName)).resolves.toBe(true);
@@ -647,14 +665,16 @@ describe('Admin routes deny-by-default (#267)', () => {
       ['Gia sư', [StaffRole.teacher]],
     ];
     describe.each(otherRoles)('%s', (_label, staffRoles) => {
-      it.each(['createClass', 'updateClassBasicInfo', 'updateClassUniojLink'])(
-        'bị 403 ở ClassController.%s',
-        async (methodName) => {
-          await expect(
-            asStaff(ClassController, methodName, staffRoles),
-          ).rejects.toBeInstanceOf(ForbiddenException);
-        },
-      );
+      it.each([
+        'createClass',
+        'updateClassBasicInfo',
+        'updateClassUniojLink',
+        'updateClassMoodleLink',
+      ])('bị 403 ở ClassController.%s', async (methodName) => {
+        await expect(
+          asStaff(ClassController, methodName, staffRoles),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      });
     });
 
     // Xoá lớp, cách thu học phí, cho gia sư nghỉ: chỉ Admin.

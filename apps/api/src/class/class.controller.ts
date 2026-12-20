@@ -45,6 +45,7 @@ import {
   UpdateClassTeachersDto,
   UpdateClassTuitionDto,
   UpdateClassUniojLinkDto,
+  UpdateClassMoodleLinkDto,
 } from 'src/dtos/class.dto';
 import {
   CreateClassSurveyDto,
@@ -313,6 +314,38 @@ export class ClassController {
     @Body() dto: UpdateClassUniojLinkDto,
   ) {
     return this.classService.updateClassUniojLink(id, dto, {
+      userId: user.id,
+      userEmail: user.email,
+      roleType: user.roleType,
+    });
+  }
+
+  @Patch(':id/moodle-link')
+  @ApiOperation({
+    summary: 'Cập nhật liên kết Moodle của lớp (instance IT)',
+    description:
+      'Gắn lớp với các khoá Moodle THPTQG (`course_urls`, dạng …/course/view.php?id=N). Mỗi lớp gắn khoá riêng: học sinh đang học lớp được ghi danh vào các khoá này, rời lớp thì treo ghi danh, Nghỉ học thì treo mọi ghi danh. Gửi cả danh sách, `[]` để bỏ hết. Đổi xong ghi lệnh đồng bộ quyền Moodle cho học sinh của lớp. MOODLE_STUDENT_SYNC_ENABLED tắt → 400.',
+  })
+  @ApiParam({ name: 'id', description: 'Class id' })
+  @ApiBody({ type: UpdateClassMoodleLinkDto })
+  @ApiResponse({
+    status: 200,
+    description: 'Đã lưu: { id, moodleCourseUrls }.',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Đồng bộ Moodle đang tắt, link sai dạng …/course/view.php?id=<số ≥ 2>, hoặc quá 20 khoá Moodle.',
+  })
+  @ApiResponse({ status: 403, description: 'Role không được sửa lớp.' })
+  @ApiResponse({ status: 404, description: 'Class not found.' })
+  @AllowStaffRolesOnAdminRoutes(StaffRole.training_head, SALE_CS_HEAD_ROLE)
+  async updateClassMoodleLink(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', new ParseClassIdPipe()) id: string,
+    @Body() dto: UpdateClassMoodleLinkDto,
+  ) {
+    return this.classService.updateClassMoodleLink(id, dto, {
       userId: user.id,
       userEmail: user.email,
       roleType: user.roleType,

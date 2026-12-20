@@ -368,6 +368,24 @@ export class UpdateClassUniojLinkDto {
   organization_url?: string | null;
 }
 
+/**
+ * DTO for PATCH /class/:id/moodle-link – **Liên kết Moodle** của lớp (instance IT, 20/12/2026).
+ * Mỗi lớp gắn khoá Moodle THPTQG riêng (vd lớp A → id=2 cơ bản, lớp B → id=3 nâng cao).
+ */
+export class UpdateClassMoodleLinkDto {
+  @ApiProperty({
+    description:
+      'Danh sách đầy đủ link khoá Moodle (thay thế), dạng https://tinthpt.uniedu.vn/course/view.php?id=<N>, N ≥ 2. Tối đa 20 khoá sau khi gộp link trùng id; `[]` = bỏ hết.',
+    example: ['https://tinthpt.uniedu.vn/course/view.php?id=2'],
+    type: [String],
+  })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @IsString({ each: true })
+  @MaxLength(300, { each: true })
+  course_urls: string[];
+}
+
 /** DTO for PATCH /class/:id/tuition – **Học phí lớp** (#272). */
 export class UpdateClassTuitionDto extends PartialType(
   PickType(CreateClassDto, CLASS_TUITION_FIELDS),

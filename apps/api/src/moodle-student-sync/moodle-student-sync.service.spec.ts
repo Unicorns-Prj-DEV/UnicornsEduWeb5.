@@ -92,16 +92,17 @@ describe('MoodleStudentSyncService – course_ids lúc tạo tài khoản', () =
   it('học sinh sắp tạo: hợp khoá Moodle các lớp trong form', async () => {
     const { service, prisma } = setup();
     prisma.class.findMany.mockResolvedValue([
-      { course: { moodleCourseUrls: [url(4), url(2)] } },
-      { course: { moodleCourseUrls: [url(2)] } },
-      { course: null },
+      { moodleCourseUrls: [url(4), url(2)] },
+      { moodleCourseUrls: [url(2)] },
+      { moodleCourseUrls: [] },
     ]);
     await expect(
       service.courseIdsForClasses(['c1', 'c2', 'c1', 'c3']),
     ).resolves.toEqual([2, 4]);
-    expect(prisma.class.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: { in: ['c1', 'c2', 'c3'] } } }),
-    );
+    expect(prisma.class.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['c1', 'c2', 'c3'] } },
+      select: { moodleCourseUrls: true },
+    });
   });
 
   it('không xếp lớp → [] và không query', async () => {
@@ -115,13 +116,13 @@ describe('MoodleStudentSyncService – course_ids lúc tạo tài khoản', () =
     prisma.studentInfo.findUnique.mockResolvedValueOnce({
       id: STUDENT_ID,
       status: 'active',
-      studentClasses: [{ class: { course: { moodleCourseUrls: [url(3)] } } }],
+      studentClasses: [{ class: { moodleCourseUrls: [url(3)] } }],
     });
     await expect(service.courseIdsForStudent(STUDENT_ID)).resolves.toEqual([3]);
     prisma.studentInfo.findUnique.mockResolvedValueOnce({
       id: STUDENT_ID,
       status: 'inactive',
-      studentClasses: [{ class: { course: { moodleCourseUrls: [url(3)] } } }],
+      studentClasses: [{ class: { moodleCourseUrls: [url(3)] } }],
     });
     await expect(service.courseIdsForStudent(STUDENT_ID)).resolves.toEqual([]);
   });
@@ -135,8 +136,8 @@ describe('MoodleStudentSyncService – enqueueAccessSync', () => {
         id: STUDENT_ID,
         status: 'active',
         studentClasses: [
-          { class: { course: { moodleCourseUrls: [url(7), url(3)] } } },
-          { class: { course: null } },
+          { class: { moodleCourseUrls: [url(7), url(3)] } },
+          { class: { moodleCourseUrls: [] } },
         ],
       },
     ]);

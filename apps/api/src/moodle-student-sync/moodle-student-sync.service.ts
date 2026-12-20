@@ -39,7 +39,7 @@ const STUDENT_ACCESS_SELECT = {
   studentClasses: {
     where: { status: StudentClassStatus.active },
     select: {
-      class: { select: { course: { select: { moodleCourseUrls: true } } } },
+      class: { select: { moodleCourseUrls: true } },
     },
   },
 } satisfies Prisma.StudentInfoSelect;
@@ -198,14 +198,14 @@ export class MoodleStudentSyncService implements OnApplicationBootstrap {
 
   /**
    * `course_ids` gửi kèm lệnh tạo tài khoản cho học sinh **sắp tạo**: hợp Liên kết Moodle của
-   * khoá các lớp được xếp trong form (học sinh mới luôn đang học).
+   * các lớp được xếp trong form (học sinh mới luôn đang học).
    */
   async courseIdsForClasses(classIds: Iterable<string>): Promise<number[]> {
     const ids = [...new Set(classIds)].filter(Boolean);
     if (ids.length === 0) return [];
     const classes = await this.prisma.class.findMany({
       where: { id: { in: ids } },
-      select: { course: { select: { moodleCourseUrls: true } } },
+      select: { moodleCourseUrls: true },
     });
     return computeMoodleAccess({ status: 'active', activeClasses: classes })
       .course_ids;
