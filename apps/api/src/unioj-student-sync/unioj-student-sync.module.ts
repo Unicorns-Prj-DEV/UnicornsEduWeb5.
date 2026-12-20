@@ -15,6 +15,7 @@ import { UniojStudentSyncService } from './unioj-student-sync.service';
     UniojStudentSyncService,
     UniojStudentSyncJob,
   ],
-  exports: [UniojStudentSyncService],
+  // Client dùng chung với liên kết mentor (`src/unioj-mentor-sync`).
+  exports: [UniojStudentSyncService, UniojStudentSyncClient],
 })
 export class UniojStudentSyncModule {}

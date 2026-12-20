@@ -134,6 +134,7 @@ import { normalizeCustomerCareProfitPercent } from '../customer-care/customer-ca
 import { isUniqueConstraintOn } from '../common/prisma-unique-error';
 import { ACTIVE_STANDING_TEACHER } from '../class/standing-teacher-filter';
 import { releaseCustomerCareAssignmentsOnRoleRemovalInTx } from '../customer-care/customer-care-role-release';
+import { enqueueUniojMentorAccessChange } from '../unioj-mentor-sync/unioj-mentor-sync.events';
 
 /** Prisma expects DateTime; normalize date-only string (YYYY-MM-DD) to Date. */
 function toDateOrNull(
@@ -5921,6 +5922,13 @@ export class StaffService {
           data: { status: dto.status },
         });
 
+        // Gia sư nghỉ / hoạt động lại → gỡ / bật role mentor UNIOJ (nếu đã liên kết).
+        await enqueueUniojMentorAccessChange(tx, {
+          staffId: id,
+          previous: existingStaff,
+          next: { status: dto.status, roles: existingStaff.roles },
+        });
+
         const removedGoogleCalendarEventIds =
           dto.status === StaffStatus.inactive
             ? await this.applyInactiveStaffOperationalSideEffects(tx, id)
@@ -6226,6 +6234,15 @@ export class StaffService {
           data: payload as Prisma.StaffInfoUpdateArgs['data'],
         });
 
+        await enqueueUniojMentorAccessChange(tx, {
+          staffId: data.id,
+          previous: existingStaff,
+          next: {
+            status: data.status ?? existingStaff.status,
+            roles: data.roles ?? existingStaff.roles,
+          },
+        });
+
         // Follow-up 13/11 mục 2.1: tắt CSKH → học sinh mất Người chăm sóc ngay.
         await releaseCustomerCareAssignmentsOnRoleRemovalInTx(tx, {
           staffId: data.id,
@@ -6339,6 +6356,13 @@ export class StaffService {
         select: { id: true },
       });
 
+      // Bật/tắt role Gia sư → bật/gỡ role mentor UNIOJ (nếu đã liên kết).
+      await enqueueUniojMentorAccessChange(tx, {
+        staffId: target.id,
+        previous: target,
+        next: { status: target.status, roles: plan.nextRoles },
+      });
+
       // Trưởng ban Đào tạo không chạm customer_care (plan chỉ đổi 3 role), gọi
       // để mọi đường ghi role đi chung một luật (follow-up 13/11 mục 2.1).
       await releaseCustomerCareAssignmentsOnRoleRemovalInTx(tx, {
@@ -6405,6 +6429,13 @@ export class StaffService {
     }
 
     const deletedStaff = await this.prisma.$transaction(async (tx) => {
+      // Trước khi xoá: liên kết mentor UNIOJ bị xoá cascade cùng hồ sơ.
+      await enqueueUniojMentorAccessChange(tx, {
+        staffId: id,
+        previous: existingStaff,
+        next: null,
+      });
+
       const deletedStaff = await tx.staffInfo.delete({
         where: {
           id,
