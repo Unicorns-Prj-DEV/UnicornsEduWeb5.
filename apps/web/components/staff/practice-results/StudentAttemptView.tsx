@@ -395,10 +395,12 @@ export default function StudentAttemptView({
         detail.questions,
         (q) => q.sharedMaterial,
         (i) => layout[i]?.number ?? i + 1,
+        (i) => layout[i]?.label,
       )
     : [];
+  // Bộ trong câu lớn: vị trí trống hiện nhãn ý ("7.2").
   const gapNumbers = new Map(
-    layout.map((v) => [v.question.questionId, v.number]),
+    layout.map((v) => [v.question.questionId, v.label ?? v.number]),
   );
 
   return (
@@ -505,9 +507,9 @@ export default function StudentAttemptView({
               detail.questions,
               (q) => q.compound,
               (i) => layout[i]?.number ?? i + 1,
-            ).map(({ header, indices, compound }) => {
+            ).map(({ header, indices, compound, parts }) => {
               const first = layout[indices[0]];
-              const questionsOf = indices.map((idx) => {
+              const questionsAt = (idxs: number[]) => idxs.map((idx) => {
                 const view = layout[idx];
                 const q = view.question;
                 const gradeHere = grading && q.type === "essay";
@@ -539,6 +541,20 @@ export default function StudentAttemptView({
                   </div>
                 );
               });
+              const materialBlock = (
+                h: NonNullable<typeof header>,
+                idxs: number[],
+              ) => (
+                <MaterialBlock
+                  key={layout[idxs[0]].question.questionId}
+                  header={h}
+                  gapNumbers={gapNumbers}
+                  stickyTop="9rem"
+                  className="space-y-3"
+                >
+                  {questionsAt(idxs)}
+                </MaterialBlock>
+              );
               return (
                 <div key={first.question.questionId} className="space-y-3">
                   {first.partHeader ? (
@@ -552,18 +568,17 @@ export default function StudentAttemptView({
                     </h3>
                   ) : null}
                   {header ? (
-                    <MaterialBlock
-                      header={header}
-                      gapNumbers={gapNumbers}
-                      stickyTop="9rem"
-                      className="space-y-3"
-                    >
-                      {questionsOf}
-                    </MaterialBlock>
+                    materialBlock(header, indices)
                   ) : compound ? (
-                    <CompoundBlock {...compound}>{questionsOf}</CompoundBlock>
+                    <CompoundBlock {...compound}>
+                      {parts.map((part) =>
+                        part.header
+                          ? materialBlock(part.header, part.indices)
+                          : questionsAt(part.indices),
+                      )}
+                    </CompoundBlock>
                   ) : (
-                    questionsOf
+                    questionsAt(indices)
                   )}
                 </div>
               );

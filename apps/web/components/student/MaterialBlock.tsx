@@ -20,7 +20,7 @@ export default function MaterialBlock({
   children,
 }: {
   header: MaterialHeader;
-  gapNumbers?: ReadonlyMap<string, number>;
+  gapNumbers?: ReadonlyMap<string, number | string>;
   /** Giá trị CSS `top` khi dính (dưới các thanh sticky khác của trang). */
   stickyTop: string;
   className?: string;

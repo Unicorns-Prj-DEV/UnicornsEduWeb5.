@@ -782,7 +782,7 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
 - Migration `20261210090000_compound_questions`. CONTEXT.md — **Câu lớn**, **Ý**. ADR `docs/adr/2026-12-10-compound-questions.md`.
 - Một mục của **một tiết** (thực hành hoặc ôn nhẹ của tiết lý thuyết): yêu cầu chung + các ý. Không thuộc ngân hàng, không dùng lại ở tiết khác.
 - Cột: `id` (PK, UUID), `lesson_id` (FK → `lessons.id`, cascade), `prompt` (`TEXT`, chữ có định dạng), `order` (`INT`, default 0 — thứ tự cấp ngoài cùng, chung với câu đứng riêng/bộ), `points` (`INT?` — trọng số trong tiết thực hành, null = 1; ôn nhẹ luôn null), `created_at`, `updated_at`.
-- Ý = hàng `question_links` (tiết thực hành) hoặc `lesson_quizzes` (ôn nhẹ) có `compound_id`; `points` của ý là **trọng số tương đối** trong câu lớn (null = 1). Câu của Bộ câu hỏi không làm ý được.
+- Ý = hàng `question_links` (tiết thực hành) hoặc `lesson_quizzes` (ôn nhẹ) có `compound_id`; `points` của ý là **trọng số tương đối** trong câu lớn (null = 1). Cả Bộ câu hỏi làm ý được: mọi câu của bộ cùng `compound_id`, liền khối, theo thứ tự bộ; không tách bộ giữa câu lớn và cấp ngoài.
 - Xoá câu lớn (hoặc xoá tiết) cascade xoá link các ý; câu hỏi vẫn còn trong ngân hàng.
 - Index `(lesson_id)`.
 

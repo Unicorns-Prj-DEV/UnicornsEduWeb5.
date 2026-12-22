@@ -57,6 +57,29 @@ describe('lessonUnits', () => {
     expect(ids(units)).toEqual([['s1', 's2'], ['a']]);
   });
 
+  it('bộ trong câu lớn: các câu của bộ là ý liền nhau theo thứ tự bộ', () => {
+    const rows: Row[] = [
+      { id: 'x1', order: 0, compoundId: 'C' },
+      {
+        id: 's2',
+        order: 1,
+        compoundId: 'C',
+        set: { setId: 'S', position: 2 },
+      },
+      { id: 'x2', order: 2, compoundId: 'C' },
+      {
+        id: 's1',
+        order: 3,
+        compoundId: 'C',
+        set: { setId: 'S', position: 1 },
+      },
+    ];
+    const units = lessonUnits(rows, [{ id: 'C', order: 0 }], acc);
+    expect(units.map((u) => u.kind)).toEqual(['compound']);
+    expect(ids(units)).toEqual([['x1', 's1', 's2', 'x2']]);
+    expect(unitLabels(units)).toEqual(['1.1', '1.2', '1.3', '1.4']);
+  });
+
   it('bỏ câu lớn rỗng; ý trỏ tới câu lớn không còn thành câu đứng riêng', () => {
     const rows: Row[] = [{ id: 'a', order: 0, compoundId: 'GONE' }];
     const units = lessonUnits(rows, [{ id: 'EMPTY', order: 1 }], acc);
@@ -153,5 +176,26 @@ describe('shuffleUnits', () => {
     expect(compound.items.map((r) => r.id).sort()).toEqual(['x1', 'x2', 'x3']);
     expect(compound.items.map((r) => r.id)).not.toEqual(['x1', 'x2', 'x3']);
     expect(shuffled[1].items.map((r) => r.id)).toEqual(['s1', 's2']);
+  });
+
+  it('bộ trong câu lớn xáo như một ý, bên trong giữ thứ tự bộ', () => {
+    const rows: Row[] = [
+      { id: 'x1', order: 0, compoundId: 'C' },
+      {
+        id: 's1',
+        order: 1,
+        compoundId: 'C',
+        set: { setId: 'S', position: 1 },
+      },
+      {
+        id: 's2',
+        order: 2,
+        compoundId: 'C',
+        set: { setId: 'S', position: 2 },
+      },
+    ];
+    const units = lessonUnits(rows, [{ id: 'C', order: 0 }], acc);
+    const shuffled = shuffleUnits(units, () => 0, acc.setOf);
+    expect(shuffled[0].items.map((r) => r.id)).toEqual(['s1', 's2', 'x1']);
   });
 });

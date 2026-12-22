@@ -102,6 +102,30 @@ describe('CompoundQuestionService.setLayout', () => {
     });
   });
 
+  it('đặt cả bộ vào câu lớn: các câu của bộ là ý liền nhau', async () => {
+    const { service, linkTable } = setup();
+    await service.setLayout(
+      'L',
+      [
+        { questionId: 'a' },
+        { compoundId: 'K', questionIds: ['b', 's1', 's2'] },
+        { questionId: 'c' },
+      ],
+      actor,
+    );
+    const data = Object.fromEntries(
+      linkTable.update.mock.calls.map(([arg]: any[]) => [
+        arg.where.lessonId_questionId.questionId,
+        arg.data,
+      ]),
+    );
+    expect(data).toMatchObject({
+      s1: { compoundId: 'K', order: 1 },
+      s2: { compoundId: 'K', order: 2 },
+      c: { compoundId: null, order: 2 },
+    });
+  });
+
   it('dùng lesson_quizzes cho bài ôn nhẹ của tiết lý thuyết', async () => {
     const { service, prisma } = setup(LessonKind.theory);
     await service.setLayout(
@@ -138,13 +162,21 @@ describe('CompoundQuestionService.setLayout', () => {
       ['a', 'b', 'c', 's1', 's2'].map((questionId) => ({ questionId })),
     ],
     [
-      'câu thuộc bộ trong câu lớn',
+      'tách bộ: một câu trong câu lớn, một câu ngoài',
       [
         { compoundId: 'K', questionIds: ['s1'] },
         { questionId: 'a' },
         { questionId: 'b' },
         { questionId: 'c' },
         { questionId: 's2' },
+      ],
+    ],
+    [
+      'bộ trong câu lớn không liền khối',
+      [
+        { compoundId: 'K', questionIds: ['s1', 'a', 's2'] },
+        { questionId: 'b' },
+        { questionId: 'c' },
       ],
     ],
     [

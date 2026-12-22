@@ -1093,9 +1093,12 @@ export async function removePracticeLessonQuestion(
 export async function addPracticeLessonQuestionSet(
   lessonId: string,
   sharedMaterialId: string,
+  /** Thêm cả bộ làm các ý ở cuối câu lớn này (JP). */
+  compoundId?: string,
 ): Promise<void> {
   await api.post(contentApiPaths.lessonQuestionSets(lessonId), {
     sharedMaterialId,
+    ...(compoundId && { compoundId }),
   });
 }
 

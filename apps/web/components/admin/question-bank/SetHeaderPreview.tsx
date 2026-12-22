@@ -17,7 +17,7 @@ export default function SetHeaderPreview({
   gapNumbers,
 }: {
   set: SharedMaterial;
-  gapNumbers: ReadonlyMap<string, number>;
+  gapNumbers: ReadonlyMap<string, number | string>;
 }) {
   const limitNote = set.audio ? listenLimitNote({
     maxPlays: set.audio.maxPlays ?? null,

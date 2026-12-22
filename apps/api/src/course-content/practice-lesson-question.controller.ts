@@ -99,26 +99,33 @@ export class PracticeLessonQuestionController {
   @ApiOperation({
     summary: 'Thêm cả Bộ câu hỏi vào tiết thực hành',
     description:
-      'Mọi câu (chưa xoá) của bộ nối cuối đề theo thứ tự bộ, trọng số mặc định. Tiết lấy nguyên bộ — không thêm lẻ câu của bộ.',
+      'Mọi câu (chưa xoá) của bộ nối cuối đề theo thứ tự bộ, trọng số mặc định. Tiết lấy nguyên bộ — không thêm lẻ câu của bộ. Có `compoundId` (JP) → cả bộ thành các ý liền nhau ở cuối câu lớn đó.',
   })
   @ApiParam({ name: 'lessonId', description: 'ID tiết thực hành' })
   @ApiBody({ type: QuestionSetLinkCreateDto })
   @ApiResponse({ status: 201, description: 'Đã thêm bộ.' })
   @ApiResponse({
     status: 400,
-    description: 'Bộ khác khoá, bộ chưa có câu hoặc bộ đã có trong tiết.',
+    description:
+      'Bộ khác khoá, bộ chưa có câu, bộ đã có trong tiết hoặc hồ sơ không có câu lớn.',
   })
   @ApiResponse({ status: 403, description: COURSE_CONTENT_FORBIDDEN })
+  @ApiResponse({ status: 404, description: 'Câu lớn không có trong tiết.' })
   async addSet(
     @CurrentUser() user: JwtPayload,
     @Param('lessonId') lessonId: string,
     @Body() dto: QuestionSetLinkCreateDto,
   ) {
-    return this.topicService.addSetToLesson(lessonId, dto.sharedMaterialId, {
-      userId: user.id,
-      userEmail: user.email,
-      roleType: user.roleType,
-    });
+    return this.topicService.addSetToLesson(
+      lessonId,
+      dto.sharedMaterialId,
+      {
+        userId: user.id,
+        userEmail: user.email,
+        roleType: user.roleType,
+      },
+      dto.compoundId,
+    );
   }
 
   @Delete('sets/:sharedMaterialId')
