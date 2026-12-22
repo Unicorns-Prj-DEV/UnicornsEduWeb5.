@@ -84,6 +84,7 @@ Dùng khi nhiều câu cùng dựa trên **một đoạn văn, ảnh hoặc file
 1. Đặt tên, **thời lượng** (phút).
 2. Trong tiết: **Thêm câu hỏi từ ngân hàng** → lọc theo độ khó / loại / kỹ năng → thêm từng câu lẻ hoặc **Thêm bộ** (cả bộ vào cùng lúc).
 3. Sắp xếp thứ tự câu (mũi tên lên/xuống; bộ di chuyển cả khối).
+   - **Câu lớn:** bấm **Thêm ý từ ngân hàng** trong câu lớn → thêm câu lẻ hoặc **Thêm bộ** (các câu của bộ thành ý 7.1, 7.2… theo thứ tự bộ, tư liệu bộ hiện trong câu lớn). Bộ đã có trong tiết thì bấm **Đưa bộ vào câu lớn** / **Đưa bộ ra khỏi câu lớn** — bộ luôn đi cả khối.
 4. **Trọng số**: bấm nút **Trọng số 1** cạnh câu → gõ số → Enter. Mặc định = 1.
    - Điểm luôn quy về **thang 100**, chia theo trọng số; phần lẻ chia theo phương pháp **Hamilton** (tổng luôn đúng 100).
    - Ví dụ đã test — 6 câu trọng số `1, 3, 1, 2, 1, 1` (tổng 9) → điểm câu `11, 34, 11, 22, 11, 11` = 100.

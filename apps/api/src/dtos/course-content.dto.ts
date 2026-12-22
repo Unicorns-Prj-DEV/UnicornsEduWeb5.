@@ -445,6 +445,14 @@ export class QuestionSetLinkCreateDto {
   })
   @IsUUID()
   sharedMaterialId: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Thêm cả bộ làm các ý liền nhau (theo thứ tự bộ) ở cuối câu lớn này (hồ sơ JP). Bỏ trống = bộ đứng riêng ở cuối tiết.',
+  })
+  @IsOptional()
+  @IsUUID()
+  compoundId?: string;
 }
 
 export class ReorderQuestionLinksDto {

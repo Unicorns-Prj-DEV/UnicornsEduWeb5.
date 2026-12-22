@@ -61,7 +61,7 @@ export function AddPracticeQuestionDialog({
   /** Bộ câu hỏi đã có trong tiết. */
   existingSetIds: string[];
   assigned: boolean;
-  /** Thêm câu làm ý của câu lớn này (JP); bộ không vào được câu lớn. */
+  /** Thêm câu làm ý của câu lớn này (JP); thêm bộ → cả bộ thành các ý liền nhau. */
   compound?: { id: string; label: string };
   onClose: () => void;
   onAdded: () => void;
@@ -91,7 +91,7 @@ export function AddPracticeQuestionDialog({
   );
 
   const { data: appConfig } = useAppConfig();
-  const setsEnabled = (appConfig?.sharedMaterials ?? false) && !compound;
+  const setsEnabled = appConfig?.sharedMaterials ?? false;
   const { data: sets = [] } = useQuery({
     queryKey: sharedMaterialKeys.course(courseId),
     queryFn: () => sharedMaterialApi.getSharedMaterials(courseId),
@@ -123,7 +123,7 @@ export function AddPracticeQuestionDialog({
 
   const addSetMutation = useMutation({
     mutationFn: (setId: string) =>
-      classApi.addPracticeLessonQuestionSet(lessonId, setId),
+      classApi.addPracticeLessonQuestionSet(lessonId, setId, compound?.id),
     onSuccess: () => {
       toast.success("Đã thêm bộ câu hỏi.");
       onAdded();

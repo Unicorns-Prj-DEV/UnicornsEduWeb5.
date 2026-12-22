@@ -13,7 +13,7 @@ import type { MaterialHeader } from "@/lib/exam-layout";
 import { numberMaterialGaps } from "@/lib/material-gaps";
 import AttemptAudio from "./AttemptAudio";
 
-const NO_NUMBERS: ReadonlyMap<string, number> = new Map();
+const NO_NUMBERS: ReadonlyMap<string, number | string> = new Map();
 
 /**
  * Phần đầu Bộ câu hỏi hiện một lần trước câu đầu của khối. Mở sẵn; thu gọn được
@@ -27,15 +27,14 @@ export default function SharedMaterialPanel({
   showAudio = true,
 }: {
   header: MaterialHeader;
-  gapNumbers?: ReadonlyMap<string, number>;
+  gapNumbers?: ReadonlyMap<string, number | string>;
   showAudio?: boolean;
 }) {
   const [open, setOpen] = useState(true);
   const HeadingIcon = header.audio ? Headphones : FileText;
-  const range =
-    header.firstNumber === header.lastNumber
-      ? `câu ${header.firstNumber}`
-      : `câu ${header.firstNumber}–${header.lastNumber}`;
+  const first = header.firstLabel ?? String(header.firstNumber);
+  const last = header.lastLabel ?? String(header.lastNumber);
+  const range = first === last ? `câu ${first}` : `câu ${first}–${last}`;
 
   return (
     <Collapsible

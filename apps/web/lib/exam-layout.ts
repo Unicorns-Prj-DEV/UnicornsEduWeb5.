@@ -242,6 +242,11 @@ export interface MaterialHeader {
   /** Dải số câu (đánh số liên tục từ 1) dựa vào tư liệu: "Câu 2–4". */
   firstNumber: number;
   lastNumber: number;
+  /** Số câu dựa vào tư liệu (liền nhau). Vắng = lastNumber − firstNumber + 1. */
+  count?: number;
+  /** Nhãn đầu/cuối khi khác số (bộ trong câu lớn: "7.2"–"7.6"). */
+  firstLabel?: string;
+  lastLabel?: string;
 }
 
 /**
@@ -258,6 +263,8 @@ export function materialHeaders<Q>(
     | undefined,
   /** Số hiển thị của câu thứ i (mặc định i + 1; câu lớn làm số lệch chỉ số). */
   numberOf: (i: number) => number = (i) => i + 1,
+  /** Nhãn của câu thứ i ("7.2" với ý của câu lớn); vắng = theo số. */
+  labelOf?: (i: number) => string | undefined,
 ): (MaterialHeader | null)[] {
   return questions.map((q, i) => {
     const material = materialOf(q);
@@ -270,11 +277,15 @@ export function materialHeaders<Q>(
     ) {
       last += 1;
     }
+    const firstLabel = labelOf?.(i);
+    const lastLabel = labelOf?.(last);
     return {
       content: material.content,
       ...(material.audio !== undefined && { audio: material.audio }),
       firstNumber: numberOf(i),
       lastNumber: numberOf(last),
+      count: last - i + 1,
+      ...(firstLabel && lastLabel && { firstLabel, lastLabel }),
     };
   });
 }
@@ -298,9 +309,11 @@ export function materialSegments(
   let i = 0;
   while (i < headers.length) {
     const header = headers[i];
-    // Mỗi câu của bộ mang một số riêng → độ dài khối = last - first + 1 (số
-    // hiển thị có thể lệch chỉ số khi trước đó có câu lớn).
-    const end = header ? i + header.lastNumber - header.firstNumber : i;
+    // Độ dài khối = số câu của bộ (số hiển thị lệch chỉ số khi có câu lớn; bộ
+    // trong câu lớn thì mọi ý chung một số).
+    const end = header
+      ? i + (header.count ?? header.lastNumber - header.firstNumber + 1) - 1
+      : i;
     const indices: number[] = [];
     for (let k = i; k <= end; k += 1) indices.push(k);
     segments.push({ header, indices });
@@ -312,11 +325,17 @@ export function materialSegments(
 export interface ExamSegment extends MaterialSegment {
   /** Yêu cầu câu lớn bọc cả đoạn (các ý liền nhau); null = không phải câu lớn. */
   compound: { number: number; prompt: string } | null;
+  /**
+   * Đoạn con theo thứ tự: câu lớn gồm ý lẻ và cả bộ (bộ có tư liệu riêng bên
+   * trong khối câu lớn). Không phải câu lớn → đúng một đoạn con là chính nó.
+   */
+  parts: MaterialSegment[];
 }
 
 /**
- * Gộp các đoạn câu lẻ liền nhau cùng một câu lớn thành một đoạn, để UI bọc yêu
- * cầu + mọi ý trong một khối (CONTEXT.md — Câu lớn).
+ * Gộp các đoạn liền nhau cùng một câu lớn thành một đoạn, để UI bọc yêu cầu +
+ * mọi ý trong một khối (CONTEXT.md — Câu lớn). Bộ trong câu lớn là một đoạn
+ * con có tư liệu (`parts`); `header` của đoạn câu lớn luôn null.
  */
 export function compoundSegments<Q>(
   segments: MaterialSegment[],
@@ -327,21 +346,22 @@ export function compoundSegments<Q>(
   const out: ExamSegment[] = [];
   let openId: string | null = null;
   for (const seg of segments) {
-    const compound = seg.header
-      ? null
-      : (compoundOf(questions[seg.indices[0]]) ?? null);
+    const compound = compoundOf(questions[seg.indices[0]]) ?? null;
+    const part = { header: seg.header, indices: [...seg.indices] };
     const last = out[out.length - 1];
     if (compound && last && openId === compound.id) {
       last.indices.push(...seg.indices);
+      last.parts.push(part);
       continue;
     }
     openId = compound?.id ?? null;
     out.push({
-      header: seg.header,
+      header: compound ? null : seg.header,
       indices: [...seg.indices],
       compound: compound
         ? { number: numberOf(seg.indices[0]), prompt: compound.prompt }
         : null,
+      parts: [part],
     });
   }
   return out;

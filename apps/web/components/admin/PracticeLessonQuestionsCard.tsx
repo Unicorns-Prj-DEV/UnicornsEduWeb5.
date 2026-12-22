@@ -26,6 +26,7 @@ import {
   orderExamQuestions,
 } from "@/lib/exam-layout";
 import {
+  compoundBlocks,
   compoundNumbers,
   layoutItems,
   layoutLabels,
@@ -202,6 +203,7 @@ function SetUnitCard({
   canMoveDown,
   onMove,
   onRemove,
+  extraActions,
   children,
 }: {
   title: string;
@@ -214,6 +216,8 @@ function SetUnitCard({
   canMoveDown: boolean;
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
+  /** Nút thêm trên thanh bộ: đưa bộ vào / ra câu lớn (JP). */
+  extraActions?: ReactNode;
   /** Các câu của bộ (mỗi câu một `<li>`). */
   children: ReactNode;
 }) {
@@ -235,6 +239,7 @@ function SetUnitCard({
         ) : null}
         {canEdit ? (
           <div className="flex shrink-0 items-center">
+            {extraActions}
             <button
               type="button"
               className={SET_ICON_BUTTON}
@@ -348,7 +353,10 @@ export function PracticeLessonQuestionsCard({
     id: string;
     label: string;
   } | null>(null);
-  const [movingLinkId, setMovingLinkId] = useState<string | null>(null);
+  // Câu lẻ hoặc cả bộ (theo một câu của bộ) đang chọn câu lớn đích.
+  const [moving, setMoving] = useState<{ linkId: string; title: string } | null>(
+    null,
+  );
   const removeSet = useMutation({
     mutationFn: (setId: string) =>
       classApi.removePracticeLessonQuestionSet(lessonId, setId),
@@ -422,6 +430,8 @@ export function PracticeLessonQuestionsCard({
     },
   );
   const breakdown = itExamBreakdown(ordered);
+  // Bộ đã có trong tiết (đứng riêng hoặc trong câu lớn) — không thêm lần nữa.
+  const lessonSetIds = units.flatMap((unit) => (unit.setId ? [unit.setId] : []));
   // Vị trí trống trong phần đầu bộ hiện số câu trên màn này (khớp nhãn "Câu n").
   const gapNumbers = new Map(
     layout.map((view) => [view.question.questionId, view.number] as const),
@@ -512,7 +522,7 @@ export function PracticeLessonQuestionsCard({
   };
   const compoundById = new Map(compoundOps.compounds.map((c) => [c.id, c]));
   const compoundGapNumbers = new Map(
-    links.map((link) => [link.questionId, Number(cLabels.get(link.id))] as const),
+    links.map((link) => [link.questionId, cLabels.get(link.id) ?? ""] as const),
   );
   const layoutBusy = compoundOps.setLayout.isPending;
   const saveLayout = async (next: LayoutUnit<QuestionLink>[]) => {
@@ -571,6 +581,47 @@ export function PracticeLessonQuestionsCard({
     />
   );
 
+  const renderCompoundSet = (
+    setId: string,
+    setLinks: QuestionLink[],
+    opts: {
+      canMoveUp: boolean;
+      canMoveDown: boolean;
+      onMove: (direction: -1 | 1) => void;
+      extra?: ReactNode;
+    },
+  ) => {
+    const set = setsById.get(setId);
+    const setTitle = setLinks[0]?.question.sharedMaterial?.title ?? "Bộ câu hỏi";
+    return (
+      <SetUnitCard
+        key={setId}
+        title={setTitle}
+        count={setLinks.length}
+        hasAudio={Boolean(set?.audio)}
+        preview={
+          viewMode === "full" && set ? (
+            <SetHeaderPreview set={set} gapNumbers={compoundGapNumbers} />
+          ) : null
+        }
+        canEdit={canEdit}
+        canMoveUp={opts.canMoveUp}
+        canMoveDown={opts.canMoveDown}
+        onMove={opts.onMove}
+        onRemove={() => void requestRemoveSet(setId, setTitle)}
+        extraActions={opts.extra}
+      >
+        {setLinks.map((link) =>
+          renderCompoundLink(link, {
+            canMoveUp: false,
+            canMoveDown: false,
+            onMove: () => undefined,
+          }),
+        )}
+      </SetUnitCard>
+    );
+  };
+
   const renderCompoundList = () => (
     <ul className="space-y-2">
       {cUnits.map((unit, ui) => {
@@ -608,55 +659,54 @@ export function PracticeLessonQuestionsCard({
                 setAddChildTarget({ id: compound.id, label: `Câu ${number}` })
               }
             >
-              {unit.links.map((link, li) =>
-                renderCompoundLink(link, {
-                  canMoveUp: li > 0,
-                  canMoveDown: li < unit.links.length - 1,
-                  onMove: (direction) =>
-                    void saveLayout(swapChildren(cUnits, ui, li, direction)),
+              {compoundBlocks(unit.links).map((block, bi, blocks) => {
+                // Khối con: một ý lẻ, hoặc cả bộ (các ý liền nhau theo thứ tự bộ).
+                const blockOpts = {
+                  canMoveUp: bi > 0 && !layoutBusy,
+                  canMoveDown: bi < blocks.length - 1 && !layoutBusy,
+                  onMove: (direction: -1 | 1) =>
+                    void saveLayout(swapChildren(cUnits, ui, bi, direction)),
                   extra: (
                     <LinkActionButton
-                      label="Đưa ý ra khỏi câu lớn"
+                      label={
+                        block.setId ? "Đưa bộ ra khỏi câu lớn" : "Đưa ý ra khỏi câu lớn"
+                      }
                       disabled={layoutBusy}
-                      onClick={() => void saveLayout(moveOutOfCompound(cUnits, link.id))}
+                      onClick={() =>
+                        void saveLayout(moveOutOfCompound(cUnits, block.links[0].id))
+                      }
                     >
                       <CornerUpLeft className="size-4" aria-hidden />
                     </LinkActionButton>
                   ),
-                }),
-              )}
+                };
+                return block.setId
+                  ? renderCompoundSet(block.setId, block.links, blockOpts)
+                  : renderCompoundLink(block.links[0], blockOpts);
+              })}
             </CompoundUnitCard>
           );
         }
         if (unit.kind === "set") {
-          const set = setsById.get(unit.setId);
-          const setTitle = unit.links[0]?.question.sharedMaterial?.title ?? "Bộ câu hỏi";
-          return (
-            <SetUnitCard
-              key={unit.setId}
-              title={setTitle}
-              count={unit.links.length}
-              hasAudio={Boolean(set?.audio)}
-              preview={
-                viewMode === "full" && set ? (
-                  <SetHeaderPreview set={set} gapNumbers={compoundGapNumbers} />
-                ) : null
-              }
-              canEdit={canEdit}
-              canMoveUp={canMoveUp}
-              canMoveDown={canMoveDown}
-              onMove={moveTop}
-              onRemove={() => void requestRemoveSet(unit.setId, setTitle)}
-            >
-              {unit.links.map((link) =>
-                renderCompoundLink(link, {
-                  canMoveUp: false,
-                  canMoveDown: false,
-                  onMove: () => undefined,
-                }),
-              )}
-            </SetUnitCard>
-          );
+          const setTitle =
+            unit.links[0]?.question.sharedMaterial?.title ?? "Bộ câu hỏi";
+          return renderCompoundSet(unit.setId, unit.links, {
+            canMoveUp,
+            canMoveDown,
+            onMove: moveTop,
+            extra:
+              compoundOptions.length > 0 ? (
+                <LinkActionButton
+                  label="Đưa bộ vào câu lớn"
+                  disabled={layoutBusy}
+                  onClick={() =>
+                    setMoving({ linkId: unit.links[0].id, title: `bộ ${setTitle}` })
+                  }
+                >
+                  <SquareArrowRight className="size-4" aria-hidden />
+                </LinkActionButton>
+              ) : null,
+          });
         }
         const [link] = unit.links;
         return renderCompoundLink(link, {
@@ -668,7 +718,9 @@ export function PracticeLessonQuestionsCard({
               <LinkActionButton
                 label="Đưa câu vào câu lớn"
                 disabled={layoutBusy}
-                onClick={() => setMovingLinkId(link.id)}
+                onClick={() =>
+                  setMoving({ linkId: link.id, title: `Câu ${cLabels.get(link.id)}` })
+                }
               >
                 <SquareArrowRight className="size-4" aria-hidden />
               </LinkActionButton>
@@ -898,7 +950,7 @@ export function PracticeLessonQuestionsCard({
           lessonId={lessonId}
           courseId={courseId}
           existingLinkQuestionIds={links.map((l) => l.questionId)}
-          existingSetIds={units.flatMap((unit) => (unit.setId ? [unit.setId] : []))}
+          existingSetIds={lessonSetIds}
           assigned={assigned}
           onClose={() => setShowAddDialog(false)}
           onAdded={invalidate}
@@ -909,7 +961,7 @@ export function PracticeLessonQuestionsCard({
           lessonId={lessonId}
           courseId={courseId}
           existingLinkQuestionIds={links.map((l) => l.questionId)}
-          existingSetIds={[]}
+          existingSetIds={lessonSetIds}
           assigned={assigned}
           compound={addChildTarget}
           onClose={() => setAddChildTarget(null)}
@@ -934,23 +986,23 @@ export function PracticeLessonQuestionsCard({
           }}
         />
       ) : null}
-      {movingLinkId ? (
+      {moving ? (
         <ResponsiveDialog
           size="sm"
           labelledBy="move-into-compound-title"
-          onBackdropClick={() => setMovingLinkId(null)}
+          onBackdropClick={() => setMoving(null)}
         >
           <div className="border-b border-border-default px-4 py-3">
             <h3 id="move-into-compound-title" className="text-sm font-semibold text-text-primary">
-              Đưa Câu {cLabels.get(movingLinkId)} vào câu lớn
+              Đưa {moving.title} vào câu lớn
             </h3>
           </div>
           <ResponsiveDialogBody>
             <MoveIntoCompoundPicker
               options={compoundOptions}
               onPick={(compoundId) => {
-                const linkId = movingLinkId;
-                setMovingLinkId(null);
+                const { linkId } = moving;
+                setMoving(null);
                 void saveLayout(moveIntoCompound(cUnits, linkId, compoundId));
               }}
             />

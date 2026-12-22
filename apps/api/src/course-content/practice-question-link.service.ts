@@ -387,11 +387,15 @@ export class PracticeQuestionLinkService extends CourseContentSupportService {
     );
   }
 
-  /** Thêm cả Bộ câu hỏi vào cuối tiết: mọi câu của bộ theo thứ tự bộ, trọng số mặc định. */
+  /**
+   * Thêm cả Bộ câu hỏi vào cuối tiết — hoặc cuối câu lớn `compoundId` (JP), khi
+   * đó các câu của bộ là các ý liền nhau: mọi câu theo thứ tự bộ, trọng số mặc định.
+   */
   async addSetToLesson(
     lessonId: string,
     sharedMaterialId: string,
     actor: ActionHistoryActor,
+    compoundId?: string,
   ): Promise<void> {
     const { topic, courseId } = await this.validatePracticeLesson(lessonId);
     await this.assertCanLinkPracticeQuestions(topic, courseId, actor);
@@ -406,11 +410,14 @@ export class PracticeQuestionLinkService extends CourseContentSupportService {
     });
     if (already > 0) throw new BadRequestException('Bộ đã có trong tiết.');
 
-    const start = await this.nextTopOrder(lessonId);
+    const start = compoundId
+      ? await this.compoundTarget(lessonId, compoundId)
+      : await this.nextTopOrder(lessonId);
     await this.prisma.questionLink.createMany({
       data: questionIds.map((questionId, i) => ({
         lessonId,
         questionId,
+        compoundId: compoundId ?? null,
         order: start + i,
         points: null,
       })),

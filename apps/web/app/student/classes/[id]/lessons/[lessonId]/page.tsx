@@ -361,9 +361,10 @@ function LessonQuizSection({
     quizzes,
     (q) => withOpenAudio(q.question.sharedMaterial),
     (i) => quizNumber(quizzes, i),
+    (i) => quizzes[i]?.label ?? undefined,
   );
   const quizGapNumbers = new Map(
-    quizzes.map((q, i) => [q.questionId, quizNumber(quizzes, i)]),
+    quizzes.map((q, i) => [q.questionId, q.label ?? quizNumber(quizzes, i)]),
   );
 
   const submitMutation = useMutation({
@@ -438,8 +439,8 @@ function LessonQuizSection({
                 quizzes,
                 (q) => q.compound,
                 (i) => quizNumber(quizzes, i),
-              ).map(({ header, indices, compound }) => {
-                const inputs = indices.map((idx) => {
+              ).map(({ header, indices, compound, parts }) => {
+                const inputsAt = (idxs: number[]) => idxs.map((idx) => {
                   const quiz = quizzes[idx];
                   return (
                     <QuizQuestionInput
@@ -458,22 +459,32 @@ function LessonQuizSection({
                 });
                 const key = quizzes[indices[0]].questionId;
                 // -1rem: dính sát dưới navbar (xem ghi chú ở student layout).
-                return header ? (
+                const materialBlock = (
+                  h: NonNullable<typeof header>,
+                  idxs: number[],
+                ) => (
                   <MaterialBlock
-                    key={key}
-                    header={header}
+                    key={quizzes[idxs[0]].questionId}
+                    header={h}
                     gapNumbers={quizGapNumbers}
                     stickyTop="-1rem"
                     className="space-y-4"
                   >
-                    {inputs}
+                    {inputsAt(idxs)}
                   </MaterialBlock>
+                );
+                return header ? (
+                  materialBlock(header, indices)
                 ) : compound ? (
                   <CompoundBlock key={key} {...compound}>
-                    {inputs}
+                    {parts.map((part) =>
+                      part.header
+                        ? materialBlock(part.header, part.indices)
+                        : inputsAt(part.indices),
+                    )}
                   </CompoundBlock>
                 ) : (
-                  <Fragment key={key}>{inputs}</Fragment>
+                  <Fragment key={key}>{inputsAt(indices)}</Fragment>
                 );
               })}
               <div className="flex justify-end pt-2">
@@ -670,9 +681,10 @@ function QuizReview({ answers }: { answers: LessonQuizAnswer[] }) {
     answers,
     (a) => withOpenAudio(a.question.sharedMaterial),
     (i) => quizNumber(answers, i),
+    (i) => answers[i]?.label ?? undefined,
   );
   const reviewGapNumbers = new Map(
-    answers.map((a, i) => [a.questionId, quizNumber(answers, i)]),
+    answers.map((a, i) => [a.questionId, a.label ?? quizNumber(answers, i)]),
   );
   return (
     <div className="space-y-4">
