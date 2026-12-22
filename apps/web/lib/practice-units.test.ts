@@ -155,4 +155,42 @@ describe("bố cục câu lớn", () => {
     expect(swapped[1].links.map((l) => l.id)).toEqual(["k2", "k1"]);
     expect(swapUnits(units, 0, 1)[0].kind).toBe("compound");
   });
+
+  it("bộ trong câu lớn: ý liền nhau theo thứ tự bộ, đổi chỗ / đưa ra / đưa vào cả bộ", () => {
+    const rows = [
+      row("x", 0, "K"),
+      row("t2", 1, "K", "T", 2),
+      row("t1", 2, "K", "T", 1),
+      row("y", 3, "K"),
+      row("s1", 1, null, "S", 1),
+      row("s2", 2, null, "S", 2),
+    ];
+    const units = layoutUnits(rows, [{ id: "K", order: 0 }]);
+    expect(units[0].links.map((l) => l.id)).toEqual(["x", "t1", "t2", "y"]);
+    expect(Object.fromEntries(layoutLabels(units))).toMatchObject({
+      t1: "1.2",
+      t2: "1.3",
+      y: "1.4",
+    });
+
+    // Khối con 1 = cả bộ T → đổi với ý y, bộ không bị tách.
+    const swapped = swapChildren(units, 0, 1, 1);
+    expect(swapped[0].links.map((l) => l.id)).toEqual(["x", "y", "t1", "t2"]);
+
+    const out = moveOutOfCompound(units, "t2");
+    expect(out.map((u) => u.kind)).toEqual(["compound", "set", "set"]);
+    expect(out[0].links.map((l) => l.id)).toEqual(["x", "y"]);
+    expect(out[1].links.map((l) => l.id)).toEqual(["t1", "t2"]);
+
+    const into = moveIntoCompound(units, "s2", "K");
+    expect(into).toHaveLength(1);
+    expect(into[0].links.map((l) => l.id)).toEqual([
+      "x",
+      "t1",
+      "t2",
+      "y",
+      "s1",
+      "s2",
+    ]);
+  });
 });

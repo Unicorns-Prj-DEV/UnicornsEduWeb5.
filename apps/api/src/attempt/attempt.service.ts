@@ -214,7 +214,11 @@ export class AttemptService {
         compoundOf: (link) => link.compoundId,
         setOf: (link) => setSlotOf(link.question),
       });
-      const units = shuffle ? shuffleUnits(canonical) : canonical;
+      const units = shuffle
+        ? shuffleUnits(canonical, Math.random, (link) =>
+            setSlotOf(link.question),
+          )
+        : canonical;
       links = units.flatMap((unit) => unit.items);
       if (customTotal != null) {
         // JP có tổng điểm đặt sẵn: điểm từng câu/ý = `score`, chốt vào snapshot.

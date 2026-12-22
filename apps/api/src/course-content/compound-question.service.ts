@@ -233,6 +233,17 @@ export class CompoundQuestionService extends CourseContentSupportService {
     const plans: Plan[] = [];
     const compoundOrders: { id: string; order: number }[] = [];
     const topSets: (string | null)[] = [];
+    // Bộ nằm trọn ở một chỗ: cấp ngoài cùng (null) hoặc trong đúng một câu lớn.
+    const setHome = new Map<string, string | null>();
+    const placeSet = (setId: string | null, home: string | null) => {
+      if (!setId) return;
+      if (setHome.has(setId) && setHome.get(setId) !== home) {
+        throw new BadRequestException(
+          'Câu của Bộ câu hỏi phải nằm cùng một chỗ, không tách bộ.',
+        );
+      }
+      setHome.set(setId, home);
+    };
     items.forEach((item, index) => {
       if (item.compoundId) {
         if (item.questionId) {
@@ -251,21 +262,26 @@ export class CompoundQuestionService extends CourseContentSupportService {
         seenCompounds.add(item.compoundId);
         compoundOrders.push({ id: item.compoundId, order: index });
         topSets.push(null);
+        const childSets: (string | null)[] = [];
         (item.questionIds ?? []).forEach((questionId, k) => {
           useQuestion(questionId);
-          if (setOf.get(questionId)) {
-            throw new BadRequestException(
-              'Câu thuộc Bộ câu hỏi không đặt được vào câu lớn.',
-            );
-          }
+          const setId = setOf.get(questionId) ?? null;
+          placeSet(setId, item.compoundId!);
+          childSets.push(setId);
           plans.push({ questionId, compoundId: item.compoundId!, order: k });
         });
+        if (!setsContiguous(childSets)) {
+          throw new BadRequestException(
+            'Bộ câu hỏi phải là một khối liền trong câu lớn.',
+          );
+        }
         return;
       }
       if (!item.questionId) {
         throw new BadRequestException('Mục bố cục thiếu câu hoặc câu lớn.');
       }
       useQuestion(item.questionId);
+      placeSet(setOf.get(item.questionId) ?? null, null);
       topSets.push(setOf.get(item.questionId) ?? null);
       plans.push({
         questionId: item.questionId,

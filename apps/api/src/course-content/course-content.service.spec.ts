@@ -1599,17 +1599,68 @@ describe('CourseContentService — ClassContent methods', () => {
             {
               lessonId: 'topic-practice-1',
               questionId: 'q-a',
+              compoundId: null,
               order: 5,
               points: null,
             },
             {
               lessonId: 'topic-practice-1',
               questionId: 'q-b',
+              compoundId: null,
               order: 6,
               points: null,
             },
           ],
         });
+      });
+
+      it('thêm bộ vào câu lớn (JP): các câu của bộ là ý nối cuối câu lớn', async () => {
+        const prev = process.env.LMS_PROFILE;
+        process.env.LMS_PROFILE = 'jp';
+        try {
+          mockPrisma.sharedMaterial.findUnique.mockResolvedValue({
+            id: 'set-1',
+            courseId: 'course-1',
+          });
+          mockPrisma.question.findMany.mockResolvedValue([
+            { id: 'q-a' },
+            { id: 'q-b' },
+          ]);
+          mockPrisma.compoundQuestion.findUnique = jest
+            .fn()
+            .mockResolvedValue({ lessonId: 'topic-practice-1' });
+          mockPrisma.questionLink.aggregate.mockResolvedValue({
+            _max: { order: 1 },
+          });
+
+          await service.addSetToLesson(
+            'topic-practice-1',
+            'set-1',
+            adminActor,
+            'compound-1',
+          );
+
+          expect(mockPrisma.questionLink.aggregate).toHaveBeenCalledWith({
+            where: { lessonId: 'topic-practice-1', compoundId: 'compound-1' },
+            _max: { order: true },
+          });
+          expect(mockPrisma.questionLink.createMany).toHaveBeenCalledWith({
+            data: [
+              expect.objectContaining({
+                questionId: 'q-a',
+                compoundId: 'compound-1',
+                order: 2,
+              }),
+              expect.objectContaining({
+                questionId: 'q-b',
+                compoundId: 'compound-1',
+                order: 3,
+              }),
+            ],
+          });
+        } finally {
+          process.env.LMS_PROFILE = prev;
+        }
       });
 
       it('từ chối bộ đã có trong tiết', async () => {

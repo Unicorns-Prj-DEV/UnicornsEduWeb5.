@@ -1,5 +1,9 @@
 import type { Rng, SetSlot } from './shuffle';
-import { shuffledIndices } from './shuffle';
+import {
+  groupByMaterial,
+  shuffledIndices,
+  shuffleMaterialBlocks,
+} from './shuffle';
 import { splitTotalPointsByWeight } from './split-total-points';
 
 /**
@@ -11,6 +15,8 @@ import { splitTotalPointsByWeight } from './split-total-points';
  * - `single`: một câu đứng riêng;
  * - `set`: cả Bộ câu hỏi (bên trong giữ thứ tự bộ, mỗi câu một số riêng);
  * - `compound`: một câu lớn (một số, các ý 3.1, 3.2…; Đảo câu xáo cả ý bên trong).
+ *   Ý có thể là cả một Bộ câu hỏi: các câu của bộ là các ý liền nhau theo thứ tự
+ *   bộ, xáo như một khối con trong câu lớn.
  */
 export type LessonUnit<T> =
   | { kind: 'single'; items: [T] }
@@ -77,10 +83,14 @@ export function lessonUnits<T>(
   const setBlocks = new Map<string, { position: number; row: T }[]>();
   for (const entry of entries) {
     if ('compound' in entry) {
-      const items = (children.get(entry.compound.id) ?? []).sort(
-        (a, b) =>
-          byOrder(acc.orderOf(a), acc.orderOf(b)) ||
-          acc.idOf(a).localeCompare(acc.idOf(b)),
+      // Bộ trong câu lớn đứng tại ý đầu tiên của nó, bên trong theo thứ tự bộ.
+      const items = groupByMaterial(
+        (children.get(entry.compound.id) ?? []).sort(
+          (a, b) =>
+            byOrder(acc.orderOf(a), acc.orderOf(b)) ||
+            acc.idOf(a).localeCompare(acc.idOf(b)),
+        ),
+        acc.setOf,
       );
       if (items.length > 0) {
         units.push({ kind: 'compound', compoundId: entry.compound.id, items });
@@ -114,18 +124,19 @@ export function lessonUnits<T>(
   });
 }
 
-/** Đảo câu: xáo thứ tự đơn vị; ý trong câu lớn cũng xáo; bộ giữ thứ tự bộ. */
+/**
+ * Đảo câu: xáo thứ tự đơn vị; ý trong câu lớn cũng xáo; bộ giữ thứ tự bộ. Bộ
+ * nằm trong câu lớn xáo như một ý (cả khối), bên trong giữ thứ tự bộ.
+ */
 export function shuffleUnits<T>(
   units: LessonUnit<T>[],
   rng: Rng = Math.random,
+  setOf: (row: T) => SetSlot | null = () => null,
 ): LessonUnit<T>[] {
   return shuffledIndices(units.length, rng).map((i) => {
     const unit = units[i];
     if (unit.kind !== 'compound') return unit;
-    return {
-      ...unit,
-      items: shuffledIndices(unit.items.length, rng).map((k) => unit.items[k]),
-    };
+    return { ...unit, items: shuffleMaterialBlocks(unit.items, setOf, rng) };
   });
 }
 

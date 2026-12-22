@@ -128,9 +128,11 @@ export function layoutUnits<L extends LayoutRow>(
   const bySet = new Map<string, L[]>();
   for (const entry of entries) {
     if ("compoundId" in entry) {
-      const items = [...(children.get(entry.compoundId) ?? [])].sort(
+      const sorted = [...(children.get(entry.compoundId) ?? [])].sort(
         (a, b) => byOrder(a.order, b.order) || a.id.localeCompare(b.id),
       );
+      // Bộ trong câu lớn: các ý liền nhau tại ý đầu của bộ, theo thứ tự bộ.
+      const items = compoundBlocks(sorted).flatMap((block) => block.links);
       units.push({ kind: "compound", compoundId: entry.compoundId, links: items });
       continue;
     }
@@ -211,53 +213,69 @@ export function swapUnits<L>(
   return next;
 }
 
-/** Đổi chỗ ý `linkIndex` với ý kề trong câu lớn ở mục `index`. */
-export function swapChildren<L>(
+/**
+ * Khối con trong câu lớn: mỗi ý lẻ một khối, cả Bộ câu hỏi một khối (các câu của
+ * bộ là các ý liền nhau theo thứ tự bộ). Đổi chỗ / đưa ra ngoài theo khối.
+ */
+export function compoundBlocks<L extends SetMember>(
+  links: L[],
+): PracticeUnit<L>[] {
+  return practiceUnits(links);
+}
+
+/** Đổi chỗ khối con `blockIndex` với khối kề trong câu lớn ở mục `index`. */
+export function swapChildren<L extends SetMember>(
   units: LayoutUnit<L>[],
   index: number,
-  linkIndex: number,
+  blockIndex: number,
   direction: -1 | 1,
 ): LayoutUnit<L>[] {
   return units.map((unit, i) => {
     if (i !== index || unit.kind !== "compound") return unit;
-    const links = [...unit.links];
-    const target = linkIndex + direction;
-    [links[linkIndex], links[target]] = [links[target], links[linkIndex]];
-    return { ...unit, links };
+    const blocks = compoundBlocks(unit.links);
+    const target = blockIndex + direction;
+    [blocks[blockIndex], blocks[target]] = [blocks[target], blocks[blockIndex]];
+    return { ...unit, links: blocks.flatMap((block) => block.links) };
   });
 }
 
-/** Đưa ý ra khỏi câu lớn: thành câu đứng riêng ngay sau câu lớn. */
-export function moveOutOfCompound<L extends { id: string }>(
+/**
+ * Đưa ý ra khỏi câu lớn, đứng riêng ngay sau câu lớn. Ý thuộc bộ → cả bộ ra
+ * theo (bộ không tách).
+ */
+export function moveOutOfCompound<L extends SetMember & { id: string }>(
   units: LayoutUnit<L>[],
   linkId: string,
 ): LayoutUnit<L>[] {
   return units.flatMap((unit): LayoutUnit<L>[] => {
     if (unit.kind !== "compound") return [unit];
-    const link = unit.links.find((l) => l.id === linkId);
-    if (!link) return [unit];
-    return [
-      { ...unit, links: unit.links.filter((l) => l.id !== linkId) },
-      { kind: "single", links: [link] },
-    ];
+    const block = compoundBlocks(unit.links).find((b) =>
+      b.links.some((l) => l.id === linkId),
+    );
+    if (!block) return [unit];
+    const rest = unit.links.filter((l) => !block.links.includes(l));
+    const moved: LayoutUnit<L> = block.setId
+      ? { kind: "set", setId: block.setId, links: block.links }
+      : { kind: "single", links: [block.links[0]] };
+    return [{ ...unit, links: rest }, moved];
   });
 }
 
-/** Đưa câu lẻ vào cuối câu lớn `compoundId`. */
+/** Đưa câu lẻ — hoặc cả bộ chứa câu `linkId` — vào cuối câu lớn `compoundId`. */
 export function moveIntoCompound<L extends { id: string }>(
   units: LayoutUnit<L>[],
   linkId: string,
   compoundId: string,
 ): LayoutUnit<L>[] {
-  const single = units.find(
-    (u) => u.kind === "single" && u.links[0].id === linkId,
+  const moving = units.find(
+    (u) => u.kind !== "compound" && u.links.some((l) => l.id === linkId),
   );
-  if (!single) return units;
+  if (!moving) return units;
   return units
-    .filter((u) => u !== single)
+    .filter((u) => u !== moving)
     .map((unit) =>
       unit.kind === "compound" && unit.compoundId === compoundId
-        ? { ...unit, links: [...unit.links, single.links[0]] }
+        ? { ...unit, links: [...unit.links, ...moving.links] }
         : unit,
     );
 }

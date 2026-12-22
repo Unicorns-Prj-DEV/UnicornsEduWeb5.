@@ -169,18 +169,18 @@ describe("materialHeaders — Tư liệu dùng chung", () => {
     );
     expect(headers).toEqual([
       null,
-      { content: "<p>読解</p>", firstNumber: 2, lastNumber: 4 },
+      { content: "<p>読解</p>", firstNumber: 2, lastNumber: 4, count: 3 },
       null,
       null,
       null,
-      { content: "<p>聴解</p>", firstNumber: 6, lastNumber: 7 },
+      { content: "<p>聴解</p>", firstNumber: 6, lastNumber: 7, count: 2 },
       null,
     ]);
   });
 
   it("tư liệu chỉ một câu vẫn hiện", () => {
     expect(materialHeaders([of(R)], (q) => q.sharedMaterial)).toEqual([
-      { content: "<p>読解</p>", firstNumber: 1, lastNumber: 1 },
+      { content: "<p>読解</p>", firstNumber: 1, lastNumber: 1, count: 1 },
     ]);
   });
 });
@@ -211,6 +211,44 @@ describe("compoundSegments", () => {
     expect(segs.map((s) => s.indices)).toEqual([[0], [1, 2], [3]]);
     expect(segs[1].compound).toEqual({ number: 2, prompt: "Yêu cầu" });
     expect(segs[0].compound).toBeNull();
+  });
+
+  it("bộ trong câu lớn: đoạn con có tư liệu nằm trong khối câu lớn", () => {
+    const m = { id: "m", content: "T" };
+    const rows = [
+      { compound: c, m: null },
+      { compound: c, m },
+      { compound: c, m },
+      { compound: null, m: null },
+    ];
+    const layout = buildExamLayout(
+      rows.map((r) => ({ ...r, type: "single_choice" as const, slot: "required" as const })),
+      "equal_100",
+    );
+    const headers = materialHeaders(
+      rows,
+      (r) => r.m,
+      (i) => layout[i].number,
+      (i) => layout[i].label,
+    );
+    expect(headers[1]).toMatchObject({
+      count: 2,
+      firstLabel: "1.2",
+      lastLabel: "1.3",
+    });
+    const segs = compoundSegments(
+      materialSegments(headers),
+      rows,
+      (r) => r.compound,
+      (i) => layout[i].number,
+    );
+    expect(segs.map((s) => s.indices)).toEqual([[0, 1, 2], [3]]);
+    expect(segs[0].header).toBeNull();
+    expect(segs[0].compound).toEqual({ number: 1, prompt: "Yêu cầu" });
+    expect(segs[0].parts.map((p) => [p.indices, p.header?.content ?? null])).toEqual([
+      [[0], null],
+      [[1, 2], "T"],
+    ]);
   });
 });
 

@@ -27,4 +27,7 @@ dùng được: người soạn muốn gom câu lẻ bất kỳ ngay lúc soạn
 - `points` của link mang hai nghĩa tuỳ ngữ cảnh: trọng số trong tiết (câu đứng
   riêng) hoặc trọng số tương đối trong câu lớn (ý).
 - Câu lớn không dùng lại sang tiết khác; muốn giống thì tạo lại.
-- Bộ câu hỏi không vào câu lớn (kiểm ở API).
+- ~~Bộ câu hỏi không vào câu lớn (kiểm ở API).~~ **Sửa 22/12/2026:** cả Bộ câu hỏi
+  vào được câu lớn (phản hồi soạn đề JP). Các câu của bộ thành ý liền nhau theo thứ
+  tự bộ, tư liệu bộ hiện trong câu lớn; API kiểm bộ không tách (cả bộ ở một chỗ) và
+  liền khối. Đảo câu xáo bộ như một khối ý, giữ thứ tự bộ.

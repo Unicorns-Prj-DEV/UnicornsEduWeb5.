@@ -17,7 +17,7 @@ export function materialGapIds(content: string): string[] {
 
 export function numberMaterialGaps(
   content: string,
-  numbers: ReadonlyMap<string, number>,
+  numbers: ReadonlyMap<string, number | string>,
 ): string {
   return content.replace(GAP_PATTERN, (_, id: string) => {
     const n = numbers.get(id);
