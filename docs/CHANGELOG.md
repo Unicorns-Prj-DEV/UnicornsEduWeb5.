@@ -52,6 +52,11 @@ Mọi thay đổi đáng kể của dự án được ghi lại tại file này.
 
 - Popup «Tạo học sinh» (Admin, Trưởng phòng Sale & CSKH, CSKH) tự điền «Tên đăng nhập» = Tên + viết tắt họ đệm + viết tắt tỉnh + năm sinh, bỏ dấu (Vũ Minh Phương – Vũng Tàu – 2006 → `PhuongVMVT2006`). Gõ tay thì giữ, xoá trống thì tự điền lại. `suggestStudentAccountHandle` trong `apps/web/lib/account-handle.ts`.
 
+### Fixed: JP — dialog thêm câu vào tiết không hiện đủ câu (23/12)
+
+- Phản hồi soạn đề «chỗ add câu hỏi vào tiết đang bị giới hạn, không hiện đủ các câu». `AddPracticeQuestionDialog` (**Thêm câu hỏi từ ngân hàng** / **Thêm ý vào Câu n**) trước chỉ lấy 100 câu lẻ mới nhất (`take: 100`) rồi lọc bỏ câu đã gắn ở client → khoá lớn thiếu câu. Nay `useInfiniteQuery` 50 câu/trang (lấy dư 1 để biết còn trang), cuộn tới cuối danh sách tự tải tiếp qua `InfiniteScrollSentinel`; lọc chuyên đề / mức khó / tìm kiếm vẫn chạy ở server. Không đổi API.
+- Mỗi câu hiển thị rộng hơn: dialog `4xl` → `6xl`; `CollapsibleQuestionPreview` thu gọn cao ~4 dòng (`max-h-24`, trước `max-h-11` ~2 dòng làm mất dòng «B: …» của câu hội thoại).
+
 ### Fixed: JP — sửa câu / ý trong tiết thực hành mất kỹ năng (14/12)
 
 - `GET /lessons/:id/questions` không trả `question.skills` → form «Sửa câu hỏi» mở từ màn xếp đề (câu lẻ và ý của câu lớn) không chọn sẵn kỹ năng, bấm Lưu báo «Chọn ít nhất một kỹ năng». `LINK_INCLUDE` thêm `skills`; DTO `QuestionLinkResponseDto.question` / `QuestionLinkQuestion` có `skills`.
