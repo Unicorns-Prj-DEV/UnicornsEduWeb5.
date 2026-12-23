@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { Layers } from "lucide-react";
@@ -16,33 +20,48 @@ import { useCourseDifficultyLevels } from "@/lib/hooks/useCourseDifficultyLevels
 import CollapsibleQuestionPreview from "@/components/admin/question-bank/CollapsibleQuestionPreview";
 import UpgradedSelect from "@/components/ui/UpgradedSelect";
 import { Skeleton } from "@/components/ui/skeleton";
+import { InfiniteScrollSentinel } from "@/components/ui/InfiniteScrollSentinel";
 import {
   ResponsiveActionFooter,
   ResponsiveDialog,
   ResponsiveDialogBody,
 } from "@/components/ui/ResponsiveDialog";
-import { QuestionTypeDto, questionTypeLabel } from "@/dtos/question.dto";
+import {
+  QuestionTypeDto,
+  questionTypeLabel,
+  type QuestionFilter,
+} from "@/dtos/question.dto";
 
+const PAGE_SIZE = 50;
+
+/**
+ * Ngân hàng câu lẻ của khoá, tải dần theo trang khi cuộn tới cuối — không còn
+ * trần cứng (trước chỉ 100 câu mới nhất, khoá lớn không thấy đủ câu).
+ */
 function useQuestionBank(
   courseId: string,
   filters: { moduleId?: string; difficultyLevelId?: string; search?: string },
 ) {
-  return useQuery({
-    // Câu của bộ vào tiết theo cả bộ → chỉ liệt kê câu lẻ.
+  // Câu của bộ vào tiết theo cả bộ → chỉ liệt kê câu lẻ.
+  const filter: QuestionFilter = { courseId, ...filters, standalone: "true" };
+  // Lấy dư 1 câu mỗi trang để biết còn trang sau mà không cần API đếm.
+  const query = useInfiniteQuery({
     queryKey: questionKeys.list({
-      courseId,
-      ...filters,
-      standalone: "true",
-      take: 100,
+      ...filter,
+      mode: "infinite",
+      take: PAGE_SIZE,
     }),
-    queryFn: () =>
-      questionApi.getQuestions(
-        { courseId, ...filters, standalone: "true" },
-        0,
-        100,
-      ),
+    queryFn: ({ pageParam }) =>
+      questionApi.getQuestions(filter, pageParam, PAGE_SIZE + 1),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, _all, lastSkip) =>
+      lastPage.length > PAGE_SIZE ? lastSkip + PAGE_SIZE : undefined,
     enabled: Boolean(courseId),
   });
+  const questions = (query.data?.pages ?? []).flatMap((page) =>
+    page.slice(0, PAGE_SIZE),
+  );
+  return { ...query, questions };
 }
 
 export function AddPracticeQuestionDialog({
@@ -74,14 +93,17 @@ export function AddPracticeQuestionDialog({
   const { data: modules = [] } = useCourseModules(courseId);
   const { data: difficultyLevels = [] } = useCourseDifficultyLevels(courseId);
 
-  const { data: questions = [], isLoading: isBankLoading } = useQuestionBank(
-    courseId,
-    {
-      moduleId: moduleFilter || undefined,
-      difficultyLevelId: difficultyFilter || undefined,
-      search: debouncedSearch || undefined,
-    },
-  );
+  const {
+    questions,
+    isLoading: isBankLoading,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useQuestionBank(courseId, {
+    moduleId: moduleFilter || undefined,
+    difficultyLevelId: difficultyFilter || undefined,
+    search: debouncedSearch || undefined,
+  });
 
   // Set: tra cứu O(1) thay vì quét lại danh sách câu đã gắn cho từng câu hỏi.
   // Không useMemo: prop này là mảng mới mỗi render nên memo không giữ được cache.
@@ -134,7 +156,7 @@ export function AddPracticeQuestionDialog({
 
   return (
     <ResponsiveDialog
-      size="4xl"
+      size="6xl"
       labelledBy="add-practice-question-title"
       onBackdropClick={onClose}
     >
@@ -239,7 +261,9 @@ export function AddPracticeQuestionDialog({
             <Skeleton className="h-14 w-full" />
             <Skeleton className="h-14 w-full" />
           </div>
-        ) : available.length === 0 && availableSets.length === 0 ? (
+        ) : available.length === 0 &&
+          availableSets.length === 0 &&
+          !hasNextPage ? (
           <p className="py-6 text-center text-sm text-text-secondary">
             {questions.length === 0
               ? "Không có câu hỏi nào trong ngân hàng."
@@ -307,6 +331,19 @@ export function AddPracticeQuestionDialog({
             ))}
           </ul>
         )}
+        {!isBankLoading ? (
+          <InfiniteScrollSentinel
+            hasMore={Boolean(hasNextPage)}
+            loading={isFetchingNextPage}
+            // Đếm câu đã tải (không phải `available`): trang toàn câu đã gắn
+            // vẫn làm observer gắn lại để tải tiếp.
+            itemCount={questions.length}
+            onReachEnd={() => {
+              if (!isFetchingNextPage) void fetchNextPage();
+            }}
+            loadingLabel="Đang tải thêm câu hỏi…"
+          />
+        ) : null}
       </ResponsiveDialogBody>
 
       <ResponsiveActionFooter className="min-[380px]:grid-cols-1">

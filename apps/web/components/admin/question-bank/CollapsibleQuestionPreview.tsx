@@ -18,7 +18,7 @@ type PreviewQuestion = Pick<
 >;
 
 /**
- * Nội dung câu trong danh sách chọn câu: mặc định thu gọn (~2 dòng, mờ dần ở
+ * Nội dung câu trong danh sách chọn câu: mặc định thu gọn (~4 dòng, mờ dần ở
  * đáy), bấm để mở đủ đề + phương án (tô đáp án đúng). Cắt bằng max-height chứ
  * không dùng line-clamp: đề là HTML nhiều khối (đoạn văn, ảnh, bảng) nên
  * line-clamp không cắt được.
@@ -51,7 +51,7 @@ export default function CollapsibleQuestionPreview({
           className={cn(
             "relative text-sm text-text-primary",
             !open &&
-              "max-h-11 overflow-hidden [mask-image:linear-gradient(to_bottom,black_55%,transparent)]",
+              "max-h-24 overflow-hidden [mask-image:linear-gradient(to_bottom,black_75%,transparent)]",
           )}
         >
           <MathContent content={content} />
