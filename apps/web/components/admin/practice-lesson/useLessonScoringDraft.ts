@@ -10,6 +10,7 @@ import {
   checkScoring,
   formatPoints,
   parsePoints,
+  scoringUnitsOf,
   splitEvenly,
   type ScoringCheck,
 } from "@/lib/lesson-scoring";
@@ -52,6 +53,8 @@ export function useLessonScoringDraft({
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const { confirm, dialog } = useConfirmDialog();
   const byId = new Map(links.map((l) => [l.id, l]));
+  /** Mỗi ô trống ngang một câu khi chia đều. */
+  const units = Object.fromEntries(links.map((l) => [l.id, scoringUnitsOf(l.question)]));
 
   const savedTotalText = customTotal != null ? formatPoints(customTotal) : "";
   const totalText = totalOverride ?? savedTotalText;
@@ -108,7 +111,7 @@ export function useLessonScoringDraft({
       toast.error("Nhập tổng điểm hợp lệ trước khi chia đều.");
       return;
     }
-    setOverrides(splitEvenly(total, orderedIds));
+    setOverrides(splitEvenly(total, orderedIds, units));
   };
 
   /** Rời ô tổng lần đầu bật thang điểm: mọi ô còn trống → chia đều luôn. */
@@ -116,7 +119,7 @@ export function useLessonScoringDraft({
     const total = parsePoints(totalText);
     if (total === null || total <= 0) return;
     if (orderedIds.every((id) => valueOf(id).trim() === "")) {
-      setOverrides(splitEvenly(total, orderedIds));
+      setOverrides(splitEvenly(total, orderedIds, units));
     }
   };
 
