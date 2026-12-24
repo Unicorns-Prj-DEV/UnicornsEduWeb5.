@@ -17,6 +17,7 @@ Hồ sơ JP chấm thang 100 chia theo trọng số. Gia sư muốn đề giốn
 5. **Snapshot, không chấm lại.** `attempts.scoring = custom_points` + `points_possible` chốt lúc start; sửa thang điểm chỉ áp cho lượt mới.
 6. **Chỉ JP.** Hồ sơ khác: endpoint `400`, summary `customTotalPoints = null`, start bỏ qua `total_points`.
 7. Ô trống câu điền từ vẫn chia đều điểm câu (`round(pp × đúng / tổng ô)`), nay ở đơn vị 0,01 nên sai số làm tròn nhỏ hơn thang 100 cũ.
+8. **Nút Chia đều tính theo phần điểm** (bổ sung 2026-12-24, yêu cầu JP): câu điền ô trống = số ô phần, câu khác = 1 phần; tổng chia đều cho Σ phần (Hamilton, dư +0,01 từ phần đầu), điểm câu = Σ phần của câu (`splitEvenly` + `scoringUnitsOf`, `apps/web/lib/lesson-scoring.ts`). Chỉ là gợi ý ở UI — gia sư vẫn sửa tay được; backend không đổi.
 
 ## Hệ quả
 
