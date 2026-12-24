@@ -1,4 +1,5 @@
 import { formatScoreValue, parseScoreInput } from "@/lib/attempt-score";
+import { QuestionTypeDto } from "@/dtos/question.dto";
 
 /**
  * Thang điểm tiết thực hành JP (ADR 2026-12-11-jp-custom-lesson-points): gia sư
@@ -15,14 +16,39 @@ export function parsePoints(text: string): number | null {
   return parseScoreInput(text, "custom_points");
 }
 
-/** Chia đều `total` (đơn vị 1/100) cho các câu, phần dư +0,01 từ câu đầu. */
-export function splitEvenly(total: number, linkIds: string[]): Record<string, string> {
-  const n = linkIds.length;
-  if (n === 0) return {};
-  const base = Math.floor(total / n);
-  const remainder = total % n;
+/**
+ * Số phần điểm của một câu khi chia đều: câu điền ô trống = số ô, câu khác = 1.
+ * Nhờ vậy mỗi ô trống ngang một câu thường (yêu cầu JP 2026-12-24).
+ */
+export function scoringUnitsOf(question: {
+  type: string;
+  blankAnswerKey?: unknown[] | null;
+}): number {
+  if (question.type !== QuestionTypeDto.fill_blank) return 1;
+  return Math.max(1, question.blankAnswerKey?.length ?? 0);
+}
+
+/**
+ * Chia đều `total` (đơn vị 1/100) theo phần điểm: mỗi phần (câu thường hoặc một
+ * ô trống) nhận floor(total/U), phần dư +0,01 lần lượt từ phần đầu; điểm câu =
+ * Σ phần của câu. `units` thiếu → mỗi câu 1 phần (chia đều theo câu).
+ */
+export function splitEvenly(
+  total: number,
+  linkIds: string[],
+  units: Record<string, number> = {},
+): Record<string, string> {
+  const counts = linkIds.map((id) => Math.max(1, units[id] ?? 1));
+  const totalUnits = counts.reduce((s, c) => s + c, 0);
+  if (totalUnits === 0) return {};
+  const base = Math.floor(total / totalUnits);
+  let remainder = total % totalUnits;
   return Object.fromEntries(
-    linkIds.map((id, i) => [id, formatPoints(i < remainder ? base + 1 : base)]),
+    linkIds.map((id, i) => {
+      const extra = Math.min(remainder, counts[i]);
+      remainder -= extra;
+      return [id, formatPoints(base * counts[i] + extra)];
+    }),
   );
 }
 

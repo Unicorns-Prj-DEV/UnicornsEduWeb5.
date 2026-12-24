@@ -3,6 +3,7 @@ import {
   checkScoring,
   formatPoints,
   parsePoints,
+  scoringUnitsOf,
   splitEvenly,
 } from "./lesson-scoring";
 
@@ -29,6 +30,26 @@ describe("splitEvenly", () => {
       b: "3,33",
       c: "3,33",
     });
+  });
+
+  it("mỗi ô trống ngang một câu: 9 câu, câu 1 có 2 ô, tổng 10 → câu 1 = 2", () => {
+    const ids = ["q1", "q2", "q3", "q4", "q5", "q6", "q7", "q8", "q9"];
+    const result = splitEvenly(1000, ids, { q1: 2 });
+    expect(result.q1).toBe("2");
+    expect(ids.slice(1).every((id) => result[id] === "1")).toBe(true);
+  });
+
+  it("phần dư rải theo phần điểm, tổng luôn khớp", () => {
+    // 3 phần: a (2 ô) + b → 3,34 + 3,33 + 3,33
+    expect(splitEvenly(1000, ["a", "b"], { a: 2 })).toEqual({ a: "6,67", b: "3,33" });
+  });
+});
+
+describe("scoringUnitsOf", () => {
+  it("câu điền ô trống = số ô, câu khác = 1", () => {
+    expect(scoringUnitsOf({ type: "fill_blank", blankAnswerKey: [["a"], ["b"], ["c"]] })).toBe(3);
+    expect(scoringUnitsOf({ type: "fill_blank", blankAnswerKey: null })).toBe(1);
+    expect(scoringUnitsOf({ type: "single_choice", blankAnswerKey: null })).toBe(1);
   });
 });
 
