@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addCodeLineNumbers } from "@/lib/rich-html";
+import { addCodeLineNumbers, isRichHtmlContent } from "@/lib/rich-html";
 
 describe("addCodeLineNumbers", () => {
   it("bọc từng dòng code, giữ class ngôn ngữ", () => {
@@ -26,5 +26,25 @@ describe("addCodeLineNumbers", () => {
     const html =
       '<div data-code-parallel=""><pre><code class="language-python">a\nb</code></pre><pre><code class="language-cpp">c</code></pre></div>';
     expect(addCodeLineNumbers(html).match(/code-line/g)).toHaveLength(3);
+  });
+});
+
+describe("isRichHtmlContent", () => {
+  it("nhận thẻ định dạng inline đứng một mình (gạch chân phát âm ENG)", () => {
+    expect(isRichHtmlContent("com<u>es</u>")).toBe(true);
+    expect(isRichHtmlContent("<b>Question 1.</b> Circle")).toBe(true);
+    expect(isRichHtmlContent("H<sub>2</sub>O")).toBe(true);
+    expect(isRichHtmlContent("<i>italic</i>")).toBe(true);
+  });
+
+  it("vẫn nhận thẻ khối như trước", () => {
+    expect(isRichHtmlContent("<p>a</p>")).toBe(true);
+    expect(isRichHtmlContent("a<br>b")).toBe(true);
+  });
+
+  it("markdown/văn bản thường không bị coi là HTML", () => {
+    expect(isRichHtmlContent("**bold** và $x^2$")).toBe(false);
+    expect(isRichHtmlContent("a < b và c > d")).toBe(false);
+    expect(isRichHtmlContent("<base>")).toBe(false);
   });
 });

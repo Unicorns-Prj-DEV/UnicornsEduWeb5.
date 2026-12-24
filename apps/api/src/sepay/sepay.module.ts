@@ -1,5 +1,6 @@
 import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
+import { EntranceTestModule } from 'src/entrance-test/entrance-test.module';
 import { MailModule } from 'src/mail/mail.module';
 import { PrismaModule } from 'src/prisma/prisma.module';
 import { SePayService } from './sepay.service';
@@ -14,6 +15,7 @@ import { SePayWebhookService } from './sepay-webhook.service';
     }),
     PrismaModule,
     MailModule,
+    EntranceTestModule,
   ],
   controllers: [SePayWebhookController],
   providers: [SePayService, SePayWebhookService],

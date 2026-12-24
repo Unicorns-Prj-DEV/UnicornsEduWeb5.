@@ -1598,6 +1598,7 @@ export default function StaffClassDetailPage() {
               <ClassModulesTab
                 classId={id}
                 canManageContent={isTeacherWorkspaceActor || isManagingTrainer}
+                entranceTestClass={classDetail?.isEntranceTest ?? false}
                 practiceActionsBasePath={`/staff/classes/${id}`}
               />
             )}

@@ -73,6 +73,7 @@ export const CLASS_WRITE_FIELD_LABELS: Record<string, string> = {
   schedule: 'Lịch học',
   no_attendance: 'Không cần điểm danh',
   content_access_expires_at: 'Hạn xem nội dung',
+  is_entrance_test: 'Lớp test đầu vào',
 };
 
 /** Trường cả hai role trưởng đều được gửi (tạo lớp + Thông tin lớp). */

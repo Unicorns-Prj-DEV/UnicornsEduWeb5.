@@ -2,7 +2,8 @@
 
 ## Route and role
 
-- **Path:** `/student`, `/student/tuition`, `/student/classes/[id]` (và các route con)
+- **Path:** `/student`, `/student/tuition`, `/student/classes/[id]` (và các route con), `/student/test-dau-vao`
+- **Link test đầu vào (24/12/2026, ENG):** `/test-dau-vao` (server redirect) → `/student/test-dau-vao`. Chưa đăng nhập: proxy đưa về `/auth/login?next=…` rồi quay lại. Trang gọi `GET /users/me/entrance-test` (TanStack Query, key `studentSelfKeys.entranceTest()`): có `classId` → `router.replace('/student/classes/<classId>')`; `null` → «Bạn không có bài test đầu vào nào» + nút «Về trang chủ» (`/student`); lỗi tải → thông báo lỗi; đang tải → Skeleton. Trên Lớp test đầu vào, học sinh chỉ thấy lần giao có Năm sinh áp dụng chứa năm sinh của mình (chưa có năm sinh → thấy hết).
 - **Role:** linked `studentInfo.status = active` hoặc role `student` self-service; actor có nhiều workspace vẫn mở `/student` nếu session resolve `access.student.canAccess=true`. Người dùng với role `student` lấy `/student` làm trang chủ mặc định thay vì `/user-profile`.
 - **Workspace/tenant:** `/student` là student workspace trong app single-tenant; scope khóa theo tài khoản hiện tại và linked `studentInfo`, không theo `tenant_id`/`workspace_id`.
 - **Yêu cầu hồ sơ:** người dùng có role `student` hoặc linked `studentInfo` trạng thái **Đang học** (`active`) được điều hướng về `/student`. Nếu hồ sơ đã **Nghỉ học** (`inactive`) hoặc chưa có workspace hợp lệ thì mới điều hướng về `/user-profile`.

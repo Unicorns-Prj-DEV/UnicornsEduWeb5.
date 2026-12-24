@@ -508,6 +508,8 @@ export class MonthlyReportService {
       INNER JOIN classes ON classes.id = student_classes.class_id
       INNER JOIN courses ON courses.id = classes.course_id
       WHERE student_classes.student_id IN (${Prisma.join(studentIds)})
+        -- Lớp test đầu vào không phải lớp học thật → không tính vào báo cáo.
+        AND classes.is_entrance_test = false
       ORDER BY student_classes.student_id, student_classes.created_at ${order}
     `);
     return new Map(

@@ -34,6 +34,18 @@ export function sanitizeRichHtml(html: string): string {
   });
 }
 
+const RICH_HTML_TAG_RE =
+  /<\/?(p|div|h[1-6]|ul|ol|li|table|tr|td|th|blockquote|pre|code|span|strong|em|br|hr|img|b|i|u|s|sub|sup|mark)\b[^>]*>/i;
+
+/**
+ * Nội dung là HTML (TipTap, JSON nhập AI) hay markdown thô. Gồm cả thẻ định dạng
+ * inline đứng một mình — vd phương án phát âm ENG `com<u>es</u>`: thiếu `u` thì
+ * rơi vào nhánh markdown và hiện thô chữ `<u>`.
+ */
+export function isRichHtmlContent(text: string): boolean {
+  return RICH_HTML_TAG_RE.test(text.trim());
+}
+
 /** Sanitize + đánh số dòng code: dùng cho mọi HTML rich text trước khi render math. */
 export function prepareRichHtml(html: string): string {
   return addCodeLineNumbers(sanitizeRichHtml(html));

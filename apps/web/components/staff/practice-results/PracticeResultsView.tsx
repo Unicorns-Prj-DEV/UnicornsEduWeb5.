@@ -461,6 +461,7 @@ export default function PracticeResultsView({
                     <div className="flex items-center justify-between gap-2">
                       <p className="break-words font-medium text-text-primary">
                         {row.studentName}
+                        {row.leftClass ? <LeftClassBadge /> : null}
                       </p>
                       <Badge variant={STUDENT_STATUS_VARIANT[row.status]}>
                         {STUDENT_STATUS_LABEL[row.status]}
@@ -529,6 +530,7 @@ export default function PracticeResultsView({
                     >
                       <TableCell className="font-medium text-text-primary">
                         {row.studentName}
+                        {row.leftClass ? <LeftClassBadge /> : null}
                       </TableCell>
                       <TableCell className="tabular-nums">
                         {rowScoreLabel(row, data.scoring, data.scoreMax)}
@@ -563,5 +565,14 @@ export default function PracticeResultsView({
 
       <QuestionRates data={data} />
     </div>
+  );
+}
+
+/** Lớp test đầu vào: học sinh đã lên học thử/chính thức nên rời lớp, bài test vẫn chấm được. */
+function LeftClassBadge() {
+  return (
+    <Badge variant="outline" className="ml-2 align-middle font-normal">
+      Đã rời lớp
+    </Badge>
   );
 }

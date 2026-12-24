@@ -93,8 +93,9 @@ model StudentInfo {
   /// `external_id` gửi UNIOJ cho hồ sơ này. null = dùng mã hồ sơ (`id`). Chỉ khác `id` sau khi
   /// vận hành đổi tài khoản UNIOJ đã ghép (UNIOJ không gỡ ghép được nên phải dùng mã mới).
   uniojExternalId           String?                           @unique @map("unioj_external_id") @db.VarChar(32)
-  /// Giai đoạn học: Học sinh test / Học thử / Học chính thức. Học sinh cũ mặc định chính thức.
-  learningStage             StudentLearningStage              @default(official) @map("learning_stage")
+  /// Giai đoạn học: Học sinh test / Học thử / Học chính thức (mọi instance). Hồ sơ mới mặc định
+  /// test (24/12/2026); hồ sơ cũ giữ chính thức. Nạp ví dương tự chuyển test/trial → official.
+  learningStage             StudentLearningStage              @default(test) @map("learning_stage")
   createdAt                 DateTime                          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                 DateTime                          @updatedAt @map("updated_at") @db.Timestamptz(6)
   userId                    String?                           @unique @map("user_id")

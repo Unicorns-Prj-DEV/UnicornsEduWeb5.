@@ -1,3 +1,4 @@
+import { EntranceTestModule } from 'src/entrance-test/entrance-test.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ActionHistoryModule } from 'src/action-history/action-history.module';
@@ -22,6 +23,7 @@ import { StudentService } from './student.service';
     NotificationModule,
     SePayModule,
     StudentAccessSyncModule,
+    EntranceTestModule,
   ],
   controllers: [StudentController],
   providers: [StudentService],

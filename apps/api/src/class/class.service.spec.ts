@@ -119,6 +119,7 @@ describe('ClassService', () => {
       count: jest.fn(),
       findMany: jest.fn(),
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
     },
     customerCareService: {
       findMany: jest.fn(),
@@ -1751,6 +1752,47 @@ describe('ClassService', () => {
   });
 
   describe('updateClassBasicInfo', () => {
+    describe('Lớp test đầu vào', () => {
+      const prevProfile = process.env.LMS_PROFILE;
+      afterEach(() => {
+        process.env.LMS_PROFILE = prevProfile;
+      });
+
+      it('ENG: đánh dấu lớp khi chưa lớp nào được đánh dấu', async () => {
+        process.env.LMS_PROFILE = 'eng';
+        mockPrisma.class.findFirst.mockResolvedValue(null);
+        await service.updateClassBasicInfo('class-1', {
+          is_entrance_test: true,
+        });
+        expect(mockTx.class.update).toHaveBeenCalledWith({
+          where: { id: 'class-1' },
+          data: { isEntranceTest: true },
+        });
+      });
+
+      it('ENG: từ chối khi lớp khác đang là Lớp test đầu vào', async () => {
+        process.env.LMS_PROFILE = 'eng';
+        mockPrisma.class.findFirst.mockResolvedValue({ name: 'Test ENG' });
+        await expect(
+          service.updateClassBasicInfo('class-1', { is_entrance_test: true }),
+        ).rejects.toThrow('Lớp «Test ENG» đang là Lớp test đầu vào.');
+      });
+
+      it('ngoài ENG: từ chối bật, vẫn cho bỏ dấu', async () => {
+        process.env.LMS_PROFILE = 'jp';
+        await expect(
+          service.updateClassBasicInfo('class-1', { is_entrance_test: true }),
+        ).rejects.toThrow('Lớp test đầu vào chỉ có trên instance ENG.');
+        await service.updateClassBasicInfo('class-1', {
+          is_entrance_test: false,
+        });
+        expect(mockTx.class.update).toHaveBeenCalledWith({
+          where: { id: 'class-1' },
+          data: { isEntranceTest: false },
+        });
+      });
+    });
+
     it('updates class default allowance without overwriting teacher custom_allowance', async () => {
       await service.updateClassBasicInfo('class-1', {
         allowance_per_session_per_student: 90000,
