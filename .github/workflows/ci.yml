@@ -50,6 +50,8 @@ jobs:
       - name: API — test
         run: pnpm --filter api test
 
+      # precheck-types của web chạy `next typegen` (sinh next-env.d.ts + route types,
+      # file bị gitignore nên runner sạch không có → thiếu khai báo *.png).
       - name: Web — type-check
         run: pnpm --filter web check-types
 

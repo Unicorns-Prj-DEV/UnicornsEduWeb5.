@@ -15,7 +15,7 @@ Cờ cấp quyền (vào được, thấy trường, thấy lớp / học sinh) 
 
 | Workflow | Chạy khi | Job | Ghi chú |
 |----------|----------|-----|---------|
-| [`ci.yml`](../../.github/workflows/ci.yml) | Mọi PR, push `dev`, chạy tay | `rbac` (gọi `rbac.yml`), `full` | `full` = `check-types` + toàn bộ test của API và Web |
+| [`ci.yml`](../../.github/workflows/ci.yml) | Mọi PR, push `dev`, chạy tay | `rbac` (gọi `rbac.yml`), `full` | `full` = `check-types` + toàn bộ test của API và Web. `check-types` tự chạy pre-script: API `db:generate`, Web `next typegen` (sinh `next-env.d.ts` bị gitignore; thiếu nó `tsc` báo không tìm thấy module `*.png`). Runner chạy giờ UTC: test có mốc ngày phải dựng theo giờ máy, không hard-code offset +7 |
 | [`rbac.yml`](../../.github/workflows/rbac.yml) | Chỉ được gọi (`workflow_call`) hoặc chạy tay | `rbac-fast` | RBAC nhanh, **không cần DB**, khoảng 2–3 phút tính cả cài đặt |
 | [`rbac-e2e.yml`](../../.github/workflows/rbac-e2e.yml) | PR vào `main`, nightly 02:00 giờ VN, chạy tay | `e2e` (+ `fast-random-seed` khi nightly) | Postgres `17.6-alpine` (cùng bản production) |
 | [`deploy.yml`](../../.github/workflows/deploy.yml) | Push `main` | thêm job `rbac` | `deploy` cần `rbac` xanh. Job `rbac` chạy song song với build image nên deploy không chậm thêm |
