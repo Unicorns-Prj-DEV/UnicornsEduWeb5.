@@ -9,7 +9,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getMyEntranceTest } from "@/lib/apis/student-class.api";
 import { studentSelfKeys } from "@/lib/query-keys";
 
-/** Đích của Link test đầu vào: vào thẳng Lớp test đầu vào, hoặc báo không có bài. */
+/**
+ * Đích của Link test đầu vào: vào thẳng đề khi năm sinh chỉ khớp 1 đề, không thì
+ * vào Lớp test đầu vào; không trong lớp thì báo không có bài.
+ */
 export default function StudentEntranceTestPage() {
   const router = useRouter();
   const { data, isLoading, isError } = useQuery({
@@ -18,10 +21,17 @@ export default function StudentEntranceTestPage() {
     retry: false,
   });
   const classId = data?.classId ?? null;
+  const assignmentId = data?.assignmentId ?? null;
 
   useEffect(() => {
-    if (classId) router.replace(`/student/classes/${classId}`);
-  }, [classId, router]);
+    if (!classId) return;
+    // Năm sinh khớp đúng 1 đề → vào thẳng trang đề; nhiều đề → trang lớp để tự chọn.
+    router.replace(
+      assignmentId
+        ? `/student/classes/${classId}/assignments/${assignmentId}`
+        : `/student/classes/${classId}`,
+    );
+  }, [classId, assignmentId, router]);
 
   if (isLoading || classId) {
     return (
