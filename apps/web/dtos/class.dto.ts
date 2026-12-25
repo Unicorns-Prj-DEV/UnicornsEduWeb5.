@@ -188,6 +188,8 @@ export interface ClassListItem {
     studentCount?: number;
     maxStudents: number;
     noAttendance: boolean;
+    /** Lớp test đầu vào (instance ENG, tối đa một lớp): hồ sơ mới giai đoạn test tự vào lớp. */
+    isEntranceTest?: boolean;
     allowancePerSessionPerStudent: number;
     /** Expand: per 30-minute block; payroll still uses per-session fields. */
     allowancePerBlockPerStudent?: number | null;
@@ -337,6 +339,8 @@ export interface UpdateClassBasicInfoPayload {
     status?: ClassStatus;
     max_students?: number;
     no_attendance?: boolean;
+    /** Chỉ Admin, chỉ instance ENG. Gửi kèm khi không phải Admin → 403. */
+    is_entrance_test?: boolean;
     allowance_per_session_per_student?: number;
     max_allowance_per_session?: number | null;
     scale_amount?: number;

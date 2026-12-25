@@ -98,17 +98,27 @@ const PROFILE_CONFIGS: Record<LmsProfile, LmsProfileConfig> = {
     examPrint: false,
     compoundQuestions: true,
   },
+  /**
+   * ENG: bật loại câu, trọng số / thang điểm tiết và Bộ câu hỏi như JP để soạn
+   * đề test đầu vào (ADR 2026-12-24-eng-entrance-test-class).
+   */
   eng: {
     profile: 'eng',
-    questionTypes: ['single_choice', 'essay'],
+    questionTypes: [
+      'single_choice',
+      'essay',
+      'true_false',
+      'fill_blank',
+      'ordering',
+    ],
     optionCount: OPTION_COUNT,
     scoring: 'equal_100',
     electiveGroups: false,
     questionSkills: false,
-    questionWeights: false,
+    questionWeights: true,
     essayInputSizes: false,
     essayMaxChars: false,
-    sharedMaterials: false,
+    sharedMaterials: true,
     questionAudio: false,
     inClassTest: true,
     examPrint: false,

@@ -1,3 +1,4 @@
+import { birthYearVisibleWhere } from 'src/entrance-test/birth-year-filter';
 import {
   BadRequestException,
   ForbiddenException,
@@ -127,6 +128,12 @@ export class ClassTimelineService {
     limit: number,
   ): Promise<ClassTimelinePageDto> {
     await this.validateStudentClassAccess(classId, studentId);
+    // Năm sinh áp dụng (Lớp test đầu vào): ẩn lần giao không dành cho năm sinh của học sinh.
+    const student = await this.prisma.studentInfo.findUnique({
+      where: { id: studentId },
+      select: { birthYear: true },
+    });
+    const birthYearWhere = birthYearVisibleWhere(student?.birthYear ?? null);
     const take = Math.min(Math.max(limit, 1), 50);
     let sortCursor = -1;
     if (cursor) {
@@ -148,7 +155,7 @@ export class ClassTimelineService {
           ...PRESENT_TIMELINE_ITEM,
           OR: [
             { classContentItemId: null },
-            { classContentItem: { hiddenAt: null } },
+            { classContentItem: { hiddenAt: null, ...birthYearWhere } },
           ],
           ...(cursor ? { sortOrder: { gt: sortCursor } } : {}),
         },

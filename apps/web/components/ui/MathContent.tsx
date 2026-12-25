@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { renderMathInHtml } from "@/lib/math-render";
-import { prepareRichHtml } from "@/lib/rich-html";
+import { isRichHtmlContent, prepareRichHtml } from "@/lib/rich-html";
 import { expandMarkdownInRichHtml } from "@/lib/rich-markdown";
 import { escapeLoneLineListMarker } from "@/lib/markdown-lone-line";
 import { cn } from "@/lib/utils";
@@ -18,19 +18,8 @@ interface MathContentProps {
   markdown?: boolean;
 }
 
-/**
- * Checks if the content is primarily HTML (e.g. from TipTap / WYSIWYG)
- * or raw Markdown.
- */
-function isHtmlContent(text: string): boolean {
-  const trimmed = text.trim();
-  return /<\/?(p|div|h[1-6]|ul|ol|li|table|tr|td|th|blockquote|pre|code|span|strong|em|br|hr|img)[^>]*>/i.test(
-    trimmed,
-  );
-}
-
 export default function MathContent({ content, className, markdown = false }: MathContentProps) {
-  const isHtml = useMemo(() => isHtmlContent(content || ""), [content]);
+  const isHtml = useMemo(() => isRichHtmlContent(content || ""), [content]);
 
   const renderedHtml = useMemo(() => {
     if (!content) return "";

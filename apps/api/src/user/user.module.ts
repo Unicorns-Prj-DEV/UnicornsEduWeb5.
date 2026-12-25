@@ -1,3 +1,4 @@
+import { EntranceTestModule } from 'src/entrance-test/entrance-test.module';
 import { Module } from '@nestjs/common';
 import { ActionHistoryModule } from 'src/action-history/action-history.module';
 import { AuthModule } from 'src/auth/auth.module';
@@ -31,6 +32,7 @@ import { UserService } from './user.service';
     SePayModule,
     CourseContentModule,
     StudentAccessSyncModule,
+    EntranceTestModule,
   ],
   controllers: [UserController, UserProfileController],
   providers: [UserService],

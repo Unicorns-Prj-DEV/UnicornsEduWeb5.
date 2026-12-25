@@ -1,4 +1,8 @@
 import {
+  birthYearVisibleWhere,
+  isVisibleForBirthYear,
+} from 'src/entrance-test/birth-year-filter';
+import {
   BadRequestException,
   ForbiddenException,
   Injectable,
@@ -232,6 +236,14 @@ export class ClassContentService extends CourseContentSupportService {
       throw new NotFoundException('Assignment not found');
     }
     this.assertClassContentVisibleToStudent(item.hiddenAt);
+    // Năm sinh áp dụng (Lớp test đầu vào): lần giao không dành cho năm sinh này = không tồn tại.
+    const targetBirthYears = item.targetBirthYears ?? [];
+    if (targetBirthYears.length > 0) {
+      const birthYear = await this.loadStudentBirthYear(studentId);
+      if (!isVisibleForBirthYear(targetBirthYears, birthYear)) {
+        throw new NotFoundException('Assignment not found');
+      }
+    }
     if (item.lesson.kind !== LessonKind.practice) {
       throw new BadRequestException(
         'Attempts are only for practice assignments',
@@ -249,6 +261,16 @@ export class ClassContentService extends CourseContentSupportService {
     if (hiddenAt) {
       throw new NotFoundException('Tiết học không tồn tại');
     }
+  }
+
+  private async loadStudentBirthYear(
+    studentId: string,
+  ): Promise<number | null> {
+    const student = await this.prisma.studentInfo.findUnique({
+      where: { id: studentId },
+      select: { birthYear: true },
+    });
+    return student?.birthYear ?? null;
   }
 
   /**
@@ -280,6 +302,7 @@ export class ClassContentService extends CourseContentSupportService {
     closeAt?: Date | null;
     durationMinutes?: number | null;
     shuffleQuestions?: boolean;
+    targetBirthYears?: number[];
     hiddenAt?: Date | null;
     hiddenByStaffId?: string | null;
     hiddenReason?: 'manual' | 'module_removed' | null;
@@ -318,6 +341,9 @@ export class ClassContentService extends CourseContentSupportService {
       closeAt: item.closeAt ?? null,
       durationMinutes,
       shuffleQuestions: item.shuffleQuestions ?? true,
+      targetBirthYears: [...(item.targetBirthYears ?? [])].sort(
+        (a, b) => a - b,
+      ),
       isOpen: this.isPracticeAssignmentOpen(lessonKind, openAt),
       hiddenAt: item.hiddenAt ?? null,
       hiddenByStaffId: item.hiddenByStaffId ?? null,
@@ -892,6 +918,17 @@ export class ClassContentService extends CourseContentSupportService {
     if (lessonKind !== 'practice') {
       throw new BadRequestException('Only practice assignments have openAt');
     }
+    if (dto.targetBirthYears?.length) {
+      const cls = await this.prisma.class.findUnique({
+        where: { id: classId },
+        select: { isEntranceTest: true },
+      });
+      if (!cls?.isEntranceTest) {
+        throw new BadRequestException(
+          'Năm sinh áp dụng chỉ đặt được trên Lớp test đầu vào.',
+        );
+      }
+    }
     const openAt = this.parsePracticeOpenAt(lessonKind, dto, true);
     const closeAt = this.parseAssignmentCloseAt(
       dto.closeAt,
@@ -906,6 +943,9 @@ export class ClassContentService extends CourseContentSupportService {
           closeAt,
           ...(dto.shuffleQuestions !== undefined
             ? { shuffleQuestions: dto.shuffleQuestions }
+            : {}),
+          ...(dto.targetBirthYears !== undefined
+            ? { targetBirthYears: dto.targetBirthYears }
             : {}),
         },
         include: {
@@ -943,8 +983,17 @@ export class ClassContentService extends CourseContentSupportService {
     ) {
       throw new ForbiddenException('Content access period has expired');
     }
+    const birthYear = await this.loadStudentBirthYear(studentId);
     const items = await this.prisma.classContentItem.findMany({
-      where: { classId, hiddenAt: null, ...PRESENT_CONTENT_ITEM },
+      where: {
+        classId,
+        hiddenAt: null,
+        ...PRESENT_CONTENT_ITEM,
+        // Năm sinh áp dụng (Lớp test đầu vào); chưa có năm sinh → không lọc.
+        ...(birthYear !== null
+          ? { AND: [birthYearVisibleWhere(birthYear)] }
+          : {}),
+      },
       orderBy: { sortOrder: 'asc' },
       include: {
         lesson: { include: { module: true } },

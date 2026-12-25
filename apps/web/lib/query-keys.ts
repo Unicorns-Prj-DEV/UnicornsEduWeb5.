@@ -71,6 +71,7 @@ export const actionHistoryKeys = {
 export const studentSelfKeys = {
   all: ["student", "self"] as const,
   classes: () => [...studentSelfKeys.all, "classes"] as const,
+  entranceTest: () => [...studentSelfKeys.all, "entrance-test"] as const,
 };
 
 export const classKeys = {

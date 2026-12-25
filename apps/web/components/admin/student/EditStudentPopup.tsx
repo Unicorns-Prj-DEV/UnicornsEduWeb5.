@@ -28,7 +28,6 @@ import * as studentApi from "@/lib/apis/student.api";
 import { createClientId } from "@/lib/client-id";
 import { invalidateCalendarScopedQueries } from "@/lib/query-invalidation";
 import { runBackgroundSave } from "@/lib/mutation-feedback";
-import { useAppConfig } from "@/lib/hooks/useAppConfig";
 import { fromStudentLifecycle, toStudentLifecycle } from "@/lib/student-lifecycle";
 import {
   isMarkingStudentInactive,
@@ -193,8 +192,8 @@ export default function EditStudentPopup({
   const markingInactive = isMarkingStudentInactive(currentStatus, status);
   const [goal, setGoal] = useState(student.goal ?? "");
   // Instance IT: giai đoạn học (quyền UNIOJ). Hồ sơ cũ không có → Học chính thức.
-  const { data: appConfig } = useAppConfig();
-  const showLearningStage = appConfig?.profile === "it";
+  // Giai đoạn học có trên mọi instance (IT: quyết định quyền UNIOJ; ENG/JP: phễu CSKH).
+  const showLearningStage = true;
   const savedLearningStage: StudentLearningStage = student.learningStage ?? "official";
   const [learningStage, setLearningStage] = useState<StudentLearningStage>(savedLearningStage);
   // Instance IT gộp «Trạng thái» + «Giai đoạn học» thành một ô: Test → Thử → Chính thức → Nghỉ.
