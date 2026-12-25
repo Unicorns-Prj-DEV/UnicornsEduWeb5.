@@ -41,6 +41,8 @@ export interface PracticeStatsStudentRowDto {
   attemptCount: number;
   durationMs: number | null;
   status: PracticeStatsStudentStatus;
+  /** Chỉ Lớp test đầu vào: học sinh đã rời lớp nhưng còn lượt làm → «Đã rời lớp». */
+  leftClass?: boolean;
 }
 
 export interface PracticeStatsDto {

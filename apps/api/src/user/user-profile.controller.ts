@@ -89,6 +89,8 @@ import {
 } from 'src/dtos/course-content.dto';
 
 import { withSessionOrdinals } from '../session/session-ordinal.util';
+import { EntranceTestService } from 'src/entrance-test/entrance-test.service';
+import { MyEntranceTestDto } from 'src/dtos/entrance-test.dto';
 
 /**
  * Tự khai thưởng (`allowSelf`) chỉ được sửa / xoá khoản của chính mình và còn
@@ -128,6 +130,7 @@ export class UserProfileController {
     private readonly dashboardService: DashboardService,
     private readonly prisma: PrismaService,
     private readonly contentService: CourseContentService,
+    private readonly entranceTest: EntranceTestService,
   ) {}
 
   @Get('full')
@@ -1094,6 +1097,25 @@ export class UserProfileController {
   ): Promise<StudentClassCardDto[]> {
     const studentId = await this.userService.getLinkedStudentId(user.id);
     return this.userService.getMyStudentClassCards(studentId);
+  }
+
+  @Get('entrance-test')
+  @InactiveStaffAccess('student')
+  @ApiOperation({
+    summary: 'Resolve my entrance-test class (Link test đầu vào)',
+    description:
+      'Đích của link cố định `/test-dau-vao` (instance ENG): trả mã Lớp test đầu vào nếu học sinh đang trong lớp, ngược lại `classId: null` (web hiện «Bạn không có bài test đầu vào nào»). Khi Năm sinh áp dụng lọc còn đúng 1 lần giao luyện tập, trả thêm `assignmentId` để web vào thẳng trang đề; 0 hoặc nhiều lần giao → `assignmentId: null` (web về trang lớp). Tài khoản không có hồ sơ học sinh cũng nhận null, không lỗi.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Mã lớp hoặc null.',
+    type: MyEntranceTestDto,
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized.' })
+  async getMyEntranceTest(
+    @CurrentUser() user: JwtPayload,
+  ): Promise<MyEntranceTestDto> {
+    return this.entranceTest.resolveForUser(user.id);
   }
 
   @Get('student-classes/:classId/detail')

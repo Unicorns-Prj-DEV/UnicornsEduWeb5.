@@ -1757,6 +1757,7 @@ export default function AdminClassDetailPage() {
                 <ClassModulesTab
                   classId={id}
                   canViewContent={canReachClassContent}
+                  entranceTestClass={classDetail?.isEntranceTest ?? false}
                   practiceActionsBasePath={`${routeBase}/classes/${id}`}
                 />
               )}

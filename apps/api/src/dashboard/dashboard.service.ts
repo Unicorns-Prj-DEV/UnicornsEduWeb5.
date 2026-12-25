@@ -6860,7 +6860,9 @@ export class DashboardService {
                 ${sessionInPeriod}
             ) sc ON sc.student_id = si.id`
       : Prisma.sql`
-            LEFT JOIN student_classes sc ON sc.student_id = si.id`;
+            LEFT JOIN student_classes sc ON sc.student_id = si.id
+              -- Lớp test đầu vào không phải lớp học thật: học sinh chỉ có lớp này → «Chưa xếp lớp».
+              AND sc.class_id NOT IN (SELECT id FROM classes WHERE is_entrance_test = true)`;
 
     return this.dashboardCacheService.wrapJson({
       key: cacheKey,
@@ -6913,6 +6915,17 @@ export class DashboardService {
               sort_order AS "sortOrder"
             FROM courses
             WHERE is_active = true
+              -- Ẩn khoá chỉ chứa Lớp test đầu vào (khoá «Test đầu vào» riêng).
+              AND (
+                NOT EXISTS (
+                  SELECT 1 FROM classes
+                  WHERE classes.course_id = courses.id AND classes.is_entrance_test = true
+                )
+                OR EXISTS (
+                  SELECT 1 FROM classes
+                  WHERE classes.course_id = courses.id AND classes.is_entrance_test = false
+                )
+              )
             ORDER BY sort_order ASC, name ASC
           `),
             // Doanh thu = học phí đã học (cùng định nghĩa KPI Doanh thu dashboard),

@@ -55,6 +55,9 @@ model ClassContentItem {
   durationMinutes  Int?                      @map("duration_minutes")
   /// Đảo câu: mỗi lượt làm xáo thứ tự câu (đề IT xáo trong từng nhóm) và thứ tự phương án/nhận định.
   shuffleQuestions Boolean                   @default(true) @map("shuffle_questions")
+  /// Năm sinh áp dụng (chỉ dùng trên Lớp test đầu vào): rỗng = mọi học sinh thấy; có giá trị =
+  /// học sinh có năm sinh nằm ngoài tập này không thấy / không bắt đầu được. Học sinh chưa có năm sinh thấy hết.
+  targetBirthYears Int[]                     @default([]) @map("target_birth_years")
   /// Null = hiện với học sinh. Có giá trị = ẩn mềm; không xoá Attempt.
   hiddenAt         DateTime?                 @map("hidden_at") @db.Timestamptz(6)
   hiddenByStaffId  String?                   @map("hidden_by_staff_id")
@@ -161,6 +164,10 @@ model Class {
   /// Học sinh đang học lớp (StudentClass active, học sinh chưa Nghỉ học) được ghi danh vào các khoá Moodle này;
   /// rời lớp → treo ghi danh. Độc lập với Liên kết OJ / `Course.uniojLinked`. Rỗng = lớp không cấp quyền Moodle.
   moodleCourseUrls              String[]                    @default([]) @map("moodle_course_urls")
+  /// Lớp test đầu vào (instance ENG): học sinh mới ở giai đoạn test tự vào lớp này, rời lớp
+  /// khi rời giai đoạn test. Toàn instance tối đa một lớp (partial unique index trong migration).
+  /// Thống kê lớp của học sinh (Báo cáo tháng, PDF nhân khẩu) bỏ qua lớp này.
+  isEntranceTest                Boolean                     @default(false) @map("is_entrance_test")
   createdAt                     DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                     DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(6)
   surveys                       ClassSurvey[]

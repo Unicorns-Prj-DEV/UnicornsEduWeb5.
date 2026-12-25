@@ -246,3 +246,20 @@ Thuật ngữ: `CONTEXT.md` (Kỹ năng, Câu Đúng/Sai, Câu điền vào ô t
 | `POST` | `/shared-materials/:id/questions` | Tạo câu mới trong bộ (body như `POST /questions`). Câu nhận chuyên đề của bộ (bỏ qua `moduleId` gửi lên), đứng cuối bộ, vào mọi tiết / bài ôn đang dùng bộ. Bộ không tồn tại / đã xoá → `404`. |
 | `DELETE` | `/shared-materials/:id/questions/:questionId` | Đưa câu ra khỏi bộ: câu biến mất khỏi mọi tiết / bài ôn, thành câu lẻ (`sharedMaterialId`, `setPosition` = null). Câu không thuộc bộ → `404`. Lượt đã bắt đầu giữ snapshot. |
 | — | Tiết đi theo bộ | `POST /shared-materials/:id/questions` → câu mới được link vào mọi tiết đang dùng bộ, ngay sau câu cuối của bộ, `points` null. `DELETE /questions/:id` câu thuộc bộ → gỡ khỏi mọi tiết (không còn `409`). Lượt làm đã bắt đầu giữ snapshot cũ. |
+
+## Hồ sơ môn ENG (`LMS_PROFILE=eng`) — câu hỏi + Lớp test đầu vào (24/12/2026)
+
+Thuật ngữ: `CONTEXT.md` (Lớp test đầu vào, Link test đầu vào, Năm sinh áp dụng). ADR `2026-12-24-eng-entrance-test-class`.
+
+**Câu hỏi:** hồ sơ ENG bật `questionTypes` đủ 5 loại (`single_choice`, `essay`, `true_false`, `fill_blank`, `ordering`), `questionWeights: true` (trọng số câu-trong-tiết + **Thang điểm tiết** `PUT /lessons/:lessonId/questions/scoring`) và `sharedMaterials: true` (Bộ câu hỏi). Mọi route ghi «chỉ JP» ở mục trên cho 3 nhóm này nay áp cả ENG; các cờ khác (`questionSkills`, `essayInputSizes`, `essayMaxChars`, `questionAudio`, `compoundQuestions`) vẫn tắt. Bài đã bắt đầu giữ `pointsPossible` snapshot; tiết cũ (mọi `points` null) chia 100 theo trọng số 1 = như chia đều cũ.
+
+| Method | Path | Ghi chú |
+| --- | --- | --- |
+| `PATCH` | `/class/:id/basic-info` | `is_entrance_test: boolean` — đánh dấu **Lớp test đầu vào** (chỉ Admin, chỉ ENG, tối đa một lớp). Xem `docs/api/class-info-tuition.md`. |
+| `PATCH` | `/class/:classId/content/:itemId` | `targetBirthYears?: number[]` — **Năm sinh áp dụng** của lần giao (0–30 phần tử, số nguyên 1950–2100, không trùng). Mảng khác rỗng trên lớp không phải Lớp test đầu vào → `400` *Năm sinh áp dụng chỉ đặt được trên Lớp test đầu vào.* Không gửi = giữ nguyên; `[]` = mọi học sinh. `ClassContentItem` response trả `targetBirthYears` (tăng dần). |
+| `GET` | `/class/:id/content/student`, `…/student/groups`, `/class/:id/timeline/student` | Lần giao có `targetBirthYears` khác rỗng chỉ hiện với học sinh có `birth_year` trong mảng; học sinh chưa có năm sinh thấy tất cả. |
+| `POST` | bắt đầu lượt làm (`/users/me/student-classes/:classId/assignments/:assignmentId/attempts`) | Cùng điều kiện năm sinh; ngoài phạm vi → `404`. Không giới hạn số lượt. |
+| `GET` | `/staff-ops/classes/:classId/assignments/:assignmentId/stats` | Trên Lớp test đầu vào, `students[]` thêm học sinh **đã rời lớp** nhưng có lượt làm của lần giao, kèm `leftClass: true` (web hiện nhãn «Đã rời lớp»). Gia sư / Quản lý lớp vẫn mở và chấm lượt của họ; không thêm quyền mới. `rosterCount` và `questions[]` (tỉ lệ đúng) cũng tính cả họ. Lớp thường không đổi. |
+| `GET` | `/users/me/entrance-test` | Học sinh đăng nhập: `{ classId: string \| null, assignmentId: string \| null }` — `classId` = id Lớp test đầu vào nếu đang học lớp đó (`student_classes` active), ngược lại `null` (kể cả hồ sơ không phải ENG). `assignmentId` = id lần giao (`class_content_items`) khi học sinh thấy **đúng 1** lần giao luyện tập (chưa ẩn, tiết chưa lưu trữ, khớp Năm sinh áp dụng); thấy 0 hoặc ≥ 2 → `null`. `401` khi chưa đăng nhập. Dùng cho **Link test đầu vào** `/test-dau-vao`. |
+
+**Vòng đời:** hồ sơ học sinh mới (`learning_stage = test`, mặc định) tự vào Lớp test đầu vào trong cùng transaction tạo hồ sơ (`POST /users/student`, `POST /users`, đổi role sang học sinh tạo hồ sơ mới). Rời `test` bằng mọi đường (`PATCH /student/:id` đổi `learning_stage`, tự lên Học chính thức khi nạp ví) → rời lớp. Lớp chưa đánh dấu → bỏ qua, không lỗi.

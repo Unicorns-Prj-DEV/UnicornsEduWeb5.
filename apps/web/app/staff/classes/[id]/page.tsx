@@ -2145,6 +2145,7 @@ export default function StaffClassDetailPage() {
                   isAdmin,
                   staffRoles: profile?.staffInfo?.roles,
                 })}
+                entranceTestClass={classDetail?.isEntranceTest ?? false}
                 practiceActionsBasePath={`/staff/classes/${id}`}
               />
             )}

@@ -54,7 +54,7 @@ Prompt dựng sẵn có mục **CẤU TRÚC BẮT BUỘC** với ví dụ ĐÚNG
 
 | Trường | Bắt buộc | Áp dụng cho | Ràng buộc |
 |---|---|---|---|
-| `type` | có | mọi câu | loại câu được hồ sơ môn cho phép (`GET /public/app-config` → `questionTypes`): JP `"single_choice"` \| `"essay"` \| `"true_false"` \| `"fill_blank"` \| `"ordering"`; ENG `"single_choice"` \| `"essay"`; IT `"single_choice"` \| `"true_false_group"` (không có tự luận) |
+| `type` | có | mọi câu | loại câu được hồ sơ môn cho phép (`GET /public/app-config` → `questionTypes`): JP `"single_choice"` \| `"essay"` \| `"true_false"` \| `"fill_blank"` \| `"ordering"`; ENG (từ 24/12/2026) đủ 5 loại như JP; IT `"single_choice"` \| `"true_false_group"` (không có tự luận) |
 | `content` | có | mọi câu | chuỗi không rỗng. `fill_blank`: mỗi ô trống viết đúng `[[___]]` (1–50 ô); `true_false`: chính là nhận định |
 | `options` | có | chỉ `single_choice` | mảng 2–6 **chuỗi** (không phải object `{text}`). API `POST/PATCH /questions` và `POST /questions/bulk` validate `@IsString({ each: true })`. Không tự đánh A/B/C/D. |
 | `correctIndex` | có | chỉ `single_choice` | số nguyên, đếm từ 0, `< options.length` |

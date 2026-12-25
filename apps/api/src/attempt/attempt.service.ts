@@ -608,7 +608,42 @@ export class AttemptService {
       attemptsByStudent.set(attempt.studentId, list);
     }
 
-    const students: PracticeStatsStudentRowDto[] = roster.map((row) => {
+    // Lớp test đầu vào: học sinh tự rời lớp khi lên học thử/chính thức nhưng
+    // bài test vẫn cần chấm → liệt kê thêm người đã rời mà có lượt làm.
+    const rosterRows: Array<{
+      studentId: string;
+      studentName: string;
+      leftClass: boolean;
+    }> = roster.map((row) => ({
+      studentId: row.studentId,
+      studentName: row.student.fullName,
+      leftClass: false,
+    }));
+    const cls = await this.prisma.class.findUnique({
+      where: { id: classId },
+      select: { isEntranceTest: true },
+    });
+    if (cls?.isEntranceTest) {
+      const inRoster = new Set(rosterRows.map((r) => r.studentId));
+      const departedIds = [...attemptsByStudent.keys()].filter(
+        (id) => !inRoster.has(id),
+      );
+      if (departedIds.length > 0) {
+        const departed = await this.prisma.studentInfo.findMany({
+          where: { id: { in: departedIds } },
+          select: { id: true, fullName: true },
+        });
+        for (const d of departed) {
+          rosterRows.push({
+            studentId: d.id,
+            studentName: d.fullName,
+            leftClass: true,
+          });
+        }
+      }
+    }
+
+    const students: PracticeStatsStudentRowDto[] = rosterRows.map((row) => {
       const all = attemptsByStudent.get(row.studentId) ?? [];
       const closed = all.filter((a) => a.status !== AttemptStatus.in_progress);
       const latestClosed = closed.at(-1) ?? null;
@@ -617,7 +652,8 @@ export class AttemptService {
       const shown = scored ?? latestClosed;
       return {
         studentId: row.studentId,
-        studentName: row.student.fullName,
+        studentName: row.studentName,
+        ...(row.leftClass ? { leftClass: true } : {}),
         score: totals?.score ?? null,
         scoreMax: totals?.scoreMax ?? null,
         scoredAttemptNo: scored ? all.indexOf(scored) + 1 : null,
@@ -653,7 +689,7 @@ export class AttemptService {
 
     const rates = this.buildQuestionRates(
       item.lessonId,
-      roster.map((r) => r.studentId),
+      rosterRows.map((r) => r.studentId),
       attemptsByStudent,
     );
 
@@ -665,7 +701,7 @@ export class AttemptService {
       openAt: item.openAt,
       durationMinutes: assignmentDurationMinutes(item),
       submittedCount: students.filter((s) => s.attemptCount > 0).length,
-      rosterCount: roster.length,
+      rosterCount: rosterRows.length,
       averageScore,
       scoring: latestScoring,
       scoreMax: latestScoreMax,

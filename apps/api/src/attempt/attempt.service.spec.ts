@@ -142,6 +142,8 @@ describe('AttemptService', () => {
       },
       classContentItem: { findFirst: jest.fn() },
       studentClass: { findMany: jest.fn() },
+      class: { findUnique: jest.fn().mockResolvedValue(null) },
+      studentInfo: { findMany: jest.fn().mockResolvedValue([]) },
       questionLink: { findMany: jest.fn() },
       compoundQuestion: { findMany: jest.fn().mockResolvedValue([]) },
       $queryRaw: jest.fn().mockResolvedValue([]),
@@ -223,11 +225,11 @@ describe('AttemptService', () => {
     expect(prisma.attempt.create).not.toHaveBeenCalled();
   });
 
-  it('start ENG chia 100/N (bỏ trọng số trên link) và snapshot đề', async () => {
+  it('start Lý chia 100/N (bỏ trọng số trên link) và snapshot đề', async () => {
     const engService = new AttemptService(
       prisma as never,
       topicService as never,
-      { config: lmsProfileConfig('eng'), isIt: false } as never,
+      { config: lmsProfileConfig('physics'), isIt: false },
     );
     prisma.attempt.findFirst.mockResolvedValue(null);
     prisma.questionLink.findMany.mockResolvedValue([
@@ -297,6 +299,41 @@ describe('AttemptService', () => {
       type: QuestionType.essay,
       answerGuide: 'barem',
     });
+  });
+
+  it('start ENG chia 100 theo trọng số (đề test đầu vào)', async () => {
+    const engService = new AttemptService(
+      prisma as never,
+      topicService as never,
+      { config: lmsProfileConfig('eng'), isIt: false },
+    );
+    prisma.attempt.findFirst.mockResolvedValue(null);
+    const q = (questionId: string, order: number, points: number) => ({
+      questionId,
+      order,
+      points,
+      question: {
+        type: QuestionType.single_choice,
+        content: `${questionId}?`,
+        options: ['x', 'y'],
+        correctIndex: 0,
+        explanation: null,
+        answerGuide: null,
+        difficultyLevel: { name: 'Đầu vào' },
+      },
+    });
+    prisma.questionLink.findMany.mockResolvedValue([
+      q('q1', 0, 3),
+      q('q2', 1, 1),
+    ]);
+    prisma.attempt.create.mockResolvedValue(makeAttempt());
+
+    await engService.start('cls-1', 'cci-1', 'stu-1');
+    const createdAnswers =
+      prisma.attempt.create.mock.calls[0][0].data.answers.create;
+    expect(
+      createdAnswers.map((a: { pointsPossible: number }) => a.pointsPossible),
+    ).toEqual([75, 25]);
   });
 
   it('start JP chia 100 theo trọng số câu-trong-tiết (null = 1)', async () => {
@@ -1230,6 +1267,46 @@ describe('AttemptService', () => {
         attemptCount: 1,
       });
       expect(result.pendingEssayCount).toBe(0);
+    });
+
+    it('Lớp test đầu vào: liệt kê cả học sinh đã rời lớp mà có lượt làm', async () => {
+      prisma.classContentItem.findFirst.mockResolvedValue(assignmentWithClass);
+      prisma.studentClass.findMany.mockResolvedValue([
+        { studentId: 'stu-1', student: { id: 'stu-1', fullName: 'An' } },
+      ]);
+      prisma.class.findUnique.mockResolvedValue({ isEntranceTest: true });
+      prisma.studentInfo.findMany.mockResolvedValue([
+        { id: 'stu-2', fullName: 'Bình' },
+      ]);
+      prisma.questionLink.findMany.mockResolvedValue([]);
+      prisma.attempt.findMany.mockResolvedValue([
+        closedAttempt({ id: 'att-9', studentId: 'stu-2', startedAt: at(0) }),
+      ]);
+
+      const result = await service.getPracticeStats('cls-1', 'cci-1');
+      expect(prisma.studentInfo.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: { in: ['stu-2'] } } }),
+      );
+      const departed = result.students.find((s) => s.studentId === 'stu-2');
+      expect(departed).toMatchObject({ studentName: 'Bình', leftClass: true });
+      const active = result.students.find((s) => s.studentId === 'stu-1');
+      expect(active?.leftClass).toBeUndefined();
+      // Mẫu số «Đã nộp» gồm cả người đã rời, tránh hiện 1/0.
+      expect(result.rosterCount).toBe(2);
+      expect(result.submittedCount).toBe(1);
+    });
+
+    it('lớp thường: không liệt kê học sinh đã rời lớp', async () => {
+      prisma.classContentItem.findFirst.mockResolvedValue(assignmentWithClass);
+      prisma.studentClass.findMany.mockResolvedValue([]);
+      prisma.questionLink.findMany.mockResolvedValue([]);
+      prisma.attempt.findMany.mockResolvedValue([
+        closedAttempt({ id: 'att-9', studentId: 'stu-2', startedAt: at(0) }),
+      ]);
+
+      const result = await service.getPracticeStats('cls-1', 'cci-1');
+      expect(result.students).toHaveLength(0);
+      expect(prisma.studentInfo.findMany).not.toHaveBeenCalled();
     });
   });
 

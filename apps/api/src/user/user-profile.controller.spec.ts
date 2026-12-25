@@ -48,6 +48,7 @@ describe('UserProfileController', () => {
       {} as never,
       {} as never,
       contentService as never,
+      {} as never,
     );
   });
 

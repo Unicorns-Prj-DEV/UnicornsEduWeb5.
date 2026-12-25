@@ -270,6 +270,7 @@ GET /unioj/report/pdf  UniojController.getReportPdf  → *nhân sự, @admin, @s
 GET /users  UserController.getUsers  → admin, @admin
 GET /users/:id  UserController.getUserById  → admin, @admin
 GET /users/me/achievements  MyAchievementController.list  → *nhân sự, @admin
+GET /users/me/entrance-test  UserProfileController.getMyEntranceTest  → *nhân sự, @admin, @student, @guest
 GET /users/me/full  UserProfileController.getFullProfile  → *nhân sự, @admin, @student, @guest
 GET /users/me/sale-student-options  UserProfileController.getMySaleStudentOptions  → *nhân sự, @admin, @student, @guest
 GET /users/me/staff-bonuses  UserProfileController.getMyStaffBonuses  → *nhân sự, @admin, @student, @guest

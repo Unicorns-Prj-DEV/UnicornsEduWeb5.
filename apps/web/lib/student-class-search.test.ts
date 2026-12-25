@@ -29,6 +29,7 @@ const item = (
   closeAt: null,
   durationMinutes: null,
   shuffleQuestions: true,
+  targetBirthYears: [],
   isOpen: true,
   hiddenAt: null,
   hiddenByStaffId: null,

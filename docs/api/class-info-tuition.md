@@ -59,6 +59,8 @@ Policy: `apps/api/src/class/class-write-field-policy.ts` (`assertCreateClassAllo
 
 `basic-info` bỏ qua các trường học phí; `tuition` bỏ qua mọi trường khác học phí (ValidationPipe `whitelist` + lọc ở service). Lịch sử thay đổi ghi riêng: `Cập nhật thông tin cơ bản lớp học` / `Cập nhật học phí lớp`.
 
+**Lớp test đầu vào (24/12/2026, chỉ ENG):** `PATCH /class/:id/basic-info` nhận thêm `is_entrance_test: boolean` — chỉ Admin (role trưởng gửi → `403`, nhãn «Lớp test đầu vào»). Hồ sơ khác ENG gửi `true` → `400`; đã có lớp khác đánh dấu → `400` (tối đa một lớp mỗi instance). Response chi tiết lớp (admin + staff) trả `isEntranceTest`. Web: công tắc «Lớp test đầu vào» trong dialog «Thông tin lớp», chỉ hiện cho Admin trên ENG. Xem `docs/api/courses.md` mục Hồ sơ môn ENG.
+
 ## Lọc response (`resolveAdminClassFinanceView`)
 
 Áp cho mọi route trên (cả response của route sửa):

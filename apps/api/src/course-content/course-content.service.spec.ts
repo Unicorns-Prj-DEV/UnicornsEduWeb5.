@@ -46,6 +46,7 @@ describe('CourseContentService — ClassContent methods', () => {
         findMany: jest.fn(),
       },
       studentClass: { findFirst: jest.fn() },
+      studentInfo: { findUnique: jest.fn().mockResolvedValue(null) },
       course: { findUnique: jest.fn() },
       module: {
         findUnique: jest.fn(),
@@ -778,6 +779,83 @@ describe('CourseContentService — ClassContent methods', () => {
       });
     });
 
+    it('Năm sinh áp dụng chỉ đặt được trên Lớp test đầu vào', async () => {
+      mockPrisma.class.findUnique.mockResolvedValue({ id: 'cls-1' });
+      mockPrisma.classTeacher.findFirst.mockResolvedValue({ id: 'ct-1' });
+      mockPrisma.staffInfo.findFirst.mockResolvedValue({ id: 'staff-1' });
+      mockPrisma.classContentItem.findUnique.mockResolvedValue({
+        id: 'cci-a',
+        classId: 'cls-1',
+        lesson: { kind: 'practice', title: 'Đề', classId: null },
+      });
+
+      await expect(
+        service.updateClassContentSchedule(
+          'cls-1',
+          'cci-a',
+          { openAt: '2026-09-08T10:00:00.000Z', targetBirthYears: [2012] },
+          adminActor,
+        ),
+      ).rejects.toThrow('Năm sinh áp dụng chỉ đặt được trên Lớp test đầu vào.');
+      expect(mockPrisma.classContentItem.update).not.toHaveBeenCalled();
+    });
+
+    it('ghi Năm sinh áp dụng trên Lớp test đầu vào', async () => {
+      mockPrisma.class.findUnique.mockResolvedValue({
+        id: 'cls-1',
+        isEntranceTest: true,
+      });
+      mockPrisma.classTeacher.findFirst.mockResolvedValue({ id: 'ct-1' });
+      mockPrisma.staffInfo.findFirst.mockResolvedValue({ id: 'staff-1' });
+      mockPrisma.classContentItem.findUnique.mockResolvedValue({
+        id: 'cci-a',
+        classId: 'cls-1',
+        lessonId: 'l-1',
+        lesson: {
+          kind: 'practice',
+          title: 'Đề',
+          classId: null,
+          module: null,
+          quizzes: [],
+        },
+      });
+      mockPrisma.classContentItem.update.mockResolvedValue({
+        id: 'cci-a',
+        classId: 'cls-1',
+        lessonId: 'l-1',
+        kind: 'lesson',
+        sortOrder: 0,
+        openAt: new Date('2026-09-08T10:00:00.000Z'),
+        durationMinutes: 60,
+        targetBirthYears: [2016, 2012],
+        lesson: {
+          kind: 'practice',
+          title: 'Đề',
+          durationMinutes: 60,
+          classId: null,
+          module: null,
+          quizzes: [],
+        },
+      });
+
+      const result = await service.updateClassContentSchedule(
+        'cls-1',
+        'cci-a',
+        {
+          openAt: '2026-09-08T10:00:00.000Z',
+          targetBirthYears: [2016, 2012],
+        },
+        adminActor,
+      );
+
+      expect(mockPrisma.classContentItem.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ targetBirthYears: [2016, 2012] }),
+        }),
+      );
+      expect(result.targetBirthYears).toEqual([2012, 2016]);
+    });
+
     it('requires openAt on schedule update', async () => {
       mockPrisma.class.findUnique.mockResolvedValue({ id: 'cls-1' });
       mockPrisma.classTeacher.findFirst.mockResolvedValue({ id: 'ct-1' });
@@ -1021,6 +1099,26 @@ describe('CourseContentService — ClassContent methods', () => {
       await expect(
         service.getPracticeAssignmentForStudent('cls-1', 'cci-1', 'stu-1'),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('ẩn lần giao khi năm sinh học sinh ngoài Năm sinh áp dụng', async () => {
+      mockPrisma.studentClass.findFirst.mockResolvedValue({
+        id: 'sc-1',
+        class: { contentAccessExpiresAt: null },
+      });
+      mockPrisma.classContentItem.findFirst.mockResolvedValue({
+        id: 'cci-1',
+        lessonId: 't-practice',
+        durationMinutes: 60,
+        openAt: null,
+        targetBirthYears: [2012],
+        lesson: { id: 't-practice', kind: 'practice', title: 'Đề 9→10' },
+      });
+      mockPrisma.studentInfo.findUnique.mockResolvedValue({ birthYear: 2016 });
+
+      await expect(
+        service.getPracticeAssignmentForStudent('cls-1', 'cci-1', 'stu-1'),
+      ).rejects.toThrow(NotFoundException);
     });
 
     it('rejects theory assignments', async () => {

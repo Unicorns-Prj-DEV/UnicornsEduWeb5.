@@ -818,10 +818,10 @@ export default function AdminStudentDetailPage() {
                                                 @{student.accountHandle}
                                             </span>
                                         ) : null}
-                                        {isItInstance && student.learningStage && normalizedStatus !== "inactive" ? (
+                                        {student.learningStage && normalizedStatus !== "inactive" ? (
                                             <span
                                                 className="inline-flex rounded-full border border-primary/20 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
-                                                title="Giai đoạn học (quyết định quyền UNIOJ)"
+                                                title={isItInstance ? "Giai đoạn học (quyết định quyền UNIOJ)" : "Giai đoạn học"}
                                             >
                                                 {STUDENT_LEARNING_STAGE_LABELS[student.learningStage]}
                                             </span>

@@ -346,6 +346,8 @@ export interface PracticeStatsStudentRowDto {
   /** Thời gian làm của lượt dùng để hiện điểm (hoặc lượt nộp mới nhất nếu chưa có điểm). */
   durationMs: number | null;
   status: PracticeStatsStudentStatus;
+  /** Chỉ Lớp test đầu vào: học sinh đã rời lớp (lên học thử/chính thức) nhưng còn lượt làm. */
+  leftClass?: boolean;
 }
 
 /** Thống kê một câu lớn: điểm đạt trung bình trên tổng điểm các ý. */

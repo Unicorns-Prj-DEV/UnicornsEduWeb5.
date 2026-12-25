@@ -36,8 +36,11 @@ export default function ClassModulesTab({
   classId,
   canViewContent,
   practiceActionsBasePath,
+  entranceTestClass = false,
 }: {
   classId: string;
+  /** Lớp test đầu vào → lần giao có «Năm sinh áp dụng». */
+  entranceTestClass?: boolean;
   /**
    * Gợi ý theo role (`mayReachClassContent`): `false` → hiện thông báo, không
    * gọi API. Quyền thật (xem / quản lý / chấm) do server trả.
@@ -71,6 +74,7 @@ export default function ClassModulesTab({
       classId={classId}
       access={accessQuery.data}
       practiceActionsBasePath={practiceActionsBasePath}
+      entranceTestClass={entranceTestClass}
     />
   );
 }
@@ -87,10 +91,12 @@ function ClassModulesWorkspace({
   classId,
   access,
   practiceActionsBasePath,
+  entranceTestClass,
 }: {
   classId: string;
   access: ClassContentAccessDto;
   practiceActionsBasePath?: string | null;
+  entranceTestClass: boolean;
 }) {
   const canManage = access.canManage;
   const queryClient = useQueryClient();
@@ -149,6 +155,7 @@ function ClassModulesWorkspace({
         canManage={canManage}
         canGrade={access.canGrade}
         canEditCourseContent={access.canEditCourseContent}
+        entranceTestClass={entranceTestClass}
         practiceActionsBasePath={practiceActionsBasePath}
         addOnly
         addOpen={practiceAddOpen}
