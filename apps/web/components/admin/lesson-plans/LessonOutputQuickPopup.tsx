@@ -7,6 +7,7 @@ import UpgradedSelect from "@/components/ui/UpgradedSelect";
 import type { CreateLessonOutputPayload, LessonPaymentStatus } from "@/dtos/lesson.dto";
 import * as lessonApi from "@/lib/apis/lesson.api";
 import { useStaffViewer } from "@/hooks/use-staff-viewer";
+import { resolveOutputPopupEditMode } from "@/lib/staff-lesson-workspace";
 import {
   LESSON_OUTPUT_PRICING_LOCK_MESSAGES,
   resolveLessonOutputPricingLock,
@@ -68,7 +69,7 @@ export default function LessonOutputQuickPopup({
   open,
   outputId,
   onClose,
-  hideStaffFields = true,
+  hideStaffFields: pageHideStaffFields = true,
   showStaffSummary = true,
   showParentTaskBanner = false,
   allowTasklessOutput = true,
@@ -76,7 +77,7 @@ export default function LessonOutputQuickPopup({
   allowDelete = false,
   allowPaymentStatusEdit = true,
   allowCostEdit = true,
-  paymentStatusOnly = false,
+  paymentStatusOnly: pagePaymentStatusOnly = false,
   relatedTaskIds = [],
 }: Props) {
   const queryClient = useQueryClient();
@@ -97,6 +98,18 @@ export default function LessonOutputQuickPopup({
     enabled: open && Boolean(outputId),
   });
   const viewer = useStaffViewer();
+  // Kiêm nhiệm role (24/12/2026): chế độ sửa theo TỪNG output (backend trả
+  // `viewerEditMode`), props của trang chỉ là mặc định trước khi tải xong.
+  // `readOnly` (25/12/2026): Ban Chuyên môn mở output người khác trong cùng
+  // task / chưa có người nhận — chỉ xem.
+  const { paymentStatusOnly, hideStaffFields, readOnly } =
+    resolveOutputPopupEditMode(
+      {
+        paymentStatusOnly: pagePaymentStatusOnly,
+        hideStaffFields: pageHideStaffFields,
+      },
+      outputDetail?.viewerEditMode,
+    );
   const pricingLock = outputDetail
     ? resolveLessonOutputPricingLock({
         isAdmin: viewer.isAdmin,
@@ -209,7 +222,7 @@ export default function LessonOutputQuickPopup({
               id="lesson-output-quick-popup-title"
               className="mt-1 text-lg font-semibold text-text-primary"
             >
-              Chỉnh sửa thông tin bài
+              {readOnly ? "Thông tin bài" : "Chỉnh sửa thông tin bài"}
             </h3>
           </div>
           <div className="flex items-center gap-2">
@@ -218,7 +231,7 @@ export default function LessonOutputQuickPopup({
               onClick={handleClose}
               disabled={updateMutation.isPending || deleteMutation.isPending}
               className="rounded-xl p-2 text-text-muted transition-colors hover:bg-bg-tertiary hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:opacity-50"
-              aria-label="Đóng popup chỉnh sửa bài"
+              aria-label={readOnly ? "Đóng popup thông tin bài" : "Đóng popup chỉnh sửa bài"}
             >
               <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -373,37 +386,45 @@ export default function LessonOutputQuickPopup({
                 </div>
               </div>
             ) : (
-              <LessonOutputEditorForm
-                mode="edit"
-                initialData={outputDetail}
-                showParentTaskBanner={showParentTaskBanner}
-                hideStaffFields={hideStaffFields}
-                forceSharedLayout={forceSharedLayout}
-                allowTasklessOutput={allowTasklessOutput}
-                allowPaymentStatusEdit={allowPaymentStatusEdit}
-                allowCostEdit={pricingLock === null}
-                pricingLockedMessage={
-                  pricingLock ? LESSON_OUTPUT_PRICING_LOCK_MESSAGES[pricingLock] : undefined
-                }
-                isSubmitting={updateMutation.isPending}
-                submitLabel="Lưu thay đổi"
-                footerLeadingActions={
-                  allowDelete ? (
-                    <button
-                      type="button"
-                      onClick={() => setDeleteOpen(true)}
-                      disabled={updateMutation.isPending || deleteMutation.isPending}
-                      className="inline-flex min-h-11 items-center justify-center rounded-xl border border-error/25 bg-error/8 px-4 py-2 text-sm font-medium text-error transition-colors hover:bg-error/12 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:opacity-50"
-                    >
-                      Xóa bài
-                    </button>
-                  ) : null
-                }
-                onCancel={handleClose}
-                onSubmit={async (payload) => {
-                  await updateMutation.mutateAsync(payload);
-                }}
-              />
+              <>
+                {readOnly ? (
+                  <p className="mb-4 rounded-xl border border-border-default bg-bg-secondary/35 px-3 py-2.5 text-sm text-text-secondary">
+                    Bạn chỉ xem bài này: Ban Chuyên môn chỉ sửa bài mình là nhân sự nhận thanh toán.
+                  </p>
+                ) : null}
+                <LessonOutputEditorForm
+                  mode="edit"
+                  readOnly={readOnly}
+                  initialData={outputDetail}
+                  showParentTaskBanner={showParentTaskBanner}
+                  hideStaffFields={hideStaffFields}
+                  forceSharedLayout={forceSharedLayout}
+                  allowTasklessOutput={allowTasklessOutput}
+                  allowPaymentStatusEdit={allowPaymentStatusEdit}
+                  allowCostEdit={pricingLock === null}
+                  pricingLockedMessage={
+                    pricingLock ? LESSON_OUTPUT_PRICING_LOCK_MESSAGES[pricingLock] : undefined
+                  }
+                  isSubmitting={updateMutation.isPending}
+                  submitLabel="Lưu thay đổi"
+                  footerLeadingActions={
+                    allowDelete && !readOnly ? (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteOpen(true)}
+                        disabled={updateMutation.isPending || deleteMutation.isPending}
+                        className="inline-flex min-h-11 items-center justify-center rounded-xl border border-error/25 bg-error/8 px-4 py-2 text-sm font-medium text-error transition-colors hover:bg-error/12 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus disabled:opacity-50"
+                      >
+                        Xóa bài
+                      </button>
+                    ) : null
+                  }
+                  onCancel={handleClose}
+                  onSubmit={async (payload) => {
+                    await updateMutation.mutateAsync(payload);
+                  }}
+                />
+              </>
             )}
           </>
         ) : null}

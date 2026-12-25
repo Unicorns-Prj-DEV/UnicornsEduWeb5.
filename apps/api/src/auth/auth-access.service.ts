@@ -43,6 +43,12 @@ export interface ResolvedAuthAccess {
     staff: {
       canAccess: boolean;
       profileComplete: boolean;
+      /**
+       * Nhân sự ngừng hoạt động (`staff_info.status = inactive`, tài khoản chưa
+       * khoá): vào Trang nhân sự ở chế độ chỉ xem phần của mình; mất mọi quyền
+       * theo role (`staffRoles = []`, RolesGuard bỏ role `staff`).
+       */
+      selfReadOnly: boolean;
     };
     student: {
       canAccess: boolean;
@@ -176,7 +182,7 @@ function resolveAdminTier(
 
 function resolveDefaultWorkspace(
   roleType: UserRole,
-  hasStaffProfile: boolean,
+  hasStaffWorkspace: boolean,
   canAccessStudentWorkspace: boolean,
 ): AuthWorkspace | null {
   if (roleType === UserRole.admin) {
@@ -187,7 +193,7 @@ function resolveDefaultWorkspace(
     return 'student';
   }
 
-  if (hasStaffProfile) {
+  if (hasStaffWorkspace) {
     return 'staff';
   }
 
@@ -202,6 +208,7 @@ function resolvePreferredRedirect(
   roleType: UserRole,
   hasStaffProfile: boolean,
   canAccessStudentWorkspace: boolean,
+  staffSelfReadOnly: boolean,
 ) {
   if (roleType === UserRole.admin) {
     return '/admin/dashboard';
@@ -213,6 +220,11 @@ function resolvePreferredRedirect(
 
   if (hasStaffProfile) {
     return '/staff';
+  }
+
+  // Ngừng hoạt động: chỉ còn trang hồ sơ / thu nhập của chính mình.
+  if (staffSelfReadOnly) {
+    return '/staff/profile';
   }
 
   if (canAccessStudentWorkspace) {
@@ -307,6 +319,12 @@ export class AuthAccessService {
     const canAccessStudentWorkspace =
       hasStudentProfile ||
       (user.roleType === UserRole.student && !isExplicitlyInactiveStudent);
+    // 24/12/2026: ngừng hoạt động ≠ khoá tài khoản. Người có hồ sơ nhân sự
+    // inactive vẫn vào Trang nhân sự chỉ để xem phần của mình; không role nào.
+    const staffSelfReadOnly =
+      Boolean(staffProfile?.id && !isActiveStaffProfile(staffProfile.status)) &&
+      user.roleType !== UserRole.admin &&
+      user.roleType !== UserRole.guest;
     const staffRoles = hasStaffProfile
       ? await this.authIdentityCacheService.getStaffRoles(user.id, request)
       : [];
@@ -333,7 +351,11 @@ export class AuthAccessService {
     if (adminTier !== null) {
       availableWorkspaces.push('admin');
     }
-    if (hasStaffProfile || canBypassStaffWorkspaceProfile) {
+    if (
+      hasStaffProfile ||
+      canBypassStaffWorkspaceProfile ||
+      staffSelfReadOnly
+    ) {
       availableWorkspaces.push('staff');
     }
     if (canAccessStudentWorkspace) {
@@ -342,13 +364,14 @@ export class AuthAccessService {
 
     const defaultWorkspace = resolveDefaultWorkspace(
       user.roleType,
-      hasStaffProfile,
+      hasStaffProfile || staffSelfReadOnly,
       canAccessStudentWorkspace,
     );
     const preferredRedirect = resolvePreferredRedirect(
       user.roleType,
       hasStaffProfile,
       canAccessStudentWorkspace,
+      staffSelfReadOnly,
     );
     const staffProfileComplete =
       hasStaffProfile &&
@@ -381,8 +404,12 @@ export class AuthAccessService {
           tier: adminTier,
         },
         staff: {
-          canAccess: hasStaffProfile || canBypassStaffWorkspaceProfile,
+          canAccess:
+            hasStaffProfile ||
+            canBypassStaffWorkspaceProfile ||
+            staffSelfReadOnly,
           profileComplete: staffProfileComplete,
+          selfReadOnly: staffSelfReadOnly,
         },
         student: {
           canAccess: canAccessStudentWorkspace,

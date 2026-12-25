@@ -23,8 +23,15 @@ import {
  * - Hai role trưởng được gán **chính mình** làm Quản lý lớp và tự nhập % trợ
  *   cấp quản lý của mình (12/2026); vẫn không tự gán mình làm gia sư.
  * - Người mang cả hai role trưởng được hợp hai tập trường.
- * - Lịch học lúc tạo lớp, cách thu học phí, «không cần điểm danh» và tạo
- *   lớp ở trạng thái kết thúc: chỉ Admin. Sau khi tạo, hai role trưởng sửa
+ * - 24/12/2026: hai role trưởng đặt được **Lịch học**, **Cách thu học phí**
+ *   (theo buổi / block 30 phút) và **Không cần điểm danh** ngay khi tạo lớp;
+ *   sửa «Không cần điểm danh» qua Thông tin lớp, cách thu qua
+ *   `PATCH /class/:id/pricing-mode`. Lịch lúc tạo: khung giờ gắn gia sư chỉ
+ *   được gắn gia sư có trong chính payload (sai → 400 với mọi role). «Ai dạy»
+ *   thuộc phía đào tạo: Trưởng phòng (không kiêm Trưởng ban / Quản lý lớp)
+ *   gắn / đổi / gỡ gia sư của khung giờ → 403, lúc tạo lẫn lúc sửa Lịch lớp
+ *   (25/12/2026).
+ * - Tạo lớp ở trạng thái kết thúc: chỉ Admin. Sau khi tạo, hai role trưởng sửa
  *   Lịch lớp, Kết thúc lớp và Mở lại lớp qua route riêng.
  *
  * Gửi trường ngoài quyền → 403 liệt kê các trường bị từ chối (không lặng lẽ
@@ -45,6 +52,62 @@ export function resolveClassWriteScope(
     isTrainingHead: actor.roles.includes(StaffRole.training_head),
     isSaleCsHead: actor.roles.includes(SALE_CS_HEAD_ROLE),
   };
+}
+
+/**
+ * **Ngày hiệu lực** của phiên bản lịch cố định (kể cả lùi về quá khứ): chỉ
+ * Admin và Trưởng ban Đào tạo đặt (CONTEXT, 24/12/2026). Người khác sửa Lịch
+ * lớp / tạo lớp kèm lịch → `effectiveFrom` bị bỏ qua (phiên bản mới bắt đầu
+ * từ hôm nay), không 403 — cùng cách route staff-ops đã làm.
+ */
+export function canSetScheduleEffectiveFrom(
+  actor: Pick<StaffPolicyActor, 'isAdmin' | 'roles'>,
+): boolean {
+  return actor.isAdmin || actor.roles.includes(StaffRole.training_head);
+}
+
+export const SLOT_TEACHER_ASSIGN_FORBIDDEN_MESSAGE =
+  'Bạn không có quyền gán gia sư cho khung giờ — để «Chưa có gia sư», Trưởng ban Đào tạo gắn sau.';
+
+/**
+ * Gắn / đổi / gỡ gia sư của khung giờ («ai dạy») là việc phía đào tạo: Admin,
+ * Trưởng ban Đào tạo, Quản lý lớp của chính lớp đó (CONTEXT «Slot chưa có gia
+ * sư», 25/12/2026). Trưởng phòng Sale & CSKH chỉ dựng giờ học.
+ */
+export function canAssignScheduleSlotTeachers(
+  actor: StaffPolicyActor,
+  classManagerStaffId: string | null,
+): boolean {
+  return (
+    actor.isAdmin ||
+    actor.roles.includes(StaffRole.training_head) ||
+    (Boolean(actor.staffId) && actor.staffId === classManagerStaffId)
+  );
+}
+
+/**
+ * Payload Lịch lớp có đổi «ai dạy» không: slot mới gắn gia sư, hoặc slot đang
+ * có đổi / gỡ gia sư. Sửa giờ của slot giữ nguyên gia sư không tính.
+ */
+export function hasScheduleSlotTeacherChange(
+  slots: ReadonlyArray<{ id?: string; teacherId?: string | null }>,
+  previousTeacherIdBySlotId: ReadonlyMap<string, string | null>,
+): boolean {
+  return slots.some((slot) => {
+    const nextTeacherId = slot.teacherId || null;
+    if (!slot.id || !previousTeacherIdBySlotId.has(slot.id)) {
+      return nextTeacherId !== null;
+    }
+    return nextTeacherId !== (previousTeacherIdBySlotId.get(slot.id) ?? null);
+  });
+}
+
+/** Bỏ `effectiveFrom` khỏi từng slot khi actor không được đặt ngày hiệu lực. */
+export function stripScheduleEffectiveFromUnlessAllowed<
+  T extends { effectiveFrom?: string },
+>(actor: Pick<StaffPolicyActor, 'isAdmin' | 'roles'>, slots: T[]): T[] {
+  if (canSetScheduleEffectiveFrom(actor)) return slots;
+  return slots.map((slot) => ({ ...slot, effectiveFrom: undefined }));
 }
 
 /** Admin + hai role trưởng được tạo lớp và sửa Thông tin lớp cơ bản. */
@@ -78,6 +141,17 @@ export const CLASS_WRITE_FIELD_LABELS: Record<string, string> = {
 
 /** Trường cả hai role trưởng đều được gửi (tạo lớp + Thông tin lớp). */
 const HEAD_CLASS_INFO_FIELDS = ['name', 'course_id', 'max_students'] as const;
+
+/**
+ * Thiết lập vận hành lớp lúc tạo: cả hai role trưởng (24/12/2026). Lịch đi
+ * kèm vì cách thu theo block 30 phút cần lịch cố định để suy số block chuẩn,
+ * và sau khi tạo hai role trưởng vốn đã sửa Lịch lớp qua route riêng.
+ */
+const HEAD_CLASS_SETUP_CREATE_FIELDS = [
+  'schedule',
+  'pricing_mode',
+  'no_attendance',
+] as const;
 
 /** Quản lý lớp + % mức lớp: cả hai role trưởng khi tạo lớp (12/2026). */
 const HEAD_CLASS_MANAGER_FIELDS = [
@@ -136,6 +210,7 @@ export function allowedCreateClassFields(
   if (scope.isTrainingHead || scope.isSaleCsHead) {
     HEAD_CLASS_INFO_FIELDS.forEach((field) => allowed.add(field));
     HEAD_CLASS_MANAGER_FIELDS.forEach((field) => allowed.add(field));
+    HEAD_CLASS_SETUP_CREATE_FIELDS.forEach((field) => allowed.add(field));
   }
   if (scope.isTrainingHead) {
     TRAINING_HEAD_CREATE_FIELDS.forEach((field) => allowed.add(field));
@@ -179,20 +254,47 @@ export function assertCreateClassAllowed(
     ...(data.teacher_ids ?? []),
     ...(data.teachers ?? []).map((teacher) => teacher.teacher_id),
   ];
+  // Không có quyền gia sư (Trưởng phòng không kiêm Trưởng ban) mà gắn gia sư
+  // vào khung giờ = gán gia sư bằng đường vòng → 403. Gia sư khung giờ ngoài
+  // danh sách gia sư của form là dữ liệu sai → service trả 400 như nhau với
+  // mọi role, kể cả Admin (CONTEXT «Ngoài phạm vi xem», 25/12/2026).
+  const canAssignTeachers = allowed === 'all' || allowed.has('teacher_ids');
+  const slotHasTeacher = (data.schedule ?? []).some((slot) =>
+    Boolean((slot as { teacherId?: string | null }).teacherId),
+  );
+  if (!canAssignTeachers && slotHasTeacher) {
+    throw new ForbiddenException(SLOT_TEACHER_ASSIGN_FORBIDDEN_MESSAGE);
+  }
   // Quản lý lớp + % của chính mình được phép (12/2026) — chỉ chặn tự gán mình
   // làm gia sư.
   assertNotEditingOwnCompensation(actor, teacherIds);
 }
 
 /**
- * Trưởng ban/Trưởng phòng sửa tên, khoá học (môn/loại lớp), sĩ số và trạng
- * thái. `status` chỉ để **Mở lại lớp** (ended → running): running → ended
- * qua basic-info bị service chặn, phải dùng `POST /class/:id/end`.
+ * Trưởng ban/Trưởng phòng sửa tên, khoá học (môn/loại lớp), sĩ số, «Không cần
+ * điểm danh» (24/12/2026) và trạng thái. `status` chỉ để **Mở lại lớp**
+ * (ended → running): running → ended qua basic-info bị service chặn, phải dùng
+ * `POST /class/:id/end`.
  */
 export const HEAD_BASIC_INFO_FIELDS: ReadonlySet<string> = new Set([
   ...HEAD_CLASS_INFO_FIELDS,
+  'no_attendance',
   'status',
 ]);
+
+/**
+ * `PATCH /class/:id/pricing-mode`: Admin + hai role trưởng (24/12/2026; trước
+ * đó chỉ Admin). Guard route đã lọc role; kiểm lại ở service cho mọi đường gọi.
+ */
+export function assertUpdateClassPricingModeAllowed(
+  actor: StaffPolicyActor,
+): void {
+  const scope = resolveClassWriteScope(actor);
+  if (canWriteClassInfo(scope)) return;
+  throw new ForbiddenException(
+    'Chỉ Admin, Trưởng ban Đào tạo hoặc Trưởng phòng Sale & CSKH được đổi cách thu học phí của lớp.',
+  );
+}
 
 export function assertUpdateClassBasicInfoAllowed(
   actor: StaffPolicyActor,

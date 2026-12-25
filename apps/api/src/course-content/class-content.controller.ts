@@ -1,5 +1,6 @@
 import {
   Body,
+  ParseUUIDPipe,
   Controller,
   Delete,
   Get,
@@ -25,19 +26,37 @@ import {
 import { Roles } from 'src/auth/decorators/roles.decorator';
 import { ParseClassIdPipe } from 'src/common/pipes/parse-entity-id.pipe';
 import {
+  ClassContentAccessDto,
   ClassContentCreateDto,
   ClassContentScheduleUpdateDto,
+  ClassLessonViewDto,
   ClassTheoryProgressDto,
   CourseLessonForClassDto,
 } from 'src/dtos/course-content.dto';
 import { ClassContentService } from './class-content.service';
+import { ClassLessonViewService } from './class-lesson-view.service';
 import { CLASS_CONTENT_STAFF_ROLES } from './course-tree-roles';
+
+/**
+ * 24/12/2026: đọc = phạm vi xem (Admin, gia sư active, Quản lý lớp, Trưởng ban
+ * Đào tạo, Trưởng phòng Sale & CSKH); ghi = phạm vi quản lý (bỏ Trưởng phòng).
+ * Ngoài phạm vi xem → 404 như lớp không tồn tại.
+ */
+const OUT_OF_SCOPE_404 =
+  'Ngoài phạm vi xem nội dung lớp (vd gia sư lớp khác) hoặc lớp không tồn tại.';
+const VIEW_ROLE_403 =
+  'Role không nằm trong allowlist route (Kế toán, CSKH…), hoặc gia sư đã nghỉ dạy lớp (không role nào khác cho xem) — «Bạn đã nghỉ dạy lớp này…» (25/12/2026).';
+const MANAGE_403 =
+  'Thiếu quyền: Trưởng phòng Sale & CSKH chỉ xem nội dung lớp (kèm lý do); role ngoài allowlist route (Kế toán, CSKH…).';
 
 @Controller('class/:classId/content')
 @ApiTags('class-content')
 @ApiCookieAuth('access_token')
 export class ClassContentController {
-  constructor(private readonly topicService: ClassContentService) {}
+  constructor(
+    private readonly topicService: ClassContentService,
+    private readonly lessonView: ClassLessonViewService,
+  ) {}
 
   @Post()
   @Roles(UserRole.admin)
@@ -54,9 +73,10 @@ export class ClassContentController {
     description:
       'Thiếu lessonId, tiết không thuộc khoá của lớp, tiết đã có / đang Ẩn trong lớp, hoặc lịch không hợp lệ.',
   })
+  @ApiResponse({ status: 403, description: MANAGE_403 })
   @ApiResponse({
     status: 404,
-    description: 'Tiết không tồn tại hoặc đã lưu trữ.',
+    description: `Tiết không tồn tại hoặc đã lưu trữ. ${OUT_OF_SCOPE_404}`,
   })
   async create(
     @CurrentUser() user: JwtPayload,
@@ -70,12 +90,41 @@ export class ClassContentController {
     });
   }
 
+  @Get('access')
+  @Roles(UserRole.admin)
+  @AllowStaffRolesOnAdminRoutes(...CLASS_CONTENT_STAFF_ROLES)
+  @ApiOperation({
+    summary: 'Quyền của người đang xem trên tab nội dung lớp',
+    description:
+      'Web dùng để hiện / ẩn nút cho khớp API (kể cả người kiêm nhiều role): canManage (thêm / gỡ / ẩn / khôi phục / sắp xếp / đổi lịch lần giao), canGrade (chấm tự luận), canEditCourseContent + courseId (lối «Sửa trong khoá» trên tiết lý thuyết của khoá). Trưởng phòng Sale & CSKH: canView, không canManage / canGrade. Gia sư đã nghỉ dạy lớp → 403 có lý do (không phải 404) để web biết vì sao ẩn tab.',
+  })
+  @ApiParam({ name: 'classId', description: 'ID lớp học' })
+  @ApiResponse({
+    status: 200,
+    description:
+      '{ canView: true, canManage, canGrade, courseId, canEditCourseContent }',
+  })
+  @ApiResponse({ status: 403, description: VIEW_ROLE_403 })
+  @ApiResponse({ status: 404, description: OUT_OF_SCOPE_404 })
+  async getAccess(
+    @CurrentUser() user: JwtPayload,
+    @Param('classId', new ParseClassIdPipe()) classId: string,
+  ): Promise<ClassContentAccessDto> {
+    return this.topicService.getClassContentAccess(classId, {
+      userId: user.id,
+      userEmail: user.email,
+      roleType: user.roleType,
+    });
+  }
+
   @Get()
   @Roles(UserRole.admin)
   @AllowStaffRolesOnAdminRoutes(...CLASS_CONTENT_STAFF_ROLES)
   @ApiOperation({ summary: 'Lấy danh sách nội dung lớp học' })
   @ApiParam({ name: 'classId', description: 'ID lớp học' })
   @ApiResponse({ status: 200, description: 'Danh sách nội dung.' })
+  @ApiResponse({ status: 403, description: VIEW_ROLE_403 })
+  @ApiResponse({ status: 404, description: OUT_OF_SCOPE_404 })
   async listItems(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,
@@ -100,6 +149,8 @@ export class ClassContentController {
     description:
       'Danh sách nhóm theo sortOrder chuyên đề; nhóm moduleId=null (ngoài chuyên đề) ở cuối.',
   })
+  @ApiResponse({ status: 403, description: VIEW_ROLE_403 })
+  @ApiResponse({ status: 404, description: OUT_OF_SCOPE_404 })
   async listGroups(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,
@@ -124,6 +175,8 @@ export class ClassContentController {
     description:
       'Danh sách tiết theo thứ tự chuyên đề; tiết đã gỡ khỏi lớp có alreadyAdded=false.',
   })
+  @ApiResponse({ status: 403, description: MANAGE_403 })
+  @ApiResponse({ status: 404, description: OUT_OF_SCOPE_404 })
   async listCourseLessons(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,
@@ -147,6 +200,8 @@ export class ClassContentController {
     },
   })
   @ApiResponse({ status: 200, description: 'Đã sắp xếp lại.' })
+  @ApiResponse({ status: 403, description: MANAGE_403 })
+  @ApiResponse({ status: 404, description: OUT_OF_SCOPE_404 })
   async reorder(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,
@@ -170,13 +225,48 @@ export class ClassContentController {
   @ApiParam({ name: 'itemId', description: 'ID class content item' })
   @ApiResponse({ status: 200, description: 'Tiến độ tiết lý thuyết.' })
   @ApiResponse({ status: 400, description: 'Không phải tiết lý thuyết.' })
-  @ApiResponse({ status: 404, description: 'Không tìm thấy nội dung lớp.' })
+  @ApiResponse({ status: 403, description: VIEW_ROLE_403 })
+  @ApiResponse({
+    status: 404,
+    description: `Không tìm thấy nội dung lớp. ${OUT_OF_SCOPE_404}`,
+  })
   async getTheoryProgress(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,
     @Param('itemId') itemId: string,
   ): Promise<ClassTheoryProgressDto> {
     return this.topicService.getClassTheoryProgress(classId, itemId, {
+      userId: user.id,
+      userEmail: user.email,
+      roleType: user.roleType,
+    });
+  }
+
+  @Get(':itemId/lesson-view')
+  @Roles(UserRole.admin)
+  @AllowStaffRolesOnAdminRoutes(...CLASS_CONTENT_STAFF_ROLES)
+  @ApiOperation({
+    summary:
+      'Xem tiết trên lớp: đủ câu của tiết (đề / câu ôn nhẹ, Bộ câu hỏi, câu lớn) kèm đáp án, giải thích; tiết thực hành kèm Đề lệch của lần giao. Chỉ đọc.',
+  })
+  @ApiParam({ name: 'classId', description: 'ID lớp học' })
+  @ApiParam({ name: 'itemId', description: 'ID class content item (lần giao)' })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Nội dung tiết. `drift` (chỉ tiết thực hành): số bài làm của lần giao và các câu của đề hiện tại mà bài làm đang dùng bản cũ.',
+  })
+  @ApiResponse({ status: 403, description: VIEW_ROLE_403 })
+  @ApiResponse({
+    status: 404,
+    description: `Không tìm thấy tiết trong lớp (đã gỡ khỏi lớp, tiết đã lưu trữ). ${OUT_OF_SCOPE_404}`,
+  })
+  async getLessonView(
+    @CurrentUser() user: JwtPayload,
+    @Param('classId', new ParseClassIdPipe()) classId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+  ): Promise<ClassLessonViewDto> {
+    return this.lessonView.getLessonView(classId, itemId, {
       userId: user.id,
       userEmail: user.email,
       roleType: user.roleType,
@@ -195,7 +285,11 @@ export class ClassContentController {
   @ApiBody({ type: ClassContentScheduleUpdateDto })
   @ApiResponse({ status: 200, description: 'Đã cập nhật lịch lần giao.' })
   @ApiResponse({ status: 400, description: 'Không phải tiết thực hành.' })
-  @ApiResponse({ status: 404, description: 'Không tìm thấy lần giao.' })
+  @ApiResponse({ status: 403, description: MANAGE_403 })
+  @ApiResponse({
+    status: 404,
+    description: `Không tìm thấy lần giao. ${OUT_OF_SCOPE_404}`,
+  })
   async updateSchedule(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,
@@ -222,7 +316,11 @@ export class ClassContentController {
     description:
       'Đã ẩn. Danh sách nội dung (gồm item đã ẩn, không gồm item đã gỡ).',
   })
-  @ApiResponse({ status: 404, description: 'Không tìm thấy nội dung.' })
+  @ApiResponse({ status: 403, description: MANAGE_403 })
+  @ApiResponse({
+    status: 404,
+    description: `Không tìm thấy nội dung. ${OUT_OF_SCOPE_404}`,
+  })
   async delete(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,
@@ -242,7 +340,11 @@ export class ClassContentController {
   @ApiParam({ name: 'classId', description: 'ID lớp học' })
   @ApiParam({ name: 'itemId', description: 'ID nội dung' })
   @ApiResponse({ status: 200, description: 'Đã khôi phục.' })
-  @ApiResponse({ status: 404, description: 'Không tìm thấy nội dung.' })
+  @ApiResponse({ status: 403, description: MANAGE_403 })
+  @ApiResponse({
+    status: 404,
+    description: `Không tìm thấy nội dung. ${OUT_OF_SCOPE_404}`,
+  })
   async restore(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,
@@ -268,9 +370,10 @@ export class ClassContentController {
     status: 200,
     description: 'Đã gỡ. Danh sách nội dung còn trong lớp.',
   })
+  @ApiResponse({ status: 403, description: MANAGE_403 })
   @ApiResponse({
     status: 404,
-    description: 'Không tìm thấy nội dung (hoặc đã gỡ).',
+    description: `Không tìm thấy nội dung (hoặc đã gỡ). ${OUT_OF_SCOPE_404}`,
   })
   async remove(
     @CurrentUser() user: JwtPayload,
@@ -297,9 +400,10 @@ export class ClassContentController {
     status: 200,
     description: '{ itemId, ungradedEssayCount, inProgressStudentCount }',
   })
+  @ApiResponse({ status: 403, description: MANAGE_403 })
   @ApiResponse({
     status: 404,
-    description: 'Không tìm thấy nội dung (hoặc đã gỡ).',
+    description: `Không tìm thấy nội dung (hoặc đã gỡ). ${OUT_OF_SCOPE_404}`,
   })
   async removalImpact(
     @CurrentUser() user: JwtPayload,

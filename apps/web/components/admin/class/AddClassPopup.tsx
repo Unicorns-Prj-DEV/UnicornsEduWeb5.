@@ -54,6 +54,7 @@ import {
 } from "@/lib/money-input.helpers";
 import { createClientId } from "@/lib/client-id";
 import ClassPricingModeField from "./ClassPricingModeField";
+import ClassNoAttendanceField from "./ClassNoAttendanceField";
 import {
   classEditorModalPrimaryButtonClassName,
   classEditorModalSecondaryButtonClassName,
@@ -151,6 +152,12 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
   const showTeachersAndPay = access.canEditTeachersAndPay;
   const showTuitionAndStudents = access.canEditTuitionAndStudents;
   const showAdminOnly = access.canEditAdminOnlyFields;
+  // Lịch học, cách thu học phí, «Không cần điểm danh»: Admin + hai role trưởng
+  // (24/12/2026 — trước đó chỉ Admin nên Trưởng phòng/Trưởng ban không thấy).
+  const showClassSetup = access.canEditClassSetup;
+  // «Ngày hiệu lực» khung giờ (kể cả backdate): chỉ Admin + Trưởng ban Đào tạo
+  // (24/12/2026). Trưởng phòng Sale & CSKH không thấy ô này — BE cũng bỏ qua.
+  const showScheduleEffectiveFrom = access.canSetScheduleEffectiveFrom;
   // Quản lý lớp + % mức lớp: Admin + hai role trưởng, kể cả chọn chính mình và
   // tự nhập % của mình (12/2026).
   const showClassManager = access.canAssignClassManager;
@@ -169,6 +176,7 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
   const [tuitionPackageSessionInput, setTuitionPackageSessionInput] = useState("");
   const [tuitionPerBlockInput, setTuitionPerBlockInput] = useState("");
   const [pricingMode, setPricingMode] = useState<ClassPricingMode>("per_session");
+  const [noAttendance, setNoAttendance] = useState(false);
   const [scheduleRanges, setScheduleRanges] = useState<ScheduleRangeForm[]>(() => [createScheduleRange()]);
   const [selectedTeachers, setSelectedTeachers] = useState<
     Array<{ id: string; name: string; customAllowance?: number; operatingDeductionRatePercent?: number }>
@@ -317,7 +325,9 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
             dayOfWeek: range.dayOfWeek,
             from,
             to,
-            ...(range.effectiveFrom ? { effectiveFrom: range.effectiveFrom } : {}),
+            ...(showScheduleEffectiveFrom && range.effectiveFrom
+              ? { effectiveFrom: range.effectiveFrom }
+              : {}),
           },
         ];
       }, []);
@@ -380,8 +390,11 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
     // #274: chỉ gửi phần thuộc quyền — backend 403 nếu gửi trường ngoài quyền.
     if (showAdminOnly) {
       payload.status = status;
+    }
+    if (showClassSetup) {
       payload.pricing_mode = pricingMode;
       payload.schedule = normalizedSchedule;
+      payload.no_attendance = noAttendance;
     }
     if (showTeachersAndPay) {
       payload.allowance_per_session_per_student = toPerSessionAmountForApi({
@@ -532,6 +545,7 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
     selectedStudents.length > 0 ||
     trainingManagerId !== NO_TRAINING_MANAGER ||
     trainingManagerRateInput.trim() !== "" ||
+    noAttendance ||
     scheduleRanges.some((range) => range.from || range.to || range.effectiveFrom);
 
   const requestClose = () => {
@@ -549,9 +563,10 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
         showTeachersAndPay ? "gia sư và lương gia sư" : null,
         showClassManager ? "Quản lý lớp" : null,
         showTuitionAndStudents ? "học phí và học sinh" : null,
+        showClassSetup ? "lịch học và cách thu học phí" : null,
       ]
         .filter(Boolean)
-        .join(", ") + ". Lịch học và cách thu học phí do Admin thiết lập.";
+        .join(", ") + (showClassSetup ? "." : ". Lịch học và cách thu học phí do Admin thiết lập.");
 
   return (
     <>
@@ -613,6 +628,9 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
                   className="rounded-md border border-border-default bg-bg-surface px-3 py-2 text-text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
                 />
               </label>
+              {showClassSetup ? (
+                <ClassNoAttendanceField checked={noAttendance} onCheckedChange={setNoAttendance} />
+              ) : null}
               {showTeachersAndPay ? (
               <>
               <label className="flex flex-col gap-1 text-sm text-text-secondary">
@@ -975,7 +993,7 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
           </>
           ) : null}
 
-          {showAdminOnly ? (
+          {showClassSetup ? (
           <>
           <section className="rounded-lg border border-border-default bg-bg-secondary/50 p-4">
             <div className="mb-2 flex items-center justify-between gap-3">
@@ -1047,6 +1065,7 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
                       />
                     </label>
                   </div>
+                  {showScheduleEffectiveFrom ? (
                   <label className="mt-3 flex flex-col gap-1 text-sm text-text-secondary">
                     <span className="text-[11px] uppercase tracking-wider text-text-muted">
                       Ngày hiệu lực (tuỳ chọn)
@@ -1063,6 +1082,7 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
                       Ngày slot cố định này bắt đầu áp dụng thật sự — có thể backdate trước cả ngày tạo lớp (vd. lớp học đã dạy trước khi tạo hệ thống). Bỏ trống = tính từ hôm nay.
                     </span>
                   </label>
+                  ) : null}
                 </div>
               ))}
             </div>

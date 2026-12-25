@@ -14,6 +14,7 @@ import {
   ApiBadRequestResponse,
   ApiBody,
   ApiCookieAuth,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -42,8 +43,10 @@ import { SharedMaterialService } from './shared-material.service';
 @ApiCookieAuth('access_token')
 @Controller('shared-materials')
 @Roles(UserRole.admin)
+// Trưởng ban Đào tạo (24/12/2026): như gia sư trên khoá có lớp (service kiểm tra phạm vi khoá).
 @AllowStaffRolesOnAdminRoutes(
   StaffRole.teacher,
+  StaffRole.training_head,
   StaffRole.lesson_plan,
   StaffRole.lesson_plan_head,
 )
@@ -56,12 +59,20 @@ export class SharedMaterialController {
   @Get()
   @ApiOperation({
     summary: 'Danh sách Tư liệu dùng chung của khoá (JP)',
-    description: 'Kèm `questionCount` = số câu chưa xoá đang gắn.',
+    description:
+      'Kèm `questionCount` = số câu chưa xoá đang gắn và `viewerCanModify` = người gọi sửa được phần đầu bộ, đổi thứ tự câu, xoá bộ không (gia sư / Trưởng ban Đào tạo: chỉ khi mọi câu còn trong bộ là của mình; đội chuyên môn / Admin: luôn được; không ghi được ngân hàng khoá: `false`).',
   })
   @ApiOkResponse({ description: 'Danh sách tư liệu.' })
   @ApiBadRequestResponse({ description: 'Hồ sơ môn không bật tư liệu' })
-  list(@Query() filter: SharedMaterialFilterDto) {
-    return this.service.list(filter.courseId);
+  list(
+    @CurrentUser() user: JwtPayload,
+    @Query() filter: SharedMaterialFilterDto,
+  ) {
+    return this.service.list(filter.courseId, {
+      userId: user.id,
+      userEmail: user.email,
+      roleType: user.roleType,
+    });
   }
 
   @Post()
@@ -83,11 +94,15 @@ export class SharedMaterialController {
   @Patch(':id')
   @ApiOperation({
     summary: 'Sửa Tư liệu dùng chung',
-    description: 'Bài làm đã bắt đầu giữ bản chụp lúc start.',
+    description:
+      'Bài làm đã bắt đầu giữ bản chụp lúc start. Gia sư / Trưởng ban Đào tạo chỉ sửa được khi mọi câu còn trong bộ do chính mình tạo.',
   })
   @ApiParam({ name: 'id', description: 'Shared material ID' })
   @ApiBody({ type: UpdateSharedMaterialDto })
   @ApiOkResponse({ description: 'Tư liệu sau khi sửa.' })
+  @ApiForbiddenResponse({
+    description: 'Gia sư / Trưởng ban Đào tạo: bộ có câu của người khác',
+  })
   @ApiNotFoundResponse({ description: 'Không tìm thấy tư liệu' })
   update(
     @CurrentUser() user: JwtPayload,
@@ -134,13 +149,16 @@ export class SharedMaterialController {
   @ApiOperation({
     summary: 'Sắp lại thứ tự câu trong Bộ câu hỏi',
     description:
-      'Gửi đủ mọi câu (chưa xoá) của bộ theo thứ tự mới. Làm bài / ôn nhẹ xếp câu trong khối theo thứ tự này.',
+      'Gửi đủ mọi câu (chưa xoá) của bộ theo thứ tự mới. Làm bài / ôn nhẹ xếp câu trong khối theo thứ tự này. Gia sư / Trưởng ban Đào tạo chỉ đổi được khi mọi câu trong bộ do chính mình tạo.',
   })
   @ApiParam({ name: 'id', description: 'Shared material (bộ) ID' })
   @ApiBody({ type: ReorderSetQuestionsDto })
   @ApiOkResponse({ description: 'Đã lưu thứ tự.' })
   @ApiBadRequestResponse({
     description: 'Danh sách không khớp đúng các câu của bộ',
+  })
+  @ApiForbiddenResponse({
+    description: 'Gia sư / Trưởng ban Đào tạo: bộ có câu của người khác',
   })
   @ApiNotFoundResponse({ description: 'Không tìm thấy bộ' })
   reorderQuestions(
@@ -233,10 +251,13 @@ export class SharedMaterialController {
   @ApiOperation({
     summary: 'Xoá Bộ câu hỏi',
     description:
-      'Xoá mềm phần đầu bộ cùng mọi câu, gỡ bộ khỏi mọi tiết thực hành / bài ôn. Lượt đã bắt đầu / đã nộp giữ bản chụp, xem lại vẫn đúng.',
+      'Xoá mềm phần đầu bộ cùng mọi câu, gỡ bộ khỏi mọi tiết thực hành / bài ôn. Lượt đã bắt đầu / đã nộp giữ bản chụp, xem lại vẫn đúng. Gia sư / Trưởng ban Đào tạo chỉ xoá được bộ mà mọi câu còn lại do chính mình tạo.',
   })
   @ApiParam({ name: 'id', description: 'Shared material (bộ) ID' })
   @ApiOkResponse({ description: 'Bộ đã xoá (mềm).' })
+  @ApiForbiddenResponse({
+    description: 'Gia sư / Trưởng ban Đào tạo: bộ có câu của người khác',
+  })
   @ApiNotFoundResponse({ description: 'Không tìm thấy bộ / bộ đã xoá' })
   delete(
     @CurrentUser() user: JwtPayload,

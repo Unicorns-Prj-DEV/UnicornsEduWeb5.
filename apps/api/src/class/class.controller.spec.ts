@@ -37,6 +37,7 @@ describe('ClassController #272 redaction', () => {
   });
 
   const classService = {
+    getClasses: jest.fn(),
     getClassById: jest.fn(),
     getStudentsByClassId: jest.fn(),
     updateClassTuition: jest.fn(),
@@ -45,6 +46,8 @@ describe('ClassController #272 redaction', () => {
     updateClassTeacherCompensation: jest.fn(),
     updateClassSchedule: jest.fn(),
     endClass: jest.fn(),
+    updateClassStudents: jest.fn(),
+    updateClassPricingMode: jest.fn(),
   };
   const staffOperationsAccess = {
     resolveClassTeacherManagerScope: jest.fn(),
@@ -86,10 +89,22 @@ describe('ClassController #272 redaction', () => {
     ]);
   });
 
-  const expectNoTeacherPay = (result: Record<string, unknown>) => {
+  /**
+   * 24/12/2026: Trưởng phòng Sale & CSKH giao Quản lý lớp + nhập % mức lớp
+   * (`canAssignClassManager`) → thấy `trainingManagerRatePercent` (đọc phủ ghi);
+   * Kế toán thu thuần vẫn bị che.
+   */
+  const expectNoTeacherPay = (
+    result: Record<string, unknown>,
+    managerRate: 'visible' | 'hidden',
+  ) => {
     expect(result).not.toHaveProperty('allowancePerSessionPerStudent');
     expect(result).not.toHaveProperty('scaleAmount');
-    expect(result).not.toHaveProperty('trainingManagerRatePercent');
+    if (managerRate === 'visible') {
+      expect(result).toHaveProperty('trainingManagerRatePercent', 5);
+    } else {
+      expect(result).not.toHaveProperty('trainingManagerRatePercent');
+    }
     expect(result.teachers).toEqual([{ id: 'teacher-1' }]);
     expect(result).toHaveProperty('studentTuitionPerSession', 180000);
     expect(result).toHaveProperty('tuitionPackageTotal', 2000000);
@@ -106,7 +121,7 @@ describe('ClassController #272 redaction', () => {
       'class-1',
       { schedule: [] } as never,
     )) as unknown as { class: Record<string, unknown>; warnings: string[] };
-    expectNoTeacherPay(result.class);
+    expectNoTeacherPay(result.class, 'visible');
     expect(result.warnings).toEqual(['w']);
   });
 
@@ -121,12 +136,36 @@ describe('ClassController #272 redaction', () => {
       'class-1',
       {} as never,
     )) as unknown as Record<string, unknown>;
-    expectNoTeacherPay(result);
+    expectNoTeacherPay(result, 'visible');
+  });
+
+  // 24/12/2026: PATCH /class/:id/students trước đó trả nguyên snapshot (lộ
+  // custom allowance / % vận hành / % QLL cho Trưởng phòng).
+  it('Trưởng phòng thêm/bớt học sinh: response bỏ lương gia sư', async () => {
+    classService.updateClassStudents.mockResolvedValue(classDetail());
+    const result = await controller.updateClassStudents(
+      headUser,
+      headReq,
+      'class-1',
+      { student_ids: ['student-1'] } as never,
+    );
+    expectNoTeacherPay(result as Record<string, unknown>, 'visible');
+  });
+
+  it('Trưởng phòng đổi cách thu học phí: response bỏ lương gia sư', async () => {
+    classService.updateClassPricingMode.mockResolvedValue(classDetail());
+    const result = await controller.updateClassPricingMode(
+      headUser,
+      headReq,
+      'class-1',
+      { pricing_mode: 'per_session' } as never,
+    );
+    expectNoTeacherPay(result as Record<string, unknown>, 'visible');
   });
 
   it('Trưởng phòng xem chi tiết lớp không có lương gia sư', async () => {
     const result = await controller.getClassById(headUser, headReq, 'class-1');
-    expectNoTeacherPay(result as Record<string, unknown>);
+    expectNoTeacherPay(result as Record<string, unknown>, 'visible');
   });
 
   it('Trưởng phòng sửa Học phí lớp: response không có lương gia sư', async () => {
@@ -141,7 +180,7 @@ describe('ClassController #272 redaction', () => {
       { tuition_package_total: 2000000 },
       expect.objectContaining({ userId: 'user-1' }),
     );
-    expectNoTeacherPay(result as Record<string, unknown>);
+    expectNoTeacherPay(result as Record<string, unknown>, 'visible');
   });
 
   it('Kế toán thu sửa học phí riêng: response không có lương gia sư', async () => {
@@ -151,8 +190,32 @@ describe('ClassController #272 redaction', () => {
       'class-1',
       { student_id: 'student-1', custom_tuition_per_session: 150000 },
     );
-    expectNoTeacherPay(result as Record<string, unknown>);
+    expectNoTeacherPay(result as Record<string, unknown>, 'hidden');
   });
+
+  it.each([
+    ['Trưởng phòng Sale & CSKH', [StaffRole.sale_customer_care_head], true],
+    ['Kế toán thu', [StaffRole.accountant_income], false],
+  ])(
+    '24/12: danh sách lớp — %s thấy % QLL mức lớp: %s',
+    async (_label, roles, visible) => {
+      classService.getClasses.mockResolvedValue({
+        data: [classDetail()],
+        meta: { total: 1 },
+      });
+      const result = (await controller.getClasses(
+        user(UserRole.staff),
+        req(roles),
+        {} as never,
+      )) as unknown as { data: Record<string, unknown>[] };
+      expect(result.data[0]).not.toHaveProperty('scaleAmount');
+      if (visible) {
+        expect(result.data[0]).toHaveProperty('trainingManagerRatePercent', 5);
+      } else {
+        expect(result.data[0]).not.toHaveProperty('trainingManagerRatePercent');
+      }
+    },
+  );
 
   it('Admin thấy đủ lương gia sư', async () => {
     const result = await controller.getClassById(

@@ -6451,6 +6451,7 @@ export class StaffService {
 
     const policyActor = await resolveStaffPolicyActor(this.prisma, auditActor);
     assertStaffCreateAllowed(policyActor, {
+      roles: data.roles ?? [],
       revenueSharePercent: data.revenue_share_percent,
       customerCareDefaultProfitPercent:
         data.customer_care_default_profit_percent,

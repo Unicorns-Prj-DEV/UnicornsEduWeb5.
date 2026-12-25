@@ -21,6 +21,7 @@ describe('TrainingManagerService', () => {
     staffInfo: {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
+      findMany: jest.fn(),
       update: jest.fn(),
     },
     class: {
@@ -49,6 +50,81 @@ describe('TrainingManagerService', () => {
       mockPrisma as never,
       mockActionHistory as never,
     );
+  });
+
+  describe('GET training-manager/options: chỉ người giao Quản lý lớp (12/2026)', () => {
+    const mockActorUser = (roleType: UserRole, roles: StaffRole[]) =>
+      mockPrisma.user.findUnique.mockResolvedValue({
+        roleType,
+        staffInfo: { id: 'staff-actor', roles },
+      });
+
+    beforeEach(() => {
+      mockPrisma.staffInfo.findMany.mockResolvedValue([
+        {
+          id: 'staff-training-1',
+          user: { first_name: 'Đào', last_name: 'Tạo' },
+        },
+      ]);
+    });
+
+    it.each([
+      ['Admin (role_type)', UserRole.admin, [] as StaffRole[]],
+      ['nhân sự role admin', UserRole.staff, [StaffRole.admin]],
+      ['Trưởng ban Đào tạo', UserRole.staff, [StaffRole.training_head]],
+      [
+        'Trưởng phòng Sale & CSKH',
+        UserRole.staff,
+        [StaffRole.sale_customer_care_head],
+      ],
+      [
+        'Trưởng ban Chuyên môn kiêm Trưởng ban Đào tạo',
+        UserRole.staff,
+        [StaffRole.lesson_plan_head, StaffRole.training_head],
+      ],
+    ])(
+      '%s: xem được, chỉ nhận { id, fullName }',
+      async (_label, roleType, roles) => {
+        mockActorUser(roleType, roles);
+
+        const result = await service.searchTrainingManagerOptions(
+          { userId: 'user-actor', roleType },
+          { search: 'Đào', limit: 10 },
+        );
+
+        expect(result).toEqual([
+          { id: 'staff-training-1', fullName: 'Đào Tạo' },
+        ]);
+        const args = mockPrisma.staffInfo.findMany.mock.calls[0][0];
+        expect(args.select).toEqual({
+          id: true,
+          user: { select: { first_name: true, last_name: true } },
+        });
+        expect(args.take).toBe(10);
+      },
+    );
+
+    it.each([
+      ['Ban Đào Tạo thường', [StaffRole.training]],
+      ['gia sư', [StaffRole.teacher]],
+      ['Kế toán chi', [StaffRole.accountant_expense]],
+      ['Trưởng ban Chuyên môn', [StaffRole.lesson_plan_head]],
+      ['Sale + CSKH', [StaffRole.sale, StaffRole.customer_care]],
+      [
+        'Truyền thông + Kỹ thuật',
+        [StaffRole.communication, StaffRole.technical],
+      ],
+    ])('%s: 403, không đọc danh sách', async (_label, roles) => {
+      mockActorUser(UserRole.staff, roles);
+
+      await expect(
+        service.searchTrainingManagerOptions(
+          { userId: 'user-actor', roleType: UserRole.staff },
+          {},
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(mockPrisma.staffInfo.findMany).not.toHaveBeenCalled();
+    });
   });
 
   describe('getSessionAllowancesByClass', () => {
@@ -196,6 +272,70 @@ describe('TrainingManagerService', () => {
           '2026-07',
         ),
       ).resolves.toEqual([]);
+    });
+
+    // 24/12/2026: học phí cơ sở («Học phí buổi») chỉ Admin thấy.
+    const managedSession = {
+      id: 'session-1',
+      date: new Date('2026-07-15T00:00:00.000Z'),
+      trainingManagerRatePercent: 5,
+      trainingManagerAllowanceAmount: 34714,
+      trainingManagerPaymentStatus: PaymentStatus.pending,
+      attendance: [{ tuitionFee: 500_000 }, { tuitionFee: 194_280 }],
+    };
+
+    it.each([
+      ['Kế toán chi', 'viewer-staff', [StaffRole.accountant_expense]],
+      ['chính Quản lý lớp', staffId, [StaffRole.training]],
+      [
+        'Trưởng ban Đào tạo là chính Quản lý lớp',
+        staffId,
+        [StaffRole.training_head],
+      ],
+      [
+        'Kế toán chi kiêm Trưởng ban Đào tạo',
+        'viewer-staff',
+        [StaffRole.accountant_expense, StaffRole.training_head],
+      ],
+    ])(
+      'che học phí cơ sở với %s, vẫn trả % và trợ cấp',
+      async (_label, viewerStaffId, roles) => {
+        mockViewer(viewerStaffId, roles);
+        mockPrisma.session.findMany.mockResolvedValue([managedSession]);
+
+        await expect(
+          service.getSessionAllowancesByClass(
+            'viewer-user',
+            UserRole.staff,
+            staffId,
+            classId,
+            '2026-07',
+          ),
+        ).resolves.toEqual([
+          expect.objectContaining({
+            sessionTuitionTotal: null,
+            trainingManagerRatePercent: 5,
+            allowanceAmount: 34714,
+          }),
+        ]);
+      },
+    );
+
+    it('staff mang role admin thấy học phí cơ sở', async () => {
+      mockViewer('viewer-staff', [StaffRole.admin]);
+      mockPrisma.session.findMany.mockResolvedValue([managedSession]);
+
+      await expect(
+        service.getSessionAllowancesByClass(
+          'viewer-user',
+          UserRole.staff,
+          staffId,
+          classId,
+          '2026-07',
+        ),
+      ).resolves.toEqual([
+        expect.objectContaining({ sessionTuitionTotal: 694_280 }),
+      ]);
     });
 
     it('báo thiếu hồ sơ khi staff chưa có staff_info', async () => {
@@ -620,24 +760,28 @@ describe('TrainingManagerService', () => {
       expect(mockPrisma.class.update).toHaveBeenCalled();
     });
 
-    it.each([[[StaffRole.training]], [[StaffRole.sale_customer_care_head]]])(
-      'từ chối %p sửa % trên buổi',
-      async (roles) => {
-        asStaff(roles);
+    // 24/12/2026: % từng buổi chỉ Admin — thu lại quyền Trưởng ban Đào tạo (09/12).
+    it.each([
+      [[StaffRole.training]],
+      [[StaffRole.sale_customer_care_head]],
+      [[StaffRole.training_head]],
+      [[StaffRole.accountant_expense]],
+      [[StaffRole.training_head, StaffRole.accountant_expense]],
+    ])('từ chối %p sửa % trên buổi của Quản lý lớp khác', async (roles) => {
+      asStaff(roles);
 
-        await expect(
-          service.updateSessionRatePercent(
-            staffActor,
-            'UNISTAFF-1',
-            '15ecdca1-4cbb-4148-9929-8e8cdab3b90d',
-            3,
-          ),
-        ).rejects.toThrow(
-          'Chỉ Admin hoặc Trưởng ban Đào tạo được sửa % trợ cấp quản lý lớp.',
-        );
-        expect(mockPrisma.session.findFirst).not.toHaveBeenCalled();
-      },
-    );
+      await expect(
+        service.updateSessionRatePercent(
+          staffActor,
+          'UNISTAFF-1',
+          '15ecdca1-4cbb-4148-9929-8e8cdab3b90d',
+          3,
+        ),
+      ).rejects.toThrow(
+        'Chỉ Admin được sửa % trợ cấp quản lý lớp trên từng buổi.',
+      );
+      expect(mockPrisma.session.findFirst).not.toHaveBeenCalled();
+    });
 
     it('Trưởng ban Đào tạo sửa % buổi của chính mình → 403', async () => {
       asStaff([StaffRole.training_head]);
@@ -650,9 +794,28 @@ describe('TrainingManagerService', () => {
           3,
         ),
       ).rejects.toThrow(
-        'Không được tự chỉnh lương, trợ cấp hoặc thanh toán của chính mình.',
+        'Chỉ Admin được sửa % trợ cấp quản lý lớp trên từng buổi.',
       );
       expect(mockPrisma.session.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('staff mang role admin sửa được % trên buổi', async () => {
+      asStaff([StaffRole.admin]);
+      mockPrisma.$transaction.mockImplementation(
+        (callback: (tx: typeof mockPrisma) => unknown) => callback(mockPrisma),
+      );
+      mockPrisma.session.findFirst.mockResolvedValue(null);
+
+      // Qua được kiểm quyền → tới bước tra buổi (404 vì buổi không thuộc QLL).
+      await expect(
+        service.updateSessionRatePercent(
+          staffActor,
+          'UNISTAFF-1',
+          '15ecdca1-4cbb-4148-9929-8e8cdab3b90d',
+          3,
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockPrisma.session.findFirst).toHaveBeenCalled();
     });
   });
 

@@ -12,13 +12,20 @@ import {
   type JwtPayload,
 } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
-import { CalendarService, type PaginatedResponse } from './calendar.service';
+import {
+  CalendarService,
+  type CalendarScope,
+  type PaginatedResponse,
+} from './calendar.service';
 import { PaginationQueryDto } from '../dtos/pagination.dto';
 import {
   ClassScheduleEventDto,
   ClassScheduleFilterDto,
 } from '../dtos/class-schedule.dto';
-import { StaffOperationsAccessService } from '../staff-ops/staff-operations-access.service';
+import {
+  StaffOperationsAccessService,
+  type StaffCalendarScope,
+} from '../staff-ops/staff-operations-access.service';
 
 interface ClassItem {
   id: string;
@@ -35,11 +42,48 @@ interface StudentItem {
   fullName: string;
 }
 
-type CalendarActorScope = {
-  teacherId?: string;
-  trainingManagerStaffId?: string;
-  redactStudentFields?: boolean;
-};
+/**
+ * 24/12/2026 — Trang Lịch hợp quyền (CONTEXT «Trang Lịch»): lớp mình dạy ∪
+ * lớp mình quản lý; Trưởng ban Đào tạo / Admin → mọi lớp. Học sinh chỉ hiện
+ * với gia sư (lịch thi của học sinh lớp mình dạy) và Admin; Ban Đào tạo (kể
+ * cả Trưởng ban) không thấy học sinh.
+ */
+export function toCalendarScope(actorScope: StaffCalendarScope): CalendarScope {
+  if (actorScope.isAdmin) {
+    return {};
+  }
+
+  return {
+    ...(actorScope.seesAllClasses ? { allClasses: true } : {}),
+    ...(actorScope.teacherStaffId
+      ? { teacherId: actorScope.teacherStaffId }
+      : {}),
+    ...(actorScope.trainingManagerStaffId && !actorScope.seesAllClasses
+      ? { trainingManagerStaffId: actorScope.trainingManagerStaffId }
+      : {}),
+    redactStudentFields: true,
+  };
+}
+
+/**
+ * Lọc theo học sinh là việc của gia sư: chỉ trong lớp mình dạy. Ban Đào tạo
+ * (kể cả Trưởng ban) không xem học sinh trên trang Lịch → `403`.
+ */
+export function toCalendarStudentFilterScope(
+  actorScope: StaffCalendarScope,
+): CalendarScope {
+  if (actorScope.isAdmin) {
+    return {};
+  }
+
+  if (!actorScope.teacherStaffId) {
+    throw new ForbiddenException(
+      'Ban Đào tạo không xem thông tin học sinh trên trang Lịch nên không lọc được theo học sinh.',
+    );
+  }
+
+  return { teacherId: actorScope.teacherStaffId, redactStudentFields: true };
+}
 
 @Controller('calendar')
 @ApiTags('calendar')
@@ -53,24 +97,12 @@ export class CalendarController {
 
   private async resolveCalendarActorScope(
     user: JwtPayload,
-  ): Promise<CalendarActorScope> {
-    if (user.roleType !== UserRole.staff) {
-      return {};
-    }
-
+  ): Promise<StaffCalendarScope> {
     const actor = await this.staffOperationsAccess.resolveCalendarActor(
       user.id,
       user.roleType,
     );
-
-    if (actor.calendarAccessMode === 'training') {
-      return {
-        trainingManagerStaffId: actor.id,
-        redactStudentFields: true,
-      };
-    }
-
-    return { teacherId: actor.id };
+    return actor.calendarScope;
   }
 
   @Get('classes')
@@ -118,7 +150,7 @@ export class CalendarController {
   @ApiResponse({
     status: 403,
     description:
-      'Staff không có role teacher hoặc training không được dùng filter calendar này.',
+      'Không có trang Lịch (chỉ gia sư, Ban Đào tạo, Admin). Phạm vi: lớp mình dạy ∪ lớp mình quản lý; Trưởng ban Đào tạo / Admin mọi lớp.',
   })
   async getClasses(
     @CurrentUser() user: JwtPayload,
@@ -126,15 +158,9 @@ export class CalendarController {
     @Query('search') search?: string,
   ): Promise<PaginatedResponse<ClassItem>> {
     const { page, limit } = pagination;
-    const scope = await this.resolveCalendarActorScope(user);
+    const scope = toCalendarScope(await this.resolveCalendarActorScope(user));
 
-    return this.calendarService.getClasses(
-      page,
-      limit,
-      search,
-      scope.teacherId,
-      scope.trainingManagerStaffId,
-    );
+    return this.calendarService.getClasses(page, limit, search, scope);
   }
 
   @Get('teachers')
@@ -179,12 +205,19 @@ export class CalendarController {
       },
     },
   })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Không có trang Lịch (chỉ gia sư, Ban Đào tạo, Admin). Ngoài Admin / Trưởng ban Đào tạo chỉ trả gia sư của lớp trong phạm vi Lịch.',
+  })
   async getTeachers(
+    @CurrentUser() user: JwtPayload,
     @Query() pagination: PaginationQueryDto,
     @Query('search') search?: string,
   ): Promise<PaginatedResponse<TeacherItem>> {
     const { page, limit } = pagination;
-    return this.calendarService.getTeachers(page, limit, search);
+    const scope = toCalendarScope(await this.resolveCalendarActorScope(user));
+    return this.calendarService.getTeachers(page, limit, search, scope);
   }
 
   @Get('students')
@@ -232,7 +265,7 @@ export class CalendarController {
   @ApiResponse({
     status: 403,
     description:
-      'Staff không có role teacher không được dùng filter học sinh calendar này.',
+      'Không có trang Lịch, hoặc không mang role gia sư (Ban Đào tạo kể cả Trưởng ban không xem học sinh trên Lịch). Gia sư chỉ thấy học sinh lớp mình dạy.',
   })
   async getStudentsForFilter(
     @CurrentUser() user: JwtPayload,
@@ -240,12 +273,9 @@ export class CalendarController {
     @Query('search') search?: string,
   ): Promise<PaginatedResponse<StudentItem>> {
     const { page, limit } = pagination;
-    const scope = await this.resolveCalendarActorScope(user);
-    if (scope.redactStudentFields) {
-      throw new ForbiddenException(
-        'Đào Tạo không được dùng filter học sinh trên calendar.',
-      );
-    }
+    const scope = toCalendarStudentFilterScope(
+      await this.resolveCalendarActorScope(user),
+    );
 
     return this.calendarService.getStudentsForCalendar(
       page,
@@ -257,7 +287,10 @@ export class CalendarController {
 
   @Get('staff/events')
   @ApiOperation({
-    summary: 'Lấy lịch staff hiện tại (teacher hoặc Đào Tạo)',
+    summary:
+      'Trang Lịch: lớp mình dạy ∪ lớp mình quản lý (Trưởng ban Đào tạo / Admin: mọi lớp)',
+    description:
+      'Lớp chỉ dạy → slot / buổi bù của chính mình; lớp mình quản lý hoặc Trưởng ban → mọi slot. Thông tin học sinh chỉ hiện trên lịch thi của học sinh lớp mình dạy (Admin thấy hết); Ban Đào tạo không thấy học sinh. Lọc `studentId` chỉ cho gia sư (trong lớp mình dạy) và Admin.',
   })
   @ApiQuery({
     name: 'startDate',
@@ -279,8 +312,13 @@ export class CalendarController {
     example: 'UNICL-b2c3d4e5f6',
   })
   @ApiResponse({
+    status: 403,
+    description:
+      'Không có trang Lịch (Trưởng phòng Sale & CSKH, kế toán, role khác), hoặc Ban Đào tạo lọc theo học sinh.',
+  })
+  @ApiResponse({
     status: 200,
-    description: 'Danh sách lịch dạy của staff',
+    description: 'Danh sách sự kiện trang Lịch',
     schema: {
       type: 'object',
       properties: {
@@ -301,27 +339,11 @@ export class CalendarController {
     data: ClassScheduleEventDto[];
     total: number;
   }> {
-    const actor = await this.staffOperationsAccess.resolveCalendarActor(
-      user.id,
-      user.roleType,
-    );
-    if (actor.calendarAccessMode === 'training' && filters.studentId) {
-      throw new ForbiddenException(
-        'Đào Tạo không được lọc lịch theo học sinh.',
-      );
-    }
+    const actorScope = await this.resolveCalendarActorScope(user);
+    const scope = filters.studentId
+      ? toCalendarStudentFilterScope(actorScope)
+      : toCalendarScope(actorScope);
 
-    const result = await this.calendarService.getStaffScheduleEvents(
-      filters,
-      actor.calendarAccessMode === 'teacher'
-        ? { teacherId: actor.id }
-        : actor.calendarAccessMode === 'training'
-          ? {
-              trainingManagerStaffId: actor.id,
-              redactStudentFields: true,
-            }
-          : { redactStudentFields: false },
-    );
-    return result;
+    return this.calendarService.getStaffScheduleEvents(filters, scope);
   }
 }

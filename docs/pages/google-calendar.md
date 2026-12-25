@@ -151,12 +151,13 @@ Trang `/admin/calendar` ưu tiên dùng `GET /admin/calendar/events` làm source
 
 ### 3.4 Staff Calendar (`/staff/calendar`)
 
-Staff có role `teacher` có thể xem lịch dạy cá nhân tại `/staff/calendar`.
+Trang **«Lịch»** (một nhãn cho mọi role, 24/12/2026) tại `/staff/calendar` mở cho gia sư (`teacher`), Ban Đào tạo (`training` / `training_head`) và Admin (user admin hoặc staff role `admin`). Trưởng phòng Sale & CSKH, Kế toán, CSKH, role khác → ẩn menu + `403` «Trang Lịch chỉ mở cho gia sư, Ban Đào tạo hoặc Admin.» trên mọi route `/calendar/staff/*` (`StaffOperationsAccessService.resolveCalendarActor` → `calendarScope`).
 
 - Backend tự resolve staff ID từ JWT.
 - Staff page dùng cùng aggregate feed read-only và cùng toggle **Tuần này / Tuần sau**.
-- Chỉ hiển thị những class mà staff đó phụ trách.
-- `exam` chỉ hiện khi học sinh đang thuộc ít nhất một lớp `running` có `class_teachers.teacher_id = currentStaffId`; class context trên event cũng chỉ chứa các lớp khớp teacher hiện tại.
+- **Phạm vi = hợp** lớp mình dạy (phân công `class_teachers` active) + lớp mình quản lý (`classes.training_manager_staff_id`). Trưởng ban Đào tạo và Admin thấy mọi lớp `running`. Lớp chỉ dạy: slot của mình + slot «Chưa có gia sư»; lớp quản lý: mọi slot. Buổi bù theo cùng phạm vi.
+- **Thông tin học sinh** (event `exam`, tên / id học sinh) chỉ giữ cho lớp mình dạy; Ban Đào tạo không nhận thông tin học sinh của lớp chỉ quản lý / lớp xem nhờ quyền Trưởng ban. Lọc theo học sinh (`studentId`, `GET /calendar/staff/students`) khi không phải gia sư → `403`.
+- `exam` chỉ hiện khi học sinh đang thuộc ít nhất một lớp `running` mình dạy (phân công active); class context trên event cũng chỉ chứa các lớp đó.
 - Staff vẫn read-only: không có CTA tạo/sửa/xoá buổi bù.
 - Popup vẫn cho mở và sao chép `meetLink` khi event có link họp; riêng `exam` hiển thị như event all-day và không có CTA Meet.
 

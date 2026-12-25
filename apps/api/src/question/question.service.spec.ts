@@ -87,7 +87,7 @@ describe('QuestionService', () => {
       roles: ['sale_customer_care_head'],
       isAdminUser: true,
     });
-    mockCourseAccess.assertCanWriteCourseQuestions.mockResolvedValue(undefined);
+    mockCourseAccess.assertCanWriteCourseQuestions.mockResolvedValue('all');
     service = new QuestionService(
       mockPrisma as never,
       mockActionHistory as unknown as ActionHistoryService,
@@ -456,6 +456,26 @@ describe('QuestionService', () => {
       await expect(service.delete('nonexistent', actor)).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('checks course write scope before deleting', async () => {
+      mockPrisma.question.findUnique.mockResolvedValue({
+        id: 'q1',
+        courseId: 'c-other',
+        deletedAt: null,
+      });
+      mockCourseAccess.assertCanWriteCourseQuestions.mockRejectedValue(
+        new ForbiddenException('denied'),
+      );
+
+      await expect(service.delete('q1', actor)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(
+        mockCourseAccess.assertCanWriteCourseQuestions,
+      ).toHaveBeenCalledWith(expect.anything(), 'c-other');
+      expect(mockPrisma.question.update).not.toHaveBeenCalled();
+      expect(mockPrisma.questionLink.findMany).not.toHaveBeenCalled();
     });
 
     it('throws ConflictException when question is linked to topics', async () => {
@@ -885,6 +905,196 @@ describe('QuestionService', () => {
     it('audio mới tải chưa dùng ở đâu → gắn được', async () => {
       await service.create(dto, actor);
       expect(mockPrisma.question.create).toHaveBeenCalled();
+    });
+  });
+
+  describe('tác giả câu hỏi (24/12/2026)', () => {
+    const essayDto = {
+      courseId: 'c1',
+      moduleId: 'ch1',
+      difficultyLevelId: 'd1',
+      content: '<p>Q</p>',
+      skills: [QuestionSkillDto.reading],
+      type: QuestionTypeDto.essay,
+    };
+    const question = (createdByStaffId: string | null) => ({
+      id: 'q1',
+      courseId: 'c1',
+      moduleId: 'ch1',
+      type: QuestionTypeDto.essay,
+      options: null,
+      correctIndex: null,
+      tfAnswerKey: [],
+      skills: [QuestionSkillDto.reading],
+      sharedMaterialId: null,
+      audioId: null,
+      createdByStaffId,
+      deletedAt: null,
+    });
+    /** Gia sư dạy lớp của khoá / Trưởng ban Đào tạo trên khoá có lớp → phạm vi `own`. */
+    const asAuthorScoped = (staffId = 'staff-teacher') => {
+      mockCourseAccess.resolveActor.mockResolvedValue({
+        userId: 'u-teacher',
+        staffId,
+        roles: ['teacher'],
+        isAdminUser: false,
+      });
+      mockCourseAccess.assertCanWriteCourseQuestions.mockResolvedValue('own');
+    };
+    /** Đội chuyên môn của khoá / Admin → phạm vi `all`. */
+    const asTeam = (staffId: string | null = 'staff-lp') => {
+      mockCourseAccess.resolveActor.mockResolvedValue({
+        userId: 'u-lp',
+        staffId,
+        roles: staffId ? ['lesson_plan'] : [],
+        isAdminUser: staffId === null,
+      });
+      mockCourseAccess.assertCanWriteCourseQuestions.mockResolvedValue('all');
+    };
+
+    beforeEach(() => {
+      mockPrisma.questionLink.findMany.mockResolvedValue([]);
+      mockPrisma.question.create.mockResolvedValue({ id: 'q-new' });
+    });
+
+    it('tạo câu ghi tác giả = hồ sơ nhân sự của người tạo', async () => {
+      asAuthorScoped();
+      await service.create(essayDto, actor);
+      expect(mockPrisma.question.create).toHaveBeenCalledWith({
+        data: contains({ createdByStaffId: 'staff-teacher' }),
+      });
+    });
+
+    it('Admin không có hồ sơ nhân sự tạo câu → tác giả null (câu của đội)', async () => {
+      asTeam(null);
+      await service.create(essayDto, actor);
+      expect(mockPrisma.question.create).toHaveBeenCalledWith({
+        data: contains({ createdByStaffId: null }),
+      });
+    });
+
+    it('câu viết trong bộ cũng ghi tác giả', async () => {
+      asAuthorScoped();
+      mockPrisma.sharedMaterial.findUnique.mockResolvedValue({
+        courseId: 'c1',
+        moduleId: 'ch1',
+      });
+      mockPrisma.question.aggregate.mockResolvedValue({
+        _max: { setPosition: null },
+      });
+      mockPrisma.lessonQuiz.findMany.mockResolvedValue([]);
+      await service.createInSet('set1', essayDto, actor);
+      expect(mockPrisma.question.create).toHaveBeenCalledWith({
+        data: contains({ createdByStaffId: 'staff-teacher' }),
+      });
+    });
+
+    it('nhập hàng loạt / từ AI ghi tác giả cho từng câu', async () => {
+      asAuthorScoped();
+      await service.bulkCreate(
+        {
+          courseId: 'c1',
+          moduleId: 'ch1',
+          questions: [
+            {
+              type: QuestionTypeDto.essay,
+              content: '<p>1</p>',
+              difficultyLevelId: 'd1',
+              skills: [QuestionSkillDto.reading],
+            },
+            {
+              type: QuestionTypeDto.essay,
+              content: '<p>2</p>',
+              difficultyLevelId: 'd1',
+              skills: [QuestionSkillDto.reading],
+            },
+          ],
+        },
+        actor,
+      );
+      expect(mockPrisma.question.create).toHaveBeenCalledTimes(2);
+      for (const call of mockPrisma.question.create.mock.calls) {
+        expect(call[0]).toEqual({
+          data: contains({ createdByStaffId: 'staff-teacher' }),
+        });
+      }
+      expect(mockActionHistory.recordCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it('gia sư sửa câu mình là tác giả; người sửa không thành tác giả', async () => {
+      asAuthorScoped();
+      mockPrisma.question.findUnique.mockResolvedValue(
+        question('staff-teacher'),
+      );
+      mockPrisma.question.update.mockResolvedValue(question('staff-teacher'));
+      await service.update('q1', { content: '<p>Sửa</p>' }, actor);
+      expect(mockPrisma.question.update).toHaveBeenCalledWith(
+        contains({ data: contains({ createdByStaffId: undefined }) }),
+      );
+    });
+
+    it.each([
+      ['câu của người khác', 'staff-other'],
+      ['câu không rõ tác giả (của đội)', null],
+    ])('gia sư / Trưởng ban sửa %s → 403', async (_label, author) => {
+      asAuthorScoped();
+      mockPrisma.question.findUnique.mockResolvedValue(question(author));
+      await expect(
+        service.update('q1', { content: '<p>Sửa</p>' }, actor),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.question.update).not.toHaveBeenCalled();
+    });
+
+    it('đội chuyên môn / Admin sửa câu của bất kỳ tác giả nào', async () => {
+      asTeam();
+      mockPrisma.question.findUnique.mockResolvedValue(question('staff-other'));
+      mockPrisma.question.update.mockResolvedValue(question('staff-other'));
+      await service.update('q1', { content: '<p>Sửa</p>' }, actor);
+      expect(mockPrisma.question.update).toHaveBeenCalled();
+    });
+
+    it('gia sư xoá câu mình là tác giả', async () => {
+      asAuthorScoped();
+      mockPrisma.question.findUnique.mockResolvedValue(
+        question('staff-teacher'),
+      );
+      mockPrisma.question.update.mockResolvedValue(question('staff-teacher'));
+      await service.delete('q1', actor);
+      expect(mockPrisma.question.update).toHaveBeenCalledWith(
+        contains({ where: { id: 'q1' } }),
+      );
+    });
+
+    it('gia sư xoá câu của người khác → 403, không đọc tiết dùng câu', async () => {
+      asAuthorScoped();
+      mockPrisma.question.findUnique.mockResolvedValue(question('staff-other'));
+      await expect(service.delete('q1', actor)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(mockPrisma.questionLink.findMany).not.toHaveBeenCalled();
+      expect(mockPrisma.question.update).not.toHaveBeenCalled();
+    });
+
+    it('gia sư xoá câu của mình đang nằm trong tiết → 409 (gỡ khỏi tiết trước)', async () => {
+      asAuthorScoped();
+      mockPrisma.question.findUnique.mockResolvedValue(
+        question('staff-teacher'),
+      );
+      mockPrisma.questionLink.findMany.mockResolvedValue([
+        { lessonId: 'l1', questionId: 'q1' },
+      ]);
+      await expect(service.delete('q1', actor)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(mockPrisma.question.update).not.toHaveBeenCalled();
+    });
+
+    it('đội chuyên môn xoá câu của người khác', async () => {
+      asTeam();
+      mockPrisma.question.findUnique.mockResolvedValue(question('staff-other'));
+      mockPrisma.question.update.mockResolvedValue(question('staff-other'));
+      await service.delete('q1', actor);
+      expect(mockPrisma.question.update).toHaveBeenCalled();
     });
   });
 });

@@ -20,7 +20,10 @@ import {
 } from 'src/dtos/class-survey.dto';
 import { Prisma } from '../../generated/client';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { StaffOperationsAccessService } from 'src/staff-ops/staff-operations-access.service';
+import {
+  StaffOperationsAccessService,
+  assertNotFormerTeacherView,
+} from 'src/staff-ops/staff-operations-access.service';
 import { getUserFullNameFromParts } from 'src/common/user-name.util';
 import {
   appendClassTimelineItem,
@@ -173,6 +176,11 @@ export class ClassSurveyService {
     }
   }
 
+  /**
+   * Cố ý nhận mọi dòng phân công (kể cả gia sư đã nghỉ dạy lớp): Admin / Quản
+   * lý lớp ghi hộ khảo sát cho bài gia sư cũ đã dạy. Gia sư tự ghi chỉ tới được
+   * đây khi phân công còn active (`resolveStaffSurveyManager`).
+   */
   private async assertTeacherBelongsToClass(
     classId: string,
     teacherId: string,
@@ -432,7 +440,13 @@ export class ClassSurveyService {
       userId,
       roleType,
     );
-    await this.staffOperationsAccess.resolveClassViewAccessMode(actor, classId);
+    // Gia sư đã nghỉ dạy lớp chỉ xem thông tin lớp + buổi mình dạy → 403.
+    assertNotFormerTeacherView(
+      await this.staffOperationsAccess.resolveClassViewAccessMode(
+        actor,
+        classId,
+      ),
+    );
 
     return this.getClassSurveys(classId, query);
   }

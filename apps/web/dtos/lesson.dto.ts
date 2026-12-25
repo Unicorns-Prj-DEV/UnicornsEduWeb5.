@@ -306,7 +306,25 @@ export interface LessonOutputItem {
   task: LessonOutputTaskSummary | null;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Chỉ có ở `GET /lesson-outputs/:id`: chế độ sửa của người xem trên CHÍNH
+   * output này (Kiêm nhiệm role, 24/12/2026). `null` khi API không trả.
+   */
+  viewerEditMode?: LessonOutputViewerEditMode | null;
 }
+
+/**
+ * Chế độ sửa output theo từng output: `manage` (Admin / Trưởng ban Chuyên
+ * môn — sửa mọi output), `participant` (output mình là nhân sự nhận thanh
+ * toán — sửa nội dung như Ban Chuyên môn), `account` (Kế toán chi trên output
+ * người khác — chỉ trạng thái thanh toán), `view` (Ban Chuyên môn trên output
+ * người khác trong cùng task hoặc chưa có người nhận — chỉ xem, 25/12/2026).
+ */
+export type LessonOutputViewerEditMode =
+  | "manage"
+  | "participant"
+  | "account"
+  | "view";
 
 export interface CreateLessonOutputPayload {
   /** Bỏ qua hoặc `null` khi tạo output chưa gắn lesson task. */

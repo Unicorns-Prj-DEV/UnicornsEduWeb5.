@@ -7,6 +7,7 @@ Module: `apps/api/src/training-tutor/`. Controller `@Controller('training/tutors
 `TrainingTutorService.assertTrainingViewer`:
 
 - `roleType=admin` → qua.
+- Staff mang role `admin` (`staff_info.roles`) → coi như Admin đầy đủ (`isAdmin`, `canViewAllStaff`), không cần kiêm `training` (ADR staff-role-union; trước đây bị `403` nếu không kiêm Ban Đào Tạo). Kiêm `training_head` thì vẫn giữ `headStaffId` cho khối quản lý cấp dưới.
 - `roleType=staff` → `staffInfo` theo `userId` phải có role `training` hoặc `training_head` (`hasTrainingAccess`) **và** `status=active`; ngược lại `403`.
 
 "Gia sư" = `staff_info.roles` có `teacher`, mọi trạng thái. Với Ban Đào Tạo thường, staff chỉ có role vận hành (không `teacher`) → `404` ở endpoint chi tiết, không xuất hiện ở danh sách.
@@ -23,7 +24,7 @@ Service dùng `select` tường minh (`TUTOR_SUMMARY_SELECT`), không `include`,
 
 | Trả về | Không bao giờ trả |
 | --- | --- |
-| `id`, `fullName`, `status`, `roles` (role nhân sự, không phải PII), `avatarUrl` (signed 1h), `university`, `highSchool`, `achievementCount` | `email`, `phone`, CCCD (số/ngày/nơi cấp), `ethnicity`, `gender`, `birthDate`, `currentAddress`, `bankAccount`, `bankQrLink`, `googleMeetLink`, `revenueSharePercent`, mọi field tiền / trạng thái thanh toán |
+| `id`, `fullName`, `status`, `roles` (role nhân sự, không phải PII), `avatarUrl` (signed 1h), `university`, `highSchool`, `achievementCount`, `canEditAchievements` (12/2026 — cờ quyền, xem «Sửa thành tích») | `email`, `phone`, CCCD (số/ngày/nơi cấp), `ethnicity`, `gender`, `birthDate`, `currentAddress`, `bankAccount`, `bankQrLink`, `googleMeetLink`, `revenueSharePercent`, mọi field tiền / trạng thái thanh toán |
 
 Ngoại lệ có kiểm soát cho Trưởng ban (#278): chi tiết của **cấp dưới** thêm `management.lastName`, `management.firstName` (để sửa họ tên) và `management.googleMeetLink` (xem + tạo lại). Không cấp dưới → không có các field này.
 
@@ -90,7 +91,19 @@ Danh sách thành tích theo thứ tự hồ sơ — thành tích nổi bật (`
 
 ### Sửa thành tích (Ban Đào Tạo)
 
-ADR `docs/adr/2026-11-11-staff-achievement-star-first.md`. Cùng phạm vi với xem: `training` sửa gia sư (`teacher`), `training_head` / admin sửa nhân sự ba nhóm (#278); ngoài phạm vi → `404`. Target là hồ sơ của chính người gọi → `403` (sửa ở `/users/me/achievements`). Không bị ràng buộc minh chứng (giống admin). Mọi thay đổi trừ reorder ghi `action_history` `entityType=staff_achievement`.
+ADR `docs/adr/2026-11-11-staff-achievement-star-first.md`. Ngoài phạm vi xem (`training` xem gia sư `teacher`, `training_head` / admin xem nhân sự ba nhóm, #278) → `404`. Target là hồ sơ của chính người gọi → `403` (sửa ở `/users/me/achievements`).
+
+**Guard sửa (12/2026, mục 17 — `TrainingTutorService.resolveAchievementEditor`, `canTrainingViewerEditAchievements`):**
+
+| Người gọi | Target trong phạm vi xem | Kết quả |
+| --- | --- | --- |
+| Admin | mọi người (trừ chính mình) | sửa được |
+| Trưởng ban Đào tạo (kể cả kiêm `training`) | **cấp dưới** (`isTrainingHeadSubordinate`: ba nhóm, không phải mình, không tài khoản Admin, không mang `admin` / role trưởng) | sửa được |
+| Trưởng ban Đào tạo | tài khoản Admin / người mang `admin`, `training_head`, `lesson_plan_head`, `sale_customer_care_head` | `403` (thông báo của `assertTrainingHeadSubordinate(…, 'sửa thành tích')`) |
+| Ban Đào Tạo thường (`training`) | gia sư không mang role đặc quyền (kể cả kiêm role khác, vd. Kế toán chi) | sửa được |
+| Ban Đào Tạo thường | tài khoản Admin / người mang `admin` hoặc role trưởng | `403` «Thành tích của Admin và người mang role trưởng chỉ Admin hoặc chính họ sửa.» |
+
+Danh sách / chi tiết trả `canEditAchievements` cùng hàm policy (false với chính mình); web `TrainingStaffList` bật `editable` của `StaffAchievementsDialog` theo cờ này, hồ sơ `/staff/staffs/:id` qua `resolveHeadStaffDetailFunctions`. Không bị ràng buộc minh chứng (giống admin). Mọi thay đổi trừ reorder ghi `action_history` `entityType=staff_achievement`.
 
 | Method | Path | Body | Ghi chú |
 | --- | --- | --- | --- |
@@ -102,7 +115,7 @@ ADR `docs/adr/2026-11-11-staff-achievement-star-first.md`. Cùng phạm vi với
 | `POST` | `/training/tutors/:id/achievements/:achievementId/image` | multipart `image` | Tải/thay ảnh |
 | `DELETE` | `/training/tutors/:id/achievements/:achievementId/image` | — | Gỡ ảnh, kể cả dòng có sao |
 
-Trả về giống `/staff/:staffId/achievements/*` (`AchievementDto` / danh sách). Web: `StaffAchievementsDialog` `editable` (tắt khi target là chính người xem) → `AchievementListEditor` `mode="training"`.
+Trả về giống `/staff/:staffId/achievements/*` (`AchievementDto` / danh sách). Web: `StaffAchievementsDialog` `editable` = `canEditAchievements` (12/2026; trước đó chỉ tắt khi target là chính người xem) → `AchievementListEditor` `mode="training"`.
 
 ## Chỉnh role nhân sự (Trưởng ban Đào tạo)
 
@@ -168,11 +181,13 @@ Không có route sửa thông tin cá nhân (liên hệ, CCCD, ngân hàng) hay 
 
 ### Tạo nhân sự (14/11)
 
-Trưởng ban Đào tạo (và Trưởng ban Chuyên môn, Trưởng phòng Sale & CSKH) gọi `POST /users/staff` (15/11): tạo **tài khoản mới + hồ sơ** trong một form, không gắn vào user có sẵn (`POST /staff` / `GET /staff/assignable-users` chỉ Admin). Role gán: mọi role trừ Admin / role trưởng; không đặt %. Web: nút **Tạo nhân sự** ở `TrainingStaffList` (chỉ Trưởng ban). Chi tiết: `docs/pages/admin.md`.
+Trưởng ban Đào tạo (và Trưởng ban Chuyên môn, Trưởng phòng Sale & CSKH) gọi `POST /users/staff` (15/11): tạo **tài khoản mới + hồ sơ** trong một form, không gắn vào user có sẵn (`POST /staff` / `GET /staff/assignable-users` chỉ Admin). Role gán theo tập của role trưởng (12/2026, mục 19 — `HEAD_CREATABLE_STAFF_ROLES` trong `src/common/staff-role-policy.ts`): Trưởng ban Đào tạo → `teacher`, `lesson_plan`, `training`; Trưởng ban Chuyên môn → `lesson_plan`; Trưởng phòng → `sale`, `customer_care`; kiêm nhiều role trưởng → hợp các tập; role ngoài tập → `403` «Bạn chỉ được tạo nhân sự với role: …. Role khác do Admin tạo.». Không đặt %. Web: nút **Tạo nhân sự** ở `TrainingStaffList` (chỉ Trưởng ban), popup chỉ hiện role trong tập. Chi tiết: `docs/pages/admin.md`.
 
 ### Trợ cấp, Dạy thử, Học thử của buổi (14/11)
 
 `PATCH /staff-ops/sessions/:id/training-head` — Trưởng ban sửa tay trợ cấp, bật/tắt Dạy thử (hệ số `0|1`), tick / bỏ tick Học thử từng học sinh trên buổi **mọi lớp** (trừ buổi mình dạy). Luật + lỗi: xem `docs/pages/staff.md` (mục Data and API). Danh sách buổi qua `GET /staff-ops/classes/:id/sessions` trả lại `allowanceAmount`, `coefficient`, `teacherPaymentStatus` cho Trưởng ban.
+
+Buổi **đã thanh toán hoặc ghi cọc** (`isSessionPaymentLocked`: `paid` / `deposit`) không tự tính lại trợ cấp / % khấu trừ khi sửa ngày, điểm danh, Học thử — áp mọi đường `SessionUpdateService.updateSession`, kể cả `updateSessionAsTrainingHead` (24/12/2026; trước đó chỉ chặn `paid`).
 
 ### Link Meet
 

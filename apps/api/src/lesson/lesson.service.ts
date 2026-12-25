@@ -72,6 +72,7 @@ import type { JwtPayload } from '../auth/decorators/current-user.decorator';
 import { resolveTaxDeductionRate } from '../payroll/deduction-rates';
 import { assertActorNotEditingOwnCompensation } from 'src/common/staff-role-policy';
 import { computeStaffSensitiveView } from 'src/common/staff-sensitive-view';
+import { isLessonPlanHeadSubordinate } from 'src/staff/lesson-plan-head-role-policy';
 
 type LessonTaskRecord = {
   id: string;
@@ -529,11 +530,15 @@ export class LessonService {
     );
     const access = await this.resolveLessonActorContext(actor);
 
-    if (access && !access.canManage && !access.canAccountWork) {
+    // 24/12/2026: chính nhân sự đó được tự xem thống kê output của mình
+    // (follow-up 13/11 §3.2) — `unpaidCostTotal` vẫn theo luật #270.
+    const isSelf = Boolean(access?.staffId) && access?.staffId === staffId;
+    if (access && !access.canManage && !access.canAccountWork && !isSelf) {
       throw new ForbiddenException(
         'Tài khoản hiện tại không có quyền xem thống kê lesson output theo nhân sự.',
       );
     }
+    await this.assertLessonPlanHeadStatsScope(access, staffId, isSelf);
 
     const where = this.buildRecentLessonOutputWhere(staffId, days);
 
@@ -621,6 +626,47 @@ export class LessonService {
       },
       outputs: outputs.map((output) => this.mapWorkOutputItem(output)),
     };
+  }
+
+  /**
+   * 12/2026 (CONTEXT «Cấp dưới của Trưởng ban Chuyên môn»): người chỉ quản lý
+   * nhờ `lesson_plan_head` (không Admin, không kiêm Kế toán chi) chỉ xem thống
+   * kê sản phẩm của cấp dưới; ngoài phạm vi → 404 như nhân sự không tồn tại.
+   * Kế toán chi kiêm Trưởng ban Chuyên môn vẫn xem mọi nhân sự (hợp quyền).
+   */
+  private async assertLessonPlanHeadStatsScope(
+    access: LessonActorContext | null,
+    staffId: string,
+    isSelf: boolean,
+  ): Promise<void> {
+    if (
+      !access ||
+      !access.canManage ||
+      access.canAccountWork ||
+      isSelf ||
+      access.staffRoles.includes(StaffRole.admin)
+    ) {
+      return;
+    }
+    const target = await this.prisma.staffInfo.findUnique({
+      where: { id: staffId },
+      select: {
+        id: true,
+        roles: true,
+        user: { select: { roleType: true } },
+      },
+    });
+    if (
+      !target ||
+      !isLessonPlanHeadSubordinate({
+        actorStaffId: access.staffId,
+        targetStaffId: target.id,
+        targetRoles: target.roles,
+        targetIsAdminAccount: target.user?.roleType === UserRole.admin,
+      })
+    ) {
+      throw new NotFoundException('Staff not found');
+    }
   }
 
   async createResource(
@@ -1155,19 +1201,18 @@ export class LessonService {
     actor?: JwtPayload,
   ): Promise<LessonOutputResponseDto> {
     const access = await this.resolveLessonActorContext(actor);
-    const accessMode = this.requireLessonEndpointAccess(
-      access,
-      ['manage', 'account', 'participant'],
-      'Tài khoản hiện tại không có quyền cập nhật output giáo án.',
-    );
-
-    const existingOutput = await this.getOutputSnapshotForActor(
-      this.prisma,
-      id,
-      accessMode === 'participant' ? access : null,
-    );
+    // Kiêm nhiệm role (24/12/2026): chế độ sửa chọn theo TỪNG output.
+    const { mode: accessMode, output: existingOutput } =
+      await this.resolveOutputEditTarget(id, access);
     if (!existingOutput) {
       throw new NotFoundException('Lesson output not found');
+    }
+    // 25/12/2026: output trong phạm vi xem nhưng không phải của mình (người
+    // khác trong cùng task / chưa có người nhận) — Ban Chuyên môn chỉ xem.
+    if (accessMode === 'view') {
+      throw new ForbiddenException(
+        'Ban Chuyên môn chỉ sửa output mình là nhân sự nhận thanh toán.',
+      );
     }
 
     const updateData: Prisma.LessonOutputUpdateInput = {};
@@ -1335,7 +1380,10 @@ export class LessonService {
     const paymentStatusChanged =
       data.paymentStatus !== undefined &&
       data.paymentStatus !== existingOutput.paymentStatus;
-    if (data.paymentStatus !== undefined) {
+    // 24/12/2026: chỉ chặn khi trạng thái thanh toán THỰC SỰ đổi — form sửa
+    // output luôn gửi kèm `paymentStatus` hiện tại, Trưởng ban sửa nội dung
+    // từng bị 403 oan vì giá trị không đổi.
+    if (paymentStatusChanged) {
       if (!this.canEditOutputPaymentStatus(access)) {
         throw new ForbiddenException(
           'Tài khoản hiện tại không có quyền cập nhật trạng thái thanh toán output.',
@@ -1680,22 +1728,21 @@ export class LessonService {
     actor?: JwtPayload,
   ): Promise<LessonOutputResponseDto> {
     const access = await this.resolveLessonActorContext(actor);
-    const accessMode = this.requireLessonEndpointAccess(
-      access,
-      ['manage', 'account', 'participant'],
-      'Tài khoản hiện tại không có quyền xem output giáo án.',
-    );
-
-    const output = await this.getOutputSnapshotForActor(
-      this.prisma,
+    // Phạm vi xem: manage / account → mọi output; Ban Chuyên môn → output của
+    // task mình tham gia. Kèm `viewerEditMode` của CHÍNH output này để web mở
+    // đúng form: `participant` chỉ khi mình là nhân sự nhận thanh toán, output
+    // người khác / chưa có người nhận → `account` (Kế toán chi) hoặc `view`
+    // (chỉ xem, 25/12/2026).
+    const { mode, output } = await this.resolveOutputEditTarget(
       id,
-      accessMode === 'participant' ? access : null,
+      access,
+      'Tài khoản hiện tại không có quyền xem output giáo án.',
     );
     if (!output) {
       throw new NotFoundException('Lesson output not found');
     }
 
-    return this.mapOutput(output);
+    return { ...this.mapOutput(output), viewerEditMode: mode ?? 'manage' };
   }
 
   async searchTaskStaffOptions(
@@ -3066,6 +3113,73 @@ export class LessonService {
         'Bài giảng lý thuyết cần ít nhất 1 link video.',
       );
     }
+  }
+
+  /**
+   * Kiêm nhiệm role (24/12/2026, ADR hợp quyền theo chức năng): chọn chế độ
+   * sửa theo **từng output**, không một chế độ cho cả tài khoản.
+   * - Trưởng ban Chuyên môn / Admin / job nội bộ → `manage` mọi output.
+   * - Output trong phạm vi tham gia của mình (task mình là nhân sự thực hiện):
+   *   - mình là nhân sự nhận thanh toán (`output.staffId`) → sửa nội dung như
+   *     Ban Chuyên môn (`participant`);
+   *   - output của người khác trong cùng task, hoặc chưa có người nhận
+   *     (25/12/2026) → Kế toán chi: `account` (chỉ trạng thái thanh toán);
+   *     Ban Chuyên môn thuần: `view` (chỉ xem — PATCH 403).
+   * - Output khác → theo role tài khoản: Kế toán chi → `account` (chỉ trạng
+   *   thái thanh toán); không có role nào phủ → không tìm thấy (404).
+   * Vd Kế toán chi kiêm Ban Chuyên môn: output của chính mình sửa nội dung,
+   * output người khác chỉ sửa trạng thái thanh toán.
+   */
+  private async resolveOutputEditTarget(
+    id: string,
+    access: LessonActorContext | null,
+    forbiddenMessage = 'Tài khoản hiện tại không có quyền cập nhật output giáo án.',
+  ) {
+    const accountMode = this.requireLessonEndpointAccess(
+      access,
+      ['manage', 'account', 'participant'],
+      forbiddenMessage,
+    );
+
+    if (!access || accountMode === 'manage') {
+      return {
+        mode: accountMode,
+        output: await this.getOutputSnapshot(this.prisma, id),
+      };
+    }
+
+    if (access.canParticipate) {
+      const scopedOutput = await this.getOutputSnapshotForActor(
+        this.prisma,
+        id,
+        access,
+      );
+      if (scopedOutput) {
+        // 25/12/2026: Ban Chuyên môn chỉ sửa nội dung output mình là nhân sự
+        // nhận thanh toán; output người khác / chưa có người nhận chỉ xem.
+        if (
+          scopedOutput.staffId != null &&
+          scopedOutput.staffId === access.staffId
+        ) {
+          return { mode: 'participant' as const, output: scopedOutput };
+        }
+        return {
+          mode: access.canAccountWork
+            ? ('account' as const)
+            : ('view' as const),
+          output: scopedOutput,
+        };
+      }
+    }
+
+    if (access.canAccountWork) {
+      return {
+        mode: 'account' as const,
+        output: await this.getOutputSnapshot(this.prisma, id),
+      };
+    }
+
+    return { mode: 'view' as const, output: null };
   }
 
   private getOutputSnapshotForActor(

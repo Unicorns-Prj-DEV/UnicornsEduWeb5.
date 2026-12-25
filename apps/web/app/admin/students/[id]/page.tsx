@@ -13,6 +13,7 @@ import {
     STUDENT_DETAIL_BASIC_INFO_OPEN_KEY,
     STUDENT_DETAIL_PARENT_CONTACT_OPEN_KEY,
     StudentExamCard,
+    StudentGradebookCard,
     StudentWalletHistoryPopup,
     StudentWalletCard,
     StudentClassTuitionPopup,
@@ -151,6 +152,17 @@ export default function AdminStudentDetailPage() {
         staleTime: 60_000,
     });
     const {
+        data: student,
+        isLoading,
+        isFetching: isStudentFetching,
+        isError,
+        error,
+    } = useQuery<StudentDetail>({
+        queryKey: ["student", "detail", id],
+        queryFn: () => studentApi.getStudentById(id),
+        enabled: !!id,
+    });
+    const {
         isCustomerCareReadOnlyView,
         canManageStudent,
         canEditStudentProfile,
@@ -162,7 +174,12 @@ export default function AdminStudentDetailPage() {
         canRequestDirectTopUp,
         canEditStudentClassTuition,
         canViewWalletHistory,
-    } = resolveStudentAdminCapabilities(fullProfile, routeBase);
+        canManageStudentDevices,
+        canViewStudentGradebook,
+    } = resolveStudentAdminCapabilities(fullProfile, routeBase, {
+        // CSKH kiêm Kế toán thu xem mọi học sinh nhưng chỉ có nút sửa trên học sinh mình chăm sóc.
+        customerCareStaffId: student?.customerCare?.staff.id ?? null,
+    });
     const { canManageUsers } = resolveUserAdminCapabilities(fullProfile, routeBase);
     const backLabel = isCustomerCareReadOnlyView
         ? "Quay lại trang CSKH"
@@ -183,17 +200,6 @@ export default function AdminStudentDetailPage() {
     const canManagePartnerAccounts = isItInstance && canEditStudentProfile;
     const moodleSyncStatus = useMoodleStudentSyncStatus(canManagePartnerAccounts);
     const uniojSyncEnabled = useUniojStudentSyncEnabled(canManagePartnerAccounts);
-    const {
-        data: student,
-        isLoading,
-        isFetching: isStudentFetching,
-        isError,
-        error,
-    } = useQuery<StudentDetail>({
-        queryKey: ["student", "detail", id],
-        queryFn: () => studentApi.getStudentById(id),
-        enabled: !!id,
-    });
 
     const receiptEmailMutation = useMutation({
         mutationFn: (enabled: boolean) =>
@@ -443,7 +449,8 @@ export default function AdminStudentDetailPage() {
     const canCreateUniojAccount =
         canLinkUniojAccount && uniojSyncEnabled && Boolean(studentAccountHandle);
     // Moodle THPTQG: ghép chạy cả khi công tắc tắt (`linkAvailable`); tạo cần công tắc bật.
-    const showMoodleAccount = isItInstance && canManageStudent;
+    // CSKH cũng thấy username Moodle (cùng nhóm quyền ghép / tạo tài khoản đối tác).
+    const showMoodleAccount = canManagePartnerAccounts;
     const canLinkMoodleAccount =
         canManagePartnerAccounts && moodleSyncStatus.linkAvailable && !student.moodleUsername;
     const canCreateMoodleAccount =
@@ -589,17 +596,19 @@ export default function AdminStudentDetailPage() {
                         }
                         invalidateKeys={[["student", "detail", id], ["student", "list"]]}
                     />
-                    <ConfirmDialog
-                        open={forceLogoutConfirmOpen}
-                        onOpenChange={setForceLogoutConfirmOpen}
-                        title="Buộc đăng xuất học sinh?"
-                        description="Mọi thiết bị đang đăng nhập của học sinh này sẽ bị ngắt kết nối."
-                        confirmLabel="Buộc đăng xuất"
-                        variant="destructive"
-                        confirmPending={forceLogoutMutation.isPending}
-                        onConfirm={() => forceLogoutMutation.mutate()}
-                    />
                 </>
+            ) : null}
+            {canManageStudentDevices && student.userId ? (
+                <ConfirmDialog
+                    open={forceLogoutConfirmOpen}
+                    onOpenChange={setForceLogoutConfirmOpen}
+                    title="Buộc đăng xuất học sinh?"
+                    description="Mọi thiết bị đang đăng nhập của học sinh này sẽ bị ngắt kết nối."
+                    confirmLabel="Buộc đăng xuất"
+                    variant="destructive"
+                    confirmPending={forceLogoutMutation.isPending}
+                    onConfirm={() => forceLogoutMutation.mutate()}
+                />
             ) : null}
             {uniojLinkPopupOpen && canManageUniojAccount ? (
                 <LinkUniojAccountPopup
@@ -625,7 +634,7 @@ export default function AdminStudentDetailPage() {
                     onClose={() => setCreatePartnerAccountTarget(null)}
                 />
             ) : null}
-            {canManageStudent ? (
+            {canManageStudentDevices ? (
                 <StudentDevicePopup
                     open={devicePopupOpen}
                     onClose={() => setDevicePopupOpen(false)}
@@ -763,7 +772,7 @@ export default function AdminStudentDetailPage() {
                                                 </svg>
                                             </button>
                                         ) : null}
-                                        {canManageStudent && student.userId ? (
+                                        {canManageStudentDevices && student.userId ? (
                                             <button
                                                 type="button"
                                                 onClick={() => setForceLogoutConfirmOpen(true)}
@@ -777,7 +786,7 @@ export default function AdminStudentDetailPage() {
                                                 </svg>
                                             </button>
                                         ) : null}
-                                        {canManageStudent ? (
+                                        {canManageStudentDevices ? (
                                             <button
                                                 type="button"
                                                 onClick={() => setDevicePopupOpen(true)}
@@ -817,7 +826,7 @@ export default function AdminStudentDetailPage() {
                                                 {STUDENT_LEARNING_STAGE_LABELS[student.learningStage]}
                                             </span>
                                         ) : null}
-                                        {canManageStudent && student.uniojUsername ? (
+                                        {canEditStudentProfile && student.uniojUsername ? (
                                             <span
                                                 className="inline-flex max-w-full truncate rounded-full bg-bg-tertiary px-2.5 py-1 text-xs font-medium text-text-secondary ring-1 ring-border-default"
                                                 title="Tên đăng nhập UNIOJ"
@@ -1031,6 +1040,10 @@ export default function AdminStudentDetailPage() {
                                 )}
                             </StudentInfoCard>
                         </div>
+
+                        {canViewStudentGradebook ? (
+                            <StudentGradebookCard key={student.id} studentId={student.id} />
+                        ) : null}
 
                         <StudentInfoCard title="Thành tích">
                             <AchievementListEditor

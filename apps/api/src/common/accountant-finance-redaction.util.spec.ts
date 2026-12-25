@@ -5,16 +5,20 @@ import {
   redactClassForAccountantView,
   redactClassForTrainingManagerView,
   redactClassStudentContacts,
+  redactClassTrainingManagerRate,
   redactClassStudentWalletBalances,
   redactOtherTeachersIncome,
   redactOtherTeachersSessions,
   redactSessionForTrainingHeadView,
   redactSessionForTrainingManagerView,
   redactSessionsForAccountantView,
+  redactSessionTrainingManagerAllowance,
   redactStudentClassRowsContacts,
   redactStudentClassRowsWalletBalance,
   resolveAccountantFinanceView,
   resolveAdminClassFinanceView,
+  resolveAdminClassRedactionOptions,
+  seesAllTrainingManagerAllowance,
 } from './accountant-finance-redaction.util';
 
 describe('resolveAccountantFinanceView', () => {
@@ -341,6 +345,44 @@ describe('#272 resolveAdminClassFinanceView (route admin của lớp)', () => {
       students: classDetail.students,
     });
   });
+
+  // 24/12/2026: Trưởng phòng giao Quản lý lớp + nhập % mức lớp → phải thấy %.
+  it.each([
+    ['Trưởng phòng Sale & CSKH', [head], true],
+    [
+      'Trưởng phòng kiêm Kế toán thu',
+      [head, StaffRole.accountant_income],
+      true,
+    ],
+    ['Kế toán thu', [StaffRole.accountant_income], false],
+  ])(
+    '%s: % trợ cấp quản lý mức lớp hiện = %s, lương gia sư vẫn che',
+    (_label, roles, visible) => {
+      const classDetail = {
+        id: 'class-1',
+        studentTuitionPerSession: 180000,
+        allowancePerSessionPerStudent: 90000,
+        scaleAmount: 10000,
+        trainingManagerRatePercent: 5,
+        teachers: [{ id: 'teacher-1', customAllowance: 100000 }],
+      };
+
+      const redacted = redactClassForAccountantView(
+        classDetail,
+        resolveAdminClassFinanceView(UserRole.staff, roles),
+        resolveAdminClassRedactionOptions(roles),
+      ) as Record<string, unknown>;
+
+      expect(redacted).not.toHaveProperty('allowancePerSessionPerStudent');
+      expect(redacted).not.toHaveProperty('scaleAmount');
+      expect(redacted.teachers).toEqual([{ id: 'teacher-1' }]);
+      if (visible) {
+        expect(redacted).toHaveProperty('trainingManagerRatePercent', 5);
+      } else {
+        expect(redacted).not.toHaveProperty('trainingManagerRatePercent');
+      }
+    },
+  );
 });
 
 describe('số dư ví trên route admin của lớp (follow-up grill 13/11)', () => {
@@ -617,5 +659,53 @@ describe('Trưởng ban Đào tạo chỉnh tay trợ cấp buổi (14/11)', () 
     expect(redacted).not.toHaveProperty('allowanceAmount');
     expect(redacted).not.toHaveProperty('coefficient');
     expect(redacted).not.toHaveProperty('teacherPaymentStatus');
+  });
+});
+
+describe('tiền Quản lý lớp (quyết định 25/12/2026)', () => {
+  it('ẩn tỷ lệ trợ cấp QLL trên lớp, giữ field khác', () => {
+    expect(
+      redactClassTrainingManagerRate({
+        id: 'class-1',
+        trainingManagerRatePercent: 3,
+        trainingManagerStaffId: 'qll-1',
+      }),
+    ).toEqual({ id: 'class-1', trainingManagerStaffId: 'qll-1' });
+  });
+
+  it('ẩn mọi field tiền QLL trên buổi, giữ trợ cấp gia sư', () => {
+    expect(
+      redactSessionTrainingManagerAllowance({
+        id: 'ses-1',
+        allowanceAmount: 200000,
+        trainingManagerRatePercent: 3,
+        trainingManagerAllowanceAmount: 6000,
+        trainingManagerPaymentStatus: 'unpaid',
+        trainingManagerTaxDeductionRatePercent: 10,
+      }),
+    ).toEqual({ id: 'ses-1', allowanceAmount: 200000 });
+  });
+
+  it('chỉ Admin và Kế toán chi thấy tiền QLL trên mọi lớp', () => {
+    expect(seesAllTrainingManagerAllowance(UserRole.admin, [])).toBe(true);
+    expect(
+      seesAllTrainingManagerAllowance(UserRole.staff, [StaffRole.admin]),
+    ).toBe(true);
+    expect(
+      seesAllTrainingManagerAllowance(UserRole.staff, [
+        StaffRole.accountant_expense,
+      ]),
+    ).toBe(true);
+    for (const role of [
+      StaffRole.teacher,
+      StaffRole.customer_care,
+      StaffRole.accountant_income,
+      StaffRole.training_head,
+      StaffRole.sale_customer_care_head,
+    ]) {
+      expect(seesAllTrainingManagerAllowance(UserRole.staff, [role])).toBe(
+        false,
+      );
+    }
   });
 });

@@ -164,11 +164,13 @@ export default function StaffCalendarPage() {
         <section className="mb-2 rounded-lg border border-border-default bg-bg-secondary/40 px-3 py-2.5 sm:mb-3 sm:px-4 sm:py-3">
           <div className="flex flex-wrap items-end justify-between gap-2 gap-y-1">
             <div className="min-w-0">
+              {/* 24/12/2026: một nhãn «Lịch» cho mọi role. Phạm vi = hợp lớp mình
+                  dạy + lớp mình quản lý (Trưởng ban Đào tạo: mọi lớp). */}
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary/85">
-                {isTraining ? "Lịch lớp" : "Lịch Cá Nhân"}
+                Lịch cố định · lịch bù · lịch thi
               </p>
               <h1 className="mt-0.5 text-lg font-semibold leading-tight text-text-primary sm:text-xl">
-                {isTraining ? "Lịch Toàn Bộ Lớp" : "Lịch Dạy Và Lịch Thi"}
+                Lịch
               </h1>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -185,15 +187,9 @@ export default function StaffCalendarPage() {
               ) : null}
               <p
                 className="max-w-md text-right text-[11px] leading-snug text-text-muted sm:text-left sm:text-xs"
-                title={
-                  isTraining
-                    ? "Lịch toàn bộ lớp đang chạy, gồm lịch cố định, lịch bù và lịch thi."
-                    : "Lịch các lớp bạn phụ trách, gồm lịch dạy, buổi bù và lịch thi của học sinh."
-                }
+                title="Lịch các lớp bạn dạy và lớp bạn quản lý, gồm lịch cố định, lịch bù và lịch thi."
               >
-                {isTraining
-                  ? "Tuần hiện tại · toàn bộ lớp · có lịch thi"
-                  : "Tuần hiện tại · lớp bạn phụ trách · có lịch thi"}
+                Tuần hiện tại · lớp bạn dạy và lớp bạn quản lý · có lịch thi
               </p>
             </div>
           </div>

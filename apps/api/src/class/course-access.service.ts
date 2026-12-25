@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { StaffRole, UserRole } from 'generated/enums';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { ACTIVE_CLASS_TEACHER_ASSIGNMENT } from './standing-teacher-filter';
 
 export interface CourseActor {
   userId: string;
@@ -13,6 +14,12 @@ export interface CourseActor {
   /** User tài khoản admin đầy đủ (roleType = admin). */
   isAdminUser: boolean;
 }
+
+/**
+ * Phạm vi ghi ngân hàng câu hỏi: `all` = mọi câu của khoá; `own` = thêm câu mới,
+ * sửa / xoá câu mình là tác giả (`questions.created_by_staff_id`).
+ */
+export type CourseQuestionWriteScope = 'all' | 'own';
 
 /**
  * Các staff role được coi là cấp quản lý nội dung khoá (như admin).
@@ -130,40 +137,65 @@ export class CourseAccessService {
   }
 
   /**
-   * Quyền GHI câu hỏi vào ngân hàng của khoá.
-   * Manager + đội giáo án gán khoá: như canManageCourse.
-   * Gia sư: chỉ khoá của lớp đang dạy (class_teachers active).
+   * Phạm vi GHI ngân hàng câu hỏi của khoá (CONTEXT.md «Tác giả câu hỏi»):
+   * - `all`: Admin + đội chuyên môn gán khoá (như canManageCourse) — sửa / xoá mọi câu.
+   * - `own`: gia sư đang dạy lớp của khoá (class_teachers active) và Trưởng ban Đào tạo
+   *   trên khoá có lớp (24/12/2026) — thêm câu mới, sửa / xoá câu mình là tác giả.
+   * - `null`: không ghi được.
+   * Kiêm nhiệm: lấy phạm vi rộng nhất trong các role đang mang.
    */
+  async resolveCourseQuestionWriteScope(
+    actor: CourseActor,
+    courseId: string,
+  ): Promise<CourseQuestionWriteScope | null> {
+    if (await this.canManageCourse(actor, courseId)) {
+      return 'all';
+    }
+    if (!actor.staffId) {
+      return null;
+    }
+    if (actor.roles.includes(StaffRole.teacher)) {
+      const teaching = await this.prisma.classTeacher.findFirst({
+        where: {
+          teacherId: actor.staffId,
+          // Phân công còn hiệu lực (null/active); đã nghỉ dạy lớp → không.
+          ...ACTIVE_CLASS_TEACHER_ASSIGNMENT,
+          class: { courseId },
+        },
+        select: { id: true },
+      });
+      if (teaching) return 'own';
+    }
+    if (actor.roles.includes(StaffRole.training_head)) {
+      const anyClass = await this.prisma.class.findFirst({
+        where: { courseId },
+        select: { id: true },
+      });
+      if (anyClass) return 'own';
+    }
+    return null;
+  }
+
+  /** Quyền GHI (ít nhất thêm câu) vào ngân hàng câu hỏi của khoá. */
   async canWriteCourseQuestions(
     actor: CourseActor,
     courseId: string,
   ): Promise<boolean> {
-    if (await this.canManageCourse(actor, courseId)) {
-      return true;
-    }
-    if (!actor.staffId || !actor.roles.includes(StaffRole.teacher)) {
-      return false;
-    }
-    const teaching = await this.prisma.classTeacher.findFirst({
-      where: {
-        teacherId: actor.staffId,
-        status: 'active',
-        class: { courseId },
-      },
-      select: { id: true },
-    });
-    return Boolean(teaching);
+    return (
+      (await this.resolveCourseQuestionWriteScope(actor, courseId)) !== null
+    );
   }
 
   async assertCanWriteCourseQuestions(
     actor: CourseActor,
     courseId: string,
-  ): Promise<void> {
-    if (await this.canWriteCourseQuestions(actor, courseId)) {
-      return;
+  ): Promise<CourseQuestionWriteScope> {
+    const scope = await this.resolveCourseQuestionWriteScope(actor, courseId);
+    if (scope) {
+      return scope;
     }
     throw new ForbiddenException(
-      'Gia sư chỉ nhập được vào ngân hàng của khoá mà lớp mình đang dạy thuộc về.',
+      'Chỉ Admin, đội chuyên môn của khoá, gia sư đang dạy lớp của khoá hoặc Trưởng ban Đào tạo (khoá đã có lớp) mới ghi được vào ngân hàng câu hỏi của khoá này.',
     );
   }
 

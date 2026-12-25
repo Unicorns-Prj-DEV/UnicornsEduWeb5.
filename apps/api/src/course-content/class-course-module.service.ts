@@ -37,7 +37,7 @@ export class ClassCourseModuleService extends CourseContentSupportService {
     classId: string,
     actor: ActionHistoryActor,
   ): Promise<ClassModuleResponseDto[]> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentView(classId, actor);
     const courseId = await this.findClassCourseId(classId);
 
     const [modules, added, inClass] = await Promise.all([
@@ -95,7 +95,7 @@ export class ClassCourseModuleService extends CourseContentSupportService {
     moduleId: string,
     actor: ActionHistoryActor,
   ): Promise<ClassModuleResponseDto[]> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
     const courseId = await this.findClassCourseId(classId);
     const courseModule = await this.validateModuleExists(moduleId);
     if (courseModule.courseId !== courseId) {
@@ -144,7 +144,7 @@ export class ClassCourseModuleService extends CourseContentSupportService {
     moduleId: string,
     actor: ActionHistoryActor,
   ): Promise<ClassModuleResponseDto[]> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
     const hiddenByStaffId = await this.resolveHiddenByStaffId(actor);
     const removedAt = new Date();
 
@@ -182,7 +182,7 @@ export class ClassCourseModuleService extends CourseContentSupportService {
     moduleIds: string[],
     actor: ActionHistoryActor,
   ): Promise<ClassModuleResponseDto[]> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
     if (new Set(moduleIds).size !== moduleIds.length) {
       throw new BadRequestException('Danh sách chuyên đề bị trùng.');
     }
@@ -225,7 +225,7 @@ export class ClassCourseModuleService extends CourseContentSupportService {
     moduleId: string,
     actor: ActionHistoryActor,
   ): Promise<ClassModuleRemovalImpactDto> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
     const impact = await this.computeRemovalImpact({
       classId,
       lesson: { is: { moduleId } },

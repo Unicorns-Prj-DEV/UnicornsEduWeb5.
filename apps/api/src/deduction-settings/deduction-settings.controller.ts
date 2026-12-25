@@ -22,6 +22,7 @@ import {
   CurrentUser,
   type JwtPayload,
 } from '../auth/decorators/current-user.decorator';
+import { AllowStaffRolesOnAdminRoutes } from '../auth/decorators/allow-staff-roles-on-admin.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import {
   BulkUpsertStaffTaxDeductionOverridesDto,
@@ -43,10 +44,13 @@ export class DeductionSettingsController {
   ) {}
 
   @Get()
+  // 24/12/2026: Kế toán chi xem (chỉ đọc) để đối soát khấu trừ thuế lúc chi
+  // lương; mọi route ghi bên dưới vẫn chỉ Admin.
+  @AllowStaffRolesOnAdminRoutes(StaffRole.accountant_expense)
   @ApiOperation({
     summary: 'List tax deduction settings',
     description:
-      'Return current effective rates and effective-date history for role defaults and staff overrides.',
+      'Return current effective rates and effective-date history for role defaults and staff overrides. Admin and staff with role accountant_expense (read-only) can call this; every write route stays Admin-only.',
   })
   @ApiQuery({
     name: 'asOfDate',
@@ -72,6 +76,11 @@ export class DeductionSettingsController {
     status: 200,
     description:
       'Tax deduction settings grouped by role defaults and staff overrides.',
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Chỉ Admin hoặc Kế toán chi (chỉ xem) được xem cấu hình khấu trừ thuế.',
   })
   async getTaxDeductionSettings(@Query() query: TaxDeductionSettingsQueryDto) {
     return this.deductionSettingsService.getTaxDeductionSettings(query);

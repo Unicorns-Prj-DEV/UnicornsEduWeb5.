@@ -16,10 +16,13 @@ import { toast } from "sonner";
 import {
   ClassCard,
   ClassStudentCaretakerCell,
+  ClassStudentHeadActions,
   ClassStudentWalletBalance,
   ClassSurveyPanel,
   EditClassBasicInfoPopup,
   EditClassSchedulePopup,
+  EditClassStudentsPopup,
+  EditClassTuitionPopup,
   MakeupScheduleCard,
   MissedTeachingAlertsCard,
   ScheduleTimeCard,
@@ -35,11 +38,24 @@ import AddSessionPopup from "@/components/admin/class/AddSessionPopup";
 import ManagedClassTeachersPopup from "@/components/admin/class/ManagedClassTeachersPopup";
 import EditClassTeachersPopup from "@/components/admin/class/EditClassTeachersPopup";
 import ClassTrainingManagerAssignDialog from "@/components/admin/class/ClassTrainingManagerAssignDialog";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import ClassUniojLinkCard from "@/components/admin/class/ClassUniojLinkCard";
+import ClassMoodleLinkCard from "@/components/admin/class/ClassMoodleLinkCard";
+import StudentClassTuitionPopup from "@/components/admin/student/StudentClassTuitionPopup";
+import { ConfirmDialog, useConfirmDialog } from "@/components/ui/ConfirmDialog";
 import SessionHistoryTable from "@/components/admin/session/SessionHistoryTable";
 import MonthNav from "@/components/admin/MonthNav";
 import QueryRefreshStrip from "@/components/ui/query-refresh-strip";
 import ClassModulesTab from "@/components/admin/class/ClassModulesTab";
+import FormerTeacherBadge from "@/components/admin/class/FormerTeacherBadge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { resolveClassTeacherStandingView } from "@/lib/class-teacher-standing";
+import {
+  isViewerOnClassRoster,
+  mayReachClassContent,
+} from "@/lib/class-content-access";
+import * as classApi from "@/lib/apis/class.api";
+import * as sessionApi from "@/lib/apis/session.api";
+import { classKeys } from "@/lib/query-keys";
 import ClassTabList from "@/components/class-timeline/ClassTabList";
 import {
   ClassDetailHero,
@@ -73,6 +89,19 @@ import * as surveysApi from "@/lib/apis/surveys.api";
 import { trainingTutorKeys } from "@/lib/apis/training-tutor.api";
 import { resolveAdminShellAccess } from "@/lib/admin-shell-access";
 import { resolveClassWriteAccess, TRAINING_HEAD_ROLE } from "@/lib/class-write-access";
+import {
+  resolveStaffClassScheduleEditorMode,
+  usesAdminScheduleRoute,
+} from "@/lib/class-schedule-teacher-policy";
+import { buildEndClassConfirmMessage } from "@/lib/class.helpers";
+import {
+  CLASS_TUITION_REQUIRED_MESSAGE,
+  needsClassTuitionBeforeFirstStudent,
+} from "@/lib/class-first-student-tuition";
+import {
+  buildStopLearningRosterPayload,
+  getStudentPackageSummary,
+} from "@/lib/class-student-roster-payload";
 import { resolveClassStudentCaretakerHref } from "@/lib/class-student-caretaker";
 import { standardBlockCountFromClassSchedule } from "@/lib/class-pricing-mode";
 import { toastWarnings } from "@/lib/mutation-feedback";
@@ -102,6 +131,14 @@ function isClassStudentActive(status?: string | null): boolean {
 function getCurrentMonthValue() {
   const today = new Date();
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function getMutationErrorMessage(err: unknown, fallback: string): string {
+  return (
+    (err as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+    (err as Error)?.message ??
+    fallback
+  );
 }
 
 function getTeacherRole(profile?: Awaited<ReturnType<typeof getFullProfile>> | null) {
@@ -381,14 +418,22 @@ export default function StaffClassDetailPage() {
     teacherName: string;
   } | null>(null);
   const [stopTeachingReason, setStopTeachingReason] = useState("");
+  const [endClassConfirmOpen, setEndClassConfirmOpen] = useState(false);
+  const [endClassReason, setEndClassReason] = useState("");
+  const [studentsPopupOpen, setStudentsPopupOpen] = useState(false);
+  const [tuitionPopupOpen, setTuitionPopupOpen] = useState(false);
+  const [tuitionRequiredForFirstStudent, setTuitionRequiredForFirstStudent] =
+    useState(false);
+  const [selectedTuitionStudent, setSelectedTuitionStudent] =
+    useState<ClassStudent | null>(null);
+  const [stopLearningPendingStudentId, setStopLearningPendingStudentId] = useState<
+    string | null
+  >(null);
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [activeTab, selectTab] = useClassDetailTab();
 
   const [selectedYear, selectedMonthValue] = selectedMonth.split("-");
   const classDetailQueryKey = useMemo(() => staffOpsKeys.classDetail(id), [id]);
-  const missedAlertsQueryKey = useMemo(
-    () => ["staff-ops", "class", id, "missed-teaching-alerts"] as const,
-    [id],
-  );
 
   const { data: profile, isLoading: isProfileLoading } = useQuery({
     queryKey: ["auth", "full-profile"],
@@ -397,12 +442,21 @@ export default function StaffClassDetailPage() {
     staleTime: 60_000,
   });
 
-  const isAdmin = profile?.roleType === "admin";
+  const adminAccess = useMemo(
+    () => resolveAdminShellAccess(profile),
+    [profile],
+  );
+  /**
+   * 24/12/2026: Admin = `roleType admin` hoặc nhân sự mang staff role `admin`
+   * (ADR staff-role-union). Trước đây chỉ xét `roleType` nên staff-admin không
+   * dạy lớp bị báo «không có quyền mở chi tiết lớp».
+   */
+  const isAdmin = adminAccess.isAdmin;
   const isTeacher = getTeacherRole(profile);
   const isAccountant =
     profile?.roleType === "staff" &&
-    (profile.staffInfo?.roles ?? []).some((role) =>
-      ["accountant", "accountant_income", "accountant_expense"].includes(role),
+    (profile.staffInfo?.roles ?? []).some(
+      (role) => role === "accountant_income" || role === "accountant_expense",
     );
   const isAssistant =
     profile?.roleType === "staff" &&
@@ -413,7 +467,16 @@ export default function StaffClassDetailPage() {
   const isTraining =
     profile?.roleType === "staff" &&
     hasTrainingAccess(profile.staffInfo?.roles);
-  const shouldUseAdminClassDetailPage = isAssistant || isAccountant;
+  /**
+   * Trưởng phòng Sale & CSKH / Kế toán xem lớp qua trang admin. 24/12/2026
+   * (role-union): người kiêm gia sư / Ban Đào tạo vẫn dùng workspace ở lớp mình
+   * dạy / quản lý để tạo buổi, điểm danh, sửa lịch — chỉ chuyển sang trang
+   * admin sau khi biết mình không dạy / không quản lý lớp (xem `usesClassWorkspace`).
+   */
+  const prefersAdminClassDetailPage = isAssistant || isAccountant;
+  const hasClassWorkRole = isTeacher || isTraining;
+  const shouldUseAdminClassDetailPage =
+    prefersAdminClassDetailPage && !hasClassWorkRole;
   /** Dải meta trạng thái/gói/trợ cấp/sĩ số/… — chỉ cho admin, kế toán, CSKH (trợ lí dùng AdminClassDetailPage). */
   const showClassOperationalMeta =
     isAdmin || isAccountant || isCustomerCare;
@@ -421,7 +484,6 @@ export default function StaffClassDetailPage() {
     !shouldUseAdminClassDetailPage &&
     (isAdmin || isTeacher || isCustomerCare || isTraining);
   const actorStaffId = profile?.staffInfo?.id ?? "";
-  const adminAccess = resolveAdminShellAccess(profile);
   /** #274: Trưởng ban Đào tạo sửa tên, khoá học, sĩ số (PATCH basic-info). */
   const classWriteAccess = resolveClassWriteAccess({
     isAdmin,
@@ -430,6 +492,21 @@ export default function StaffClassDetailPage() {
   });
   const canEditClassInfo =
     !isAdmin && (profile?.staffInfo?.roles ?? []).includes(TRAINING_HEAD_ROLE);
+  /**
+   * 25/12/2026 (mục 28 — `/admin/*` chỉ Admin): Admin + hai role trưởng làm Lịch
+   * lớp (mọi khung giờ), lịch bù, đồng bộ Google, Kết thúc / Mở lại lớp ngay trên
+   * workspace qua route admin `/class/:id/...` (BE `CLASS_LIFECYCLE_HEAD_ROLES`);
+   * cảnh báo dạy thiếu / giải trình qua `/sessions/class/:id/...`. Cùng query key
+   * với trang admin.
+   */
+  const usesHeadClassOps = classWriteAccess.canManageClassLifecycle;
+  const missedAlertsQueryKey = useMemo(
+    () =>
+      usesHeadClassOps
+        ? (["sessions", "class", id, "missed-teaching-alerts"] as const)
+        : (["staff-ops", "class", id, "missed-teaching-alerts"] as const),
+    [id, usesHeadClassOps],
+  );
   /**
    * #277: Trưởng ban Đào tạo xem mọi lớp, chỉnh gia sư + lương gia sư và giao /
    * gỡ Quản lý lớp trên mọi lớp. Lịch / buổi / điểm danh vẫn chỉ lớp mình quản
@@ -452,6 +529,29 @@ export default function StaffClassDetailPage() {
     [actorStaffId, adminAccess],
   );
 
+  /**
+   * Mục 29 (24/12/2026): Trưởng phòng / Kế toán kiêm gia sư / Ban Đào tạo chọn
+   * workspace hay trang admin theo roster lớp (`GET /class/:id` — Trưởng phòng
+   * / Kế toán xem được mọi lớp, chỉ trả gia sư đang dạy), không dựa vào 404 của
+   * staff-ops. Cùng query key với trang admin nên chuyển sang không gọi lại.
+   */
+  const needsRosterCheck =
+    canAccessClassWorkspace && prefersAdminClassDetailPage && hasClassWorkRole;
+  const { data: rosterClass, isLoading: isRosterLoading } =
+    useQuery<ClassDetail>({
+      queryKey: classKeys.detail(id),
+      queryFn: () => classApi.getClassById(id),
+      enabled: !!id && needsRosterCheck,
+      retry: false,
+      staleTime: 30_000,
+    });
+  const worksOnClassByRoster = isViewerOnClassRoster(
+    rosterClass,
+    actorStaffId || null,
+  );
+  const rosterSendsToAdminPage =
+    needsRosterCheck && !isRosterLoading && !worksOnClassByRoster;
+
   const {
     data: classDetail,
     isLoading,
@@ -460,28 +560,66 @@ export default function StaffClassDetailPage() {
   } = useQuery<ClassDetail>({
     queryKey: classDetailQueryKey,
     queryFn: () => staffOpsApi.getClassById(id),
-    enabled: !!id && canAccessClassWorkspace,
+    enabled:
+      !!id &&
+      canAccessClassWorkspace &&
+      (!needsRosterCheck || worksOnClassByRoster),
     retry: false,
     staleTime: 30_000,
   });
 
   /**
-   * Trưởng ban Đào tạo chỉ dùng workspace này ở lớp mình dạy / quản lý; lớp
-   * khác chuyển sang trang admin (xem cuối component) nên không tải buổi học,
-   * khảo sát, cảnh báo ở đây để khỏi gọi trùng.
+   * Trưởng ban Đào tạo, và Trưởng phòng / Kế toán kiêm gia sư / Ban Đào tạo,
+   * chỉ dùng workspace này ở lớp mình dạy / quản lý; lớp khác chuyển sang trang
+   * admin (xem cuối component) nên không tải buổi học, khảo sát, cảnh báo ở
+   * đây để khỏi gọi trùng.
    */
-  const trainingHeadUsesWorkspace =
-    !isTrainingHead ||
-    (Boolean(classDetail) &&
-      Boolean(actorStaffId) &&
-      ((classDetail?.teachers ?? []).some((teacher) => teacher.id === actorStaffId) ||
-        classDetail?.trainingManager?.id === actorStaffId));
-  const loadsWorkspaceData = canAccessClassWorkspace && trainingHeadUsesWorkspace;
+  const viewerWorksOnClass =
+    Boolean(classDetail) &&
+    Boolean(actorStaffId) &&
+    ((classDetail?.teachers ?? []).some((teacher) => teacher.id === actorStaffId) ||
+      classDetail?.trainingManager?.id === actorStaffId);
+  const needsOwnClassCheck = isTrainingHead || prefersAdminClassDetailPage;
+  const usesClassWorkspace = !needsOwnClassCheck || viewerWorksOnClass;
+  const loadsWorkspaceData = canAccessClassWorkspace && usesClassWorkspace;
+  /**
+   * 25/12/2026: form Thông tin lớp (kèm học phí) / học sinh / gói học phí riêng
+   * cần `GET /class/:id` — staff-ops lược học phí + học phí riêng ở chế độ gia
+   * sư / Quản lý lớp / Trưởng ban. Cùng key với roster check + trang admin.
+   */
+  const needsHeadClassDetail =
+    loadsWorkspaceData &&
+    (classWriteAccess.canWriteClassInfo || classWriteAccess.canEditStudentTuition);
+  const { data: headClassDetail } = useQuery<ClassDetail>({
+    queryKey: classKeys.detail(id),
+    queryFn: () => classApi.getClassById(id),
+    enabled: !!id && needsHeadClassDetail,
+    retry: false,
+    staleTime: 30_000,
+  });
+  /**
+   * 24/12/2026: quyền gia sư chỉ khi còn phân công active (roster staff-ops chỉ
+   * trả gia sư đang dạy) — kiêm gia sư nhưng không dạy / đã nghỉ dạy lớp này thì
+   * không có quyền gia sư ở lớp ấy (#277 + mục 15). Gia sư đã nghỉ dạy
+   * (`viewerIsFormerTeacher`) chỉ xem thông tin lớp + buổi mình đã dạy: không tải
+   * cảnh báo / khảo sát / dạy bù (BE 403) và không có tab nội dung.
+   */
+  const { teacherAssignedToClass, hasTeacherSelfServiceAccess, isFormerTeacherView } =
+    resolveClassTeacherStandingView({
+      isTeacher,
+      staffId: actorStaffId,
+      classDetail,
+    });
+  const loadsTeacherWorkData = loadsWorkspaceData && !isFormerTeacherView;
+  const classDetailTab = isFormerTeacherView ? "buoi-hoc" : activeTab;
 
   const { data: missedTeachingAlerts = [] } = useQuery<MissedTeachingAlert[]>({
     queryKey: missedAlertsQueryKey,
-    queryFn: () => staffOpsApi.getMissedTeachingAlertsByClassId(id, { days: 31 }),
-    enabled: !!id && loadsWorkspaceData,
+    queryFn: () =>
+      (usesHeadClassOps
+        ? sessionApi.getMissedTeachingAlertsByClassId
+        : staffOpsApi.getMissedTeachingAlertsByClassId)(id, { days: 31 }),
+    enabled: !!id && loadsTeacherWorkData,
     placeholderData: keepPreviousData,
     retry: false,
   });
@@ -497,7 +635,7 @@ export default function StaffClassDetailPage() {
         month: selectedMonthValue,
         year: selectedYear,
       }),
-    enabled: !!id && loadsWorkspaceData && activeTab === "buoi-hoc",
+    enabled: !!id && loadsWorkspaceData && classDetailTab === "buoi-hoc",
     placeholderData: keepPreviousData,
     retry: false,
   });
@@ -513,14 +651,14 @@ export default function StaffClassDetailPage() {
         month: selectedMonthValue,
         year: selectedYear,
       }),
-    enabled: !!id && loadsWorkspaceData && activeTab === "buoi-hoc",
+    enabled: !!id && loadsTeacherWorkData && classDetailTab === "buoi-hoc",
     placeholderData: keepPreviousData,
     retry: false,
   });
   const { data: availableSurveys = [], status: availableSurveysStatus } = useQuery({
     queryKey: ["surveys", "open-picker"],
     queryFn: () => surveysApi.getOpenSurveys(),
-    enabled: loadsWorkspaceData && activeTab === "buoi-hoc",
+    enabled: loadsTeacherWorkData && classDetailTab === "buoi-hoc",
     staleTime: 60_000,
   });
 
@@ -553,12 +691,8 @@ export default function StaffClassDetailPage() {
     tuitionPerBlock: student.customTuitionPerBlock ?? null,
   }));
 
-  const teacherAssignedToClass =
-    Boolean(actorStaffId) &&
-    (classDetail?.teachers ?? []).some((teacher) => teacher.id === actorStaffId);
-  // #277: Trưởng ban kiêm gia sư mở lớp mình không dạy → không có quyền gia sư ở lớp đó.
-  const hasTeacherSelfServiceAccess =
-    isTeacher && Boolean(actorStaffId) && (!isTrainingHead || teacherAssignedToClass);
+  // #277: Trưởng ban kiêm gia sư mở lớp mình không dạy → không có quyền gia sư ở lớp đó
+  // (`hasTeacherSelfServiceAccess` ở trên đòi phân công active cho mọi người kiêm gia sư).
   const isTeacherWorkspaceActor = isAdmin || hasTeacherSelfServiceAccess;
   const isCustomerCareView = isCustomerCare && !isTeacherWorkspaceActor;
   const isTrainingView = isTraining && !isTeacherWorkspaceActor && !isCustomerCare;
@@ -570,11 +704,12 @@ export default function StaffClassDetailPage() {
   const canManageClassTeachers =
     (isManagingTrainer || isTrainingHead) && classDetail?.status !== "ended";
   /**
-   * #277: giao / gỡ Quản lý lớp + % mức lớp — Admin hoặc Trưởng ban Đào tạo (kể
-   * cả gán chính mình, 12/2026). Trưởng phòng Sale & CSKH dùng trang admin
-   * (`shouldUseAdminClassDetailPage`) nên không đi qua đây.
+   * #277 + 19/12/2026: giao / gỡ Quản lý lớp + % mức lớp — Admin, Trưởng ban
+   * Đào tạo hoặc Trưởng phòng Sale & CSKH (kể cả gán chính mình), khớp BE
+   * `canAssignClassManager`. Từ 25/12/2026 (mục 28) `/admin/*` chỉ Admin nên
+   * Trưởng phòng làm việc này ngay trên workspace `/staff/classes/:id`.
    */
-  const canAssignClassManager = isAdmin || isTrainingHead;
+  const canAssignClassManager = classWriteAccess.canAssignClassManager;
   /** Thấy lương mọi gia sư của lớp: Admin, Quản lý lớp, Trưởng ban Đào tạo. */
   const seesAllTeacherCompensation = isAdmin || isManagingTrainer || isTrainingHead;
   /** Admin on staff shell + CSKH (assigned students only; others empty via BE redact). */
@@ -585,7 +720,27 @@ export default function StaffClassDetailPage() {
   const usesTeacherScope =
     !isAdmin && (teacherAssignedToClass || hasTeacherSelfServiceAccess);
   const teacherCount = classDetail?.teachers?.length ?? 0;
-  const canManageSchedule = isTeacherWorkspaceActor || isManagingTrainer;
+  /**
+   * Lịch lớp theo hợp quyền (25/12/2026): Admin / Trưởng ban → route admin, chọn
+   * gia sư; Quản lý lớp → staff-ops, chọn gia sư; Trưởng phòng (không kiêm ba
+   * quyền trên) → route admin, sửa ngày / giờ nhưng không gán gia sư; gia sư →
+   * staff-ops, khung giờ của mình. Xem `lib/class-schedule-teacher-policy.ts`.
+   */
+  const scheduleEditorMode = resolveStaffClassScheduleEditorMode({
+    // `Boolean(...)` để React Compiler biết đây là primitive: truyền giá trị chưa
+    // chứng minh được là primitive vào hàm ngoài bị coi là "có thể mutate" →
+    // compiler bỏ giữ memo của các useMemo / useCallback phụ thuộc phía trên.
+    access: {
+      canAssignScheduleTeacher: Boolean(classWriteAccess.canAssignScheduleTeacher),
+      canManageClassLifecycle: Boolean(classWriteAccess.canManageClassLifecycle),
+    },
+    isClassManager: Boolean(isManagingTrainer),
+    hasTeacherSelfServiceAccess: Boolean(hasTeacherSelfServiceAccess),
+    canViewReadonly: Boolean(canOpenReadonlyClassForms),
+  });
+  const scheduleUsesAdminRoute = usesAdminScheduleRoute(scheduleEditorMode);
+  const canManageSchedule =
+    scheduleEditorMode !== "readonly" && scheduleEditorMode !== "none";
   const canManageSessions = isTeacherWorkspaceActor || isManagingTrainer;
   // Gia sư thấy cả buổi của gia sư khác trong lớp nhưng chỉ ở dạng nhận xét (BE đã bỏ mọi số tiền).
   // Hợp quyền (#275): kiêm Quản lý lớp thì không khoá về buổi của mình.
@@ -603,8 +758,9 @@ export default function StaffClassDetailPage() {
   const ownSessionCount = usesTeacherScope
     ? sessions.filter((session) => session.teacherId === actorStaffId).length
     : sessions.length;
-  const historyCountLabel =
-    usesTeacherScope && ownSessionCount !== sessions.length
+  const historyCountLabel = isFormerTeacherView
+    ? `Buổi bạn đã dạy: ${sessions.length}`
+    : usesTeacherScope && ownSessionCount !== sessions.length
       ? `Tổng số buổi: ${sessions.length + surveys.length} · bạn dạy ${ownSessionCount}`
       : `Tổng số buổi: ${sessions.length + surveys.length}`;
   const teacherScopedEmptyText = "Không có buổi học hay khảo sát trong tháng này.";
@@ -635,32 +791,35 @@ export default function StaffClassDetailPage() {
     : teacherCount === 1
       ? classDetail?.teachers?.[0]?.id ?? ""
       : "";
+  /** Lịch bù mọi gia sư: Admin / Quản lý lớp (staff-ops) hoặc hai role trưởng (route admin). */
+  const canWorkOnAllMakeupEvents = canWorkOnAllClassSessions || usesHeadClassOps;
   const canManageMakeupSchedule =
-    isAdmin || hasTeacherSelfServiceAccess || isManagingTrainer;
+    isAdmin || hasTeacherSelfServiceAccess || isManagingTrainer || usesHeadClassOps;
   const canCreateMakeupSchedule =
-    (canWorkOnAllClassSessions && teacherCount > 0) ||
+    (canWorkOnAllMakeupEvents && teacherCount > 0) ||
     (hasTeacherSelfServiceAccess && teacherAssignedToClass);
-  // #276: Quản lý lớp đồng bộ lại toàn bộ lịch + link Meet của lớp mình.
+  // #276: Quản lý lớp đồng bộ lại toàn bộ lịch + link Meet của lớp mình; hai
+  // role trưởng mọi lớp (route admin).
   const canResyncSchedule =
-    canWorkOnAllClassSessions ||
+    canWorkOnAllMakeupEvents ||
     (hasTeacherSelfServiceAccess &&
       scheduleItems.some((item) => item.teacherId === actorStaffId));
   const makeupTeacherMode =
-    hasTeacherSelfServiceAccess && !canWorkOnAllClassSessions ? "readOnly" : "select";
+    hasTeacherSelfServiceAccess && !canWorkOnAllMakeupEvents ? "readOnly" : "select";
   const defaultMakeupTeacherId = teacherAssignedToClass
     ? actorStaffId
     : teacherCount === 1
       ? classDetail?.teachers?.[0]?.id ?? ""
       : "";
   const canManageOwnUnlinkedMakeupEvent = (event: MakeupScheduleEventRecord) =>
-    canWorkOnAllClassSessions ||
+    canWorkOnAllMakeupEvents ||
     (Boolean(actorStaffId) &&
       event.teacherId === actorStaffId &&
       !event.linkedSessionId);
   const makeupScheduleDisabledMessage =
-    canWorkOnAllClassSessions && teacherCount === 0
+    canWorkOnAllMakeupEvents && teacherCount === 0
       ? "Lớp chưa có gia sư phụ trách nên chưa thể tạo buổi bù."
-      : !canWorkOnAllClassSessions &&
+      : !canWorkOnAllMakeupEvents &&
           !hasTeacherSelfServiceAccess &&
           !canOpenReadonlyClassForms
         ? "Tài khoản hiện tại chỉ có quyền xem lịch dạy bù của lớp."
@@ -671,8 +830,11 @@ export default function StaffClassDetailPage() {
       queryClient.invalidateQueries({ queryKey: classDetailQueryKey }),
       queryClient.invalidateQueries({ queryKey: staffOpsKeys.classList() }),
       queryClient.invalidateQueries({ queryKey: missedAlertsQueryKey }),
+      // Thao tác trưởng đọc `GET /class/:id` (học phí, roster đủ, lịch bù route admin).
+      queryClient.invalidateQueries({ queryKey: classKeys.detail(id) }),
+      queryClient.invalidateQueries({ queryKey: ["class", "list"] }),
     ]);
-  }, [classDetailQueryKey, missedAlertsQueryKey, queryClient]);
+  }, [classDetailQueryKey, id, missedAlertsQueryKey, queryClient]);
 
   const invalidateSessionQueries = useCallback(async () => {
     await Promise.all([
@@ -710,9 +872,22 @@ export default function StaffClassDetailPage() {
     onSuccess: invalidateClassOpsQueries,
   });
 
+  /** Admin / hai role trưởng: `PATCH /class/:id/schedule` (mọi khung giờ, mọi lớp). */
+  const updateHeadScheduleMutation = useMutation({
+    mutationFn: (payload: {
+      schedule: ClassScheduleItem[];
+      removedEntryIds?: string[];
+      expectedUpdatedAt?: string;
+    }) => classApi.updateClassSchedule(id, payload),
+    onSuccess: invalidateClassOpsQueries,
+  });
+
   const resyncScheduleMutation = useMutation({
     mutationKey: staffOpsKeys.resyncSchedule(id),
-    mutationFn: () => staffOpsApi.resyncClassScheduleGoogleCalendar(id),
+    mutationFn: () =>
+      usesHeadClassOps
+        ? classApi.resyncClassScheduleGoogleCalendar(id)
+        : staffOpsApi.resyncClassScheduleGoogleCalendar(id),
     onSuccess: async (result) => {
       await Promise.all([
         invalidateClassOpsQueries(),
@@ -786,8 +961,11 @@ export default function StaffClassDetailPage() {
       schedule: ClassScheduleItem[];
       removedEntryIds?: string[];
       expectedUpdatedAt?: string;
-    }) => updateScheduleMutation.mutateAsync(payload),
-    [updateScheduleMutation],
+    }) =>
+      scheduleUsesAdminRoute
+        ? updateHeadScheduleMutation.mutateAsync(payload)
+        : updateScheduleMutation.mutateAsync(payload),
+    [scheduleUsesAdminRoute, updateHeadScheduleMutation, updateScheduleMutation],
   );
 
   const handleCreateSession = useCallback(
@@ -901,6 +1079,110 @@ export default function StaffClassDetailPage() {
     });
   };
 
+  // ── Thao tác trưởng trên workspace (25/12/2026, mục 28) ─────────────────
+  const headActiveStudents = useMemo(
+    () =>
+      (headClassDetail?.students ?? []).filter((student) =>
+        isClassStudentActive(student.status),
+      ),
+    [headClassDetail?.students],
+  );
+  const headStudentById = useMemo(
+    () => new Map((headClassDetail?.students ?? []).map((student) => [student.id, student])),
+    [headClassDetail?.students],
+  );
+  /** Thông tin lớp (PATCH basic-info / pricing-mode / mở lại): Admin + hai role trưởng. */
+  const canEditBasicInfo = classWriteAccess.canWriteClassInfo;
+  /** Học phí lớp + thêm / bớt học sinh: Admin + Trưởng phòng Sale & CSKH. */
+  const canEditClassTuition = classWriteAccess.canEditTuitionAndStudents;
+  // Form học phí / roster cần bản `GET /class/:id` (đủ học phí riêng).
+  const canManageClassStudents = canEditClassTuition && Boolean(headClassDetail);
+  /** Gói học phí riêng: Admin, Trưởng phòng Sale & CSKH, Kế toán thu. */
+  const canEditStudentPackage =
+    classWriteAccess.canEditStudentTuition && Boolean(headClassDetail);
+  const canOpenClassStudentsPopup = canManageClassStudents || canEditStudentPackage;
+  const showHeadStudentActions = canManageClassStudents || canEditStudentPackage;
+  const basicInfoClassDetail = canEditClassTuition
+    ? headClassDetail
+    : (headClassDetail ?? classDetail);
+  const canEndClass = usesHeadClassOps && classDetail?.status === "running";
+
+  const endClassMutation = useMutation({
+    mutationFn: (reason?: string) => classApi.endClass(id, { reason }),
+    onSuccess: (result) => {
+      toast.success("Đã kết thúc lớp.");
+      toastWarnings(result.calendarSyncWarnings);
+    },
+    onError: (err: unknown) => {
+      toast.error(getMutationErrorMessage(err, "Không thể kết thúc lớp."));
+    },
+    // Refresh cả khi lỗi: request có thể fail sau khi DB đã đổi trạng thái.
+    onSettled: invalidateClassTeacherQueries,
+  });
+
+  const handleEndClass = () => {
+    setEndClassReason("");
+    setEndClassConfirmOpen(true);
+  };
+
+  const handleConfirmEndClass = () => {
+    setEndClassConfirmOpen(false);
+    endClassMutation.mutate(endClassReason.trim() || undefined);
+  };
+
+  const stopStudentLearningMutation = useMutation({
+    mutationFn: async (student: ClassStudent) => {
+      setStopLearningPendingStudentId(student.id);
+      return classApi.updateClassStudents(id, {
+        students: buildStopLearningRosterPayload(headActiveStudents, student.id),
+      });
+    },
+    onSuccess: (_data, student) => {
+      toast.success(`Đã chuyển ${student.fullName} sang nghỉ học lớp này.`);
+    },
+    onError: (err: unknown) => {
+      toast.error(
+        getMutationErrorMessage(err, "Không thể chuyển học sinh sang nghỉ học."),
+      );
+    },
+    onSettled: async () => {
+      setStopLearningPendingStudentId(null);
+      await invalidateClassOpsQueries();
+    },
+  });
+
+  const handleStopStudentLearning = async (student: ClassStudent) => {
+    const ok = await confirm({
+      title: `Chuyển ${student.fullName} sang danh sách đã nghỉ?`,
+      description: "Học sinh sẽ rời danh sách đang học của lớp này.",
+      confirmLabel: "Chuyển sang đã nghỉ",
+      variant: "destructive",
+    });
+    if (ok) stopStudentLearningMutation.mutate(student);
+  };
+
+  const handleEditStudentPackage = (student: ClassStudent) => {
+    setSelectedTuitionStudent(headStudentById.get(student.id) ?? student);
+  };
+
+  /**
+   * #273: lớp chưa có học sinh đang học + chưa có Học phí lớp → mở Học phí lớp
+   * trước, lưu xong mới mở popup thêm học sinh (BE vẫn chặn 400 nếu bỏ qua).
+   */
+  const openClassStudentsPopup = () => {
+    if (
+      headClassDetail &&
+      canManageClassStudents &&
+      needsClassTuitionBeforeFirstStudent(headClassDetail, headActiveStudents.length)
+    ) {
+      toast.info(CLASS_TUITION_REQUIRED_MESSAGE);
+      setTuitionRequiredForFirstStudent(true);
+      setTuitionPopupOpen(true);
+      return;
+    }
+    setStudentsPopupOpen(true);
+  };
+
   const backLabel = "Quay lại";
   const handleBack = () => {
     back();
@@ -914,6 +1196,14 @@ export default function StaffClassDetailPage() {
     return <AdminClassDetailPage />;
   }
 
+  if (needsRosterCheck && isRosterLoading) {
+    return <StaffClassDetailLoadingSkeleton showActionsColumn={false} />;
+  }
+
+  if (rosterSendsToAdminPage) {
+    return <AdminClassDetailPage />;
+  }
+
   if (isLoading) {
     return <StaffClassDetailLoadingSkeleton showActionsColumn={canManageSessions} />;
   }
@@ -921,9 +1211,11 @@ export default function StaffClassDetailPage() {
   /**
    * Trưởng ban Đào tạo ở lớp mình không dạy / không quản lý: dùng y trang chi
    * tiết lớp của admin (cờ quyền khớp backend, #277). Lớp mình dạy / quản lý
-   * giữ workspace này để còn tạo buổi, sửa lịch, điểm danh.
+   * giữ workspace này để còn tạo buổi, sửa lịch, điểm danh. Trưởng phòng / Kế
+   * toán kiêm gia sư / Ban Đào tạo đã chọn trang theo roster ở trên (mục 29),
+   * không còn dựa vào 404 của staff-ops.
    */
-  if (classDetail && !trainingHeadUsesWorkspace) {
+  if (classDetail && !usesClassWorkspace) {
     return <AdminClassDetailPage />;
   }
 
@@ -988,54 +1280,163 @@ export default function StaffClassDetailPage() {
                 </span>
               </>
             ) : null}
-            <span className="inline-flex rounded-full border border-primary/20 px-2 py-0.5 text-[11px] font-medium text-text-secondary">
-              {isCustomerCareView
-                ? "Customer Care View"
-                : isTrainingView
-                  ? "Training Manager View"
-                  : isAdmin
-                    ? "Staff Workspace"
-                    : "Teacher Workspace"}
-            </span>
+            {isFormerTeacherView ? (
+              <FormerTeacherBadge isFormerTeacher />
+            ) : (
+              <span className="inline-flex rounded-full border border-primary/20 px-2 py-0.5 text-[11px] font-medium text-text-secondary">
+                {isCustomerCareView
+                  ? "Customer Care View"
+                  : isTrainingView
+                    ? "Training Manager View"
+                    : isAdmin
+                      ? "Staff Workspace"
+                      : "Teacher Workspace"}
+              </span>
+            )}
           </>
         }
         actions={
-          canEditClassInfo ? (
-            <button
-              type="button"
-              onClick={() => setBasicInfoPopupOpen(true)}
-              className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border-default bg-bg-surface text-text-muted transition hover:bg-bg-tertiary hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary"
-              aria-label="Chỉnh sửa thông tin lớp"
-              title="Chỉnh sửa thông tin lớp"
-            >
-              <svg className="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-              </svg>
-            </button>
+          (canEditBasicInfo && basicInfoClassDetail) || canEndClass ? (
+            <>
+              {canEditBasicInfo && basicInfoClassDetail ? (
+                <button
+                  type="button"
+                  onClick={() => setBasicInfoPopupOpen(true)}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border-default bg-bg-surface text-text-muted transition hover:bg-bg-tertiary hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary"
+                  aria-label="Chỉnh sửa thông tin lớp"
+                  title="Chỉnh sửa thông tin lớp"
+                >
+                  <svg className="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                  </svg>
+                </button>
+              ) : null}
+              {canEndClass ? (
+                <button
+                  type="button"
+                  onClick={handleEndClass}
+                  disabled={endClassMutation.isPending}
+                  className="inline-flex min-h-8 shrink-0 items-center rounded-full border border-border-default bg-bg-surface px-3 text-xs font-semibold text-text-secondary transition hover:bg-bg-tertiary hover:text-primary disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary"
+                >
+                  {endClassMutation.isPending ? "Đang lưu..." : "Kết thúc lớp"}
+                </button>
+              ) : null}
+            </>
           ) : undefined
         }
       />
 
-      {canEditClassInfo ? (
+      {/* 25/12/2026: Thông tin lớp cho Admin + hai role trưởng (trước chỉ Trưởng ban). */}
+      {canEditBasicInfo && basicInfoClassDetail ? (
         <EditClassBasicInfoPopup
           open={basicInfoPopupOpen}
           onClose={() => setBasicInfoPopupOpen(false)}
-          classDetail={classDetail}
+          classDetail={basicInfoClassDetail}
           access={classWriteAccess}
-          onSaved={() => queryClient.invalidateQueries({ queryKey: classDetailQueryKey })}
+          canEditTuition={canEditClassTuition}
+          hasActiveStudents={activeClassStudents.length > 0}
+          onSaved={invalidateClassOpsQueries}
         />
       ) : null}
 
+      {canEndClass ? (
+        <ConfirmDialog
+          open={endClassConfirmOpen}
+          onOpenChange={setEndClassConfirmOpen}
+          title="Kết thúc lớp?"
+          description={
+            <span className="whitespace-pre-line">
+              {buildEndClassConfirmMessage(
+                (headClassDetail ?? classDetail).endClassEligibility?.unpaidSessionCount,
+              )}
+            </span>
+          }
+          confirmLabel="Kết thúc lớp"
+          variant="destructive"
+          onConfirm={handleConfirmEndClass}
+          confirmPending={endClassMutation.isPending}
+        >
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="staff-end-class-reason"
+              className="text-xs font-medium text-text-secondary"
+            >
+              Lý do (không bắt buộc)
+            </label>
+            <textarea
+              id="staff-end-class-reason"
+              value={endClassReason}
+              onChange={(event) => setEndClassReason(event.target.value)}
+              rows={3}
+              className="w-full rounded-lg border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary outline-none focus:border-border-focus focus:ring-2 focus:ring-border-focus/30"
+            />
+          </div>
+        </ConfirmDialog>
+      ) : null}
+
+      {canEditClassTuition && headClassDetail ? (
+        <EditClassTuitionPopup
+          open={tuitionPopupOpen}
+          onClose={() => {
+            setTuitionPopupOpen(false);
+            setTuitionRequiredForFirstStudent(false);
+          }}
+          classDetail={headClassDetail}
+          requiredBeforeFirstStudent={tuitionRequiredForFirstStudent}
+          hasActiveStudents={headActiveStudents.length > 0}
+          onSaved={() => {
+            void invalidateClassOpsQueries();
+            if (tuitionRequiredForFirstStudent) {
+              setTuitionRequiredForFirstStudent(false);
+              setStudentsPopupOpen(true);
+            }
+          }}
+        />
+      ) : null}
+
+      {canOpenClassStudentsPopup && headClassDetail ? (
+        <EditClassStudentsPopup
+          open={studentsPopupOpen}
+          onClose={() => setStudentsPopupOpen(false)}
+          classDetail={headClassDetail}
+          mode={canManageClassStudents ? "roster" : "tuition"}
+          onSaved={invalidateClassOpsQueries}
+        />
+      ) : null}
+
+      {canEditStudentPackage && selectedTuitionStudent ? (
+        <StudentClassTuitionPopup
+          open
+          onClose={() => setSelectedTuitionStudent(null)}
+          classId={id}
+          className={classDetail.name}
+          studentId={selectedTuitionStudent.id}
+          initialPackageTotal={selectedTuitionStudent.customTuitionPackageTotal ?? null}
+          initialPackageSession={selectedTuitionStudent.customTuitionPackageSession ?? null}
+          onSuccess={invalidateClassOpsQueries}
+        />
+      ) : null}
+
+      {confirmDialog}
+
+      {/*
+        Lịch lớp theo `scheduleEditorMode`: route admin (Admin / Trưởng ban chọn gia
+        sư; Trưởng phòng không gán gia sư) hoặc staff-ops (Quản lý lớp / gia sư).
+      */}
       <EditClassSchedulePopup
         open={schedulePopupOpen}
         onClose={() => setSchedulePopupOpen(false)}
         classDetail={classDetail}
         teachers={popupTeachers}
-        allowTeacherSelection={isManagingTrainer}
-        defaultTeacherId={defaultScheduleTeacherId}
-        readOnly={canOpenReadonlyClassForms}
-        // 12/2026: Trưởng ban Đào tạo cũng sửa ngày hiệu lực (BE `isTrainingHead`).
-        allowEffectiveFromEdit={isAdmin || canEditClassInfo}
+        allowTeacherSelection={
+          scheduleEditorMode === "head-assign" || isManagingTrainer
+        }
+        defaultTeacherId={scheduleUsesAdminRoute ? undefined : defaultScheduleTeacherId}
+        readOnly={scheduleEditorMode === "readonly"}
+        lockTeacherAssignment={scheduleEditorMode === "head-locked"}
+        // «Ngày hiệu lực»: chỉ Admin + Trưởng ban Đào tạo (BE `isTrainingHead`);
+        // Quản lý lớp / gia sư / Trưởng phòng không thấy ô ngày (24/12/2026).
+        allowEffectiveFromEdit={classWriteAccess.canSetScheduleEffectiveFrom}
         onSubmitSchedule={handleScheduleSubmit}
       />
 
@@ -1141,13 +1542,25 @@ export default function StaffClassDetailPage() {
           active={isClassDetailFetching}
           label="Đang cập nhật dữ liệu lớp..."
         />
+        {isFormerTeacherView ? (
+          <Alert variant="warning" role="status">
+            <AlertDescription>
+              Bạn đã nghỉ dạy lớp này nên chỉ xem được thông tin lớp và các buổi
+              mình đã dạy.
+            </AlertDescription>
+          </Alert>
+        ) : null}
         <div className="grid gap-3 lg:grid-cols-2">
           <TutorCard
             teachers={classDetail.teachers}
             trainingManager={classDetail.trainingManager}
             trainingManagerRatePercent={classDetail.trainingManagerRatePercent}
-            // 08/12/2026: CSKH không thấy tỷ lệ trợ cấp Quản lý lớp (BE cũng đã bỏ field).
-            showTrainingManagerRate={!isCustomerCareView}
+            // 08/12/2026: CSKH không thấy tỷ lệ trợ cấp Quản lý lớp; 25/12/2026: gia sư
+            // cũng không (BE bỏ field). Còn: Admin, QLL, Trưởng ban, người giao QLL.
+            showTrainingManagerRate={
+              !isCustomerCareView &&
+              (seesAllTeacherCompensation || canAssignClassManager)
+            }
             defaultAllowancePerStudent={classDetail.allowancePerSessionPerStudent}
             defaultScaleAmount={classDetail.scaleAmount}
             showTeacherCompensation={seesAllTeacherCompensation || teacherAssignedToClass}
@@ -1256,9 +1669,12 @@ export default function StaffClassDetailPage() {
                     teacherName={
                       item.teacherId
                         ? teacherNameById.get(item.teacherId)
-                        : defaultScheduleTeacherId
-                          ? teacherNameById.get(defaultScheduleTeacherId)
-                          : null
+                        : // `null` = «Chưa có gia sư»; thiếu trường (lịch cũ) mới suy gia sư mặc định.
+                          item.teacherId === null
+                          ? null
+                          : defaultScheduleTeacherId
+                            ? teacherNameById.get(defaultScheduleTeacherId)
+                            : null
                     }
                   />
                 ))}
@@ -1271,9 +1687,22 @@ export default function StaffClassDetailPage() {
           </ClassCard>
         </div>
 
+        {/* Gia sư đã nghỉ dạy: không xem danh sách học sinh (BE trả students rỗng). */}
+        {isFormerTeacherView ? null : (
         <ClassRosterCard
           activeCount={activeClassStudents.length}
           inactiveCount={inactiveClassStudents.length}
+          action={
+            canOpenClassStudentsPopup ? (
+              <button
+                type="button"
+                onClick={openClassStudentsPopup}
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors duration-200 hover:bg-bg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:min-h-0 sm:w-auto"
+              >
+                Chỉnh sửa
+              </button>
+            ) : null
+          }
           inactiveContent={
             <div className="flex flex-wrap gap-2">
               {inactiveClassStudents.map((student) => (
@@ -1296,6 +1725,11 @@ export default function StaffClassDetailPage() {
                   const studentStatus = student.status ?? "active";
                   const isActive = studentStatus === "active";
                   const statusLabel = isActive ? "Đang học" : "Ngưng học";
+                  const headStudent = headStudentById.get(student.id);
+                  const packageSummary =
+                    showHeadStudentActions && headStudent
+                      ? getStudentPackageSummary(headStudent)
+                      : null;
 
                   return (
                     <article
@@ -1310,6 +1744,11 @@ export default function StaffClassDetailPage() {
                             href={resolveCaretakerHref(student)}
                             layout="mobile"
                           />
+                          {packageSummary ? (
+                            <p className="mt-1 text-xs font-medium text-primary">
+                              {packageSummary}
+                            </p>
+                          ) : null}
                           {showStudentBalanceColumn ? (
                             <p className="mt-1 text-xs">
                               <ClassStudentWalletBalance
@@ -1317,6 +1756,17 @@ export default function StaffClassDetailPage() {
                               />
                             </p>
                           ) : null}
+                          <ClassStudentHeadActions
+                            layout="mobile"
+                            className="mt-2"
+                            studentName={student.fullName}
+                            canEditPackage={canEditStudentPackage}
+                            canStopLearning={canManageClassStudents}
+                            onEditPackage={() => handleEditStudentPackage(student)}
+                            onStopLearning={() => void handleStopStudentLearning(student)}
+                            stopPending={stopLearningPendingStudentId === student.id}
+                            stopDisabled={stopLearningPendingStudentId !== null}
+                          />
                         </div>
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${isActive
@@ -1351,6 +1801,11 @@ export default function StaffClassDetailPage() {
                   <th scope="col" className="px-3 py-2 text-xs font-medium text-text-primary">
                     Trạng thái
                   </th>
+                  {showHeadStudentActions ? (
+                    <th scope="col" className="px-3 py-2 text-right text-xs font-medium text-text-primary">
+                      Thao tác
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -1358,7 +1813,11 @@ export default function StaffClassDetailPage() {
                   <tr className="border-b border-border-default bg-bg-surface">
                     <td
                       className="px-3 py-4 text-center text-xs text-text-muted"
-                      colSpan={3 + (showStudentBalanceColumn ? 1 : 0)}
+                      colSpan={
+                        3 +
+                        (showStudentBalanceColumn ? 1 : 0) +
+                        (showHeadStudentActions ? 1 : 0)
+                      }
                     >
                       Lớp chưa có học sinh đang học.
                     </td>
@@ -1374,7 +1833,14 @@ export default function StaffClassDetailPage() {
                         key={`desktop-${student.id}`}
                         className="border-b border-border-default bg-bg-surface transition-colors duration-200 hover:bg-bg-secondary"
                       >
-                        <td className="px-3 py-2 text-text-primary">{student.fullName}</td>
+                        <td className="px-3 py-2 text-text-primary">
+                          {student.fullName}
+                          {showHeadStudentActions && headStudentById.get(student.id) ? (
+                            <span className="mt-0.5 block text-xs font-medium text-primary">
+                              {getStudentPackageSummary(headStudentById.get(student.id)!)}
+                            </span>
+                          ) : null}
+                        </td>
                         <td className="px-3 py-2">
                           <ClassStudentCaretakerCell
                             caretaker={student.customerCareStaff}
@@ -1398,6 +1864,20 @@ export default function StaffClassDetailPage() {
                             {statusLabel}
                           </span>
                         </td>
+                        {showHeadStudentActions ? (
+                          <td className="px-3 py-2">
+                            <ClassStudentHeadActions
+                              layout="desktop"
+                              studentName={student.fullName}
+                              canEditPackage={canEditStudentPackage}
+                              canStopLearning={canManageClassStudents}
+                              onEditPackage={() => handleEditStudentPackage(student)}
+                              onStopLearning={() => void handleStopStudentLearning(student)}
+                              stopPending={stopLearningPendingStudentId === student.id}
+                              stopDisabled={stopLearningPendingStudentId !== null}
+                            />
+                          </td>
+                        ) : null}
                       </tr>
                     );
                   })
@@ -1406,7 +1886,17 @@ export default function StaffClassDetailPage() {
             </table>
           </div>
         </ClassRosterCard>
+        )}
 
+        {/* 25/12/2026: UNIOJ / Moodle của lớp — Admin + hai role trưởng (route admin). */}
+        {canEditBasicInfo && headClassDetail ? (
+          <>
+            <ClassUniojLinkCard classDetail={headClassDetail} canEdit />
+            <ClassMoodleLinkCard classDetail={headClassDetail} canEdit />
+          </>
+        ) : null}
+
+        {isFormerTeacherView ? null : (
         <MakeupScheduleCard
           classId={id}
           teachers={popupTeachers}
@@ -1423,13 +1913,47 @@ export default function StaffClassDetailPage() {
           disabledCreateMessage={makeupScheduleDisabledMessage}
           month={selectedMonth}
           missedTeachingAlerts={missedTeachingAlerts}
-          queryKeyPrefix={["staff-ops", "class", "detail", id]}
-          listFn={staffOpsApi.getClassMakeupEvents}
-          createFn={staffOpsApi.createClassMakeupEvent}
-          updateFn={staffOpsApi.updateClassMakeupEvent}
-          deleteFn={staffOpsApi.deleteClassMakeupEvent}
-          saveExplanationFn={staffOpsApi.createMissedTeachingExplanation}
-          updateExplanationFn={staffOpsApi.updateMissedTeachingExplanation}
+          // 25/12/2026: Admin + hai role trưởng đi route admin (mọi lớp, kể cả
+          // lớp không dạy / không quản lý); gia sư & Quản lý lớp giữ staff-ops.
+          canResync={usesHeadClassOps}
+          queryKeyPrefix={
+            usesHeadClassOps
+              ? classKeys.detail(id)
+              : ["staff-ops", "class", "detail", id]
+          }
+          listFn={
+            usesHeadClassOps
+              ? classApi.getClassMakeupEvents
+              : staffOpsApi.getClassMakeupEvents
+          }
+          createFn={
+            usesHeadClassOps
+              ? classApi.createClassMakeupEvent
+              : staffOpsApi.createClassMakeupEvent
+          }
+          updateFn={
+            usesHeadClassOps
+              ? classApi.updateClassMakeupEvent
+              : staffOpsApi.updateClassMakeupEvent
+          }
+          deleteFn={
+            usesHeadClassOps
+              ? classApi.deleteClassMakeupEvent
+              : staffOpsApi.deleteClassMakeupEvent
+          }
+          resyncFn={
+            usesHeadClassOps ? classApi.resyncClassMakeupGoogleCalendar : undefined
+          }
+          saveExplanationFn={
+            usesHeadClassOps
+              ? sessionApi.createMissedTeachingExplanation
+              : staffOpsApi.createMissedTeachingExplanation
+          }
+          updateExplanationFn={
+            usesHeadClassOps
+              ? sessionApi.updateMissedTeachingExplanation
+              : staffOpsApi.updateMissedTeachingExplanation
+          }
           onChanged={async () => {
             await Promise.all([
               invalidateClassOpsQueries(),
@@ -1438,13 +1962,27 @@ export default function StaffClassDetailPage() {
             ]);
           }}
         />
+        )}
 
+        {isFormerTeacherView ? null : (
         <MissedTeachingAlertsCard
           alerts={missedTeachingAlerts}
           canCreateMakeup={canCreateMakeupSchedule}
-          createMakeupFn={staffOpsApi.createClassMakeupEvent}
-          saveExplanationFn={staffOpsApi.createMissedTeachingExplanation}
-          updateExplanationFn={staffOpsApi.updateMissedTeachingExplanation}
+          createMakeupFn={
+            usesHeadClassOps
+              ? classApi.createClassMakeupEvent
+              : staffOpsApi.createClassMakeupEvent
+          }
+          saveExplanationFn={
+            usesHeadClassOps
+              ? sessionApi.createMissedTeachingExplanation
+              : staffOpsApi.createMissedTeachingExplanation
+          }
+          updateExplanationFn={
+            usesHeadClassOps
+              ? sessionApi.updateMissedTeachingExplanation
+              : staffOpsApi.updateMissedTeachingExplanation
+          }
           onChanged={async () => {
             await Promise.all([
               invalidateClassOpsQueries(),
@@ -1453,23 +1991,27 @@ export default function StaffClassDetailPage() {
             ]);
           }}
         />
+        )}
 
         <ClassCard
           title="Lịch sử & Nội dung"
           className="w-full"
         >
           <div className="mb-3 flex flex-col gap-3">
-            <ClassTabList
-              tabs={CLASS_DETAIL_TABS}
-              labels={CLASS_DETAIL_TAB_LABELS}
-              activeTab={activeTab}
-              onSelect={selectTab}
-              idPrefix="staff-class-detail-tab"
-              panelId="staff-class-detail-tabpanel"
-              ariaLabel="Buổi học hoặc chuyên đề"
-            />
+            {/* Gia sư đã nghỉ dạy: không có tab nội dung (BE 403), chỉ tab buổi học. */}
+            {isFormerTeacherView ? null : (
+              <ClassTabList
+                tabs={CLASS_DETAIL_TABS}
+                labels={CLASS_DETAIL_TAB_LABELS}
+                activeTab={activeTab}
+                onSelect={selectTab}
+                idPrefix="staff-class-detail-tab"
+                panelId="staff-class-detail-tabpanel"
+                ariaLabel="Buổi học hoặc chuyên đề"
+              />
+            )}
 
-            {activeTab === "buoi-hoc" ? (
+            {classDetailTab === "buoi-hoc" ? (
               <div className="flex items-center justify-between rounded-lg border border-border-default bg-bg-secondary/55 px-2.5 py-2 sm:py-1.5">
                 <MonthNav
                   value={selectedMonth}
@@ -1511,9 +2053,9 @@ export default function StaffClassDetailPage() {
           <section
             id="staff-class-detail-tabpanel"
             role="tabpanel"
-            aria-labelledby={`staff-class-detail-tab-${activeTab}`}
+            aria-labelledby={`staff-class-detail-tab-${classDetailTab}`}
           >
-            {activeTab === "buoi-hoc" ? (
+            {classDetailTab === "buoi-hoc" ? (
               <>
                 <QueryRefreshStrip
                   active={
@@ -1523,12 +2065,14 @@ export default function StaffClassDetailPage() {
                   label="Đang tải lại dữ liệu…"
                   className="mb-3"
                 />
-                <ClassSurveyDeadlineExtensionsSection
-                  classId={classDetail.id}
-                  className={classDetail.name}
-                  openSurveys={availableSurveys}
-                  canRequest={classDetail.status === "running" && (teacherAssignedToClass || isManagingTrainer)}
-                />
+                {isFormerTeacherView ? null : (
+                  <ClassSurveyDeadlineExtensionsSection
+                    classId={classDetail.id}
+                    className={classDetail.name}
+                    openSurveys={availableSurveys}
+                    canRequest={classDetail.status === "running" && (teacherAssignedToClass || isManagingTrainer)}
+                  />
+                )}
                 <ClassSurveyPanel
                   className={classDetail.name}
                   surveys={surveys}
@@ -1551,7 +2095,7 @@ export default function StaffClassDetailPage() {
                         rows={5}
                         entityMode="teacher"
                         variant="classDetail"
-                        showActionsColumn={canManageSessions || canOpenReadonlyClassForms}
+                        showActionsColumn={canManageSessions || canOpenReadonlyClassForms || isFormerTeacherView}
                       />
                     ) : (
                       <div
@@ -1568,7 +2112,7 @@ export default function StaffClassDetailPage() {
                           statusMode="payment"
                           emptyText={teacherScopedEmptyText}
                           editorLayout="wide"
-                          showActionsColumn={canManageSessions || canOpenReadonlyClassForms}
+                          showActionsColumn={canManageSessions || canOpenReadonlyClassForms || isFormerTeacherView}
                           teachers={popupTeachers}
                           getClassStudents={getClassStudentsForEditor}
                           getClassDetailForEdit={getClassDetailForEdit}
@@ -1597,7 +2141,10 @@ export default function StaffClassDetailPage() {
             ) : (
               <ClassModulesTab
                 classId={id}
-                canManageContent={isTeacherWorkspaceActor || isManagingTrainer}
+                canViewContent={mayReachClassContent({
+                  isAdmin,
+                  staffRoles: profile?.staffInfo?.roles,
+                })}
                 entranceTestClass={classDetail?.isEntranceTest ?? false}
                 practiceActionsBasePath={`/staff/classes/${id}`}
               />

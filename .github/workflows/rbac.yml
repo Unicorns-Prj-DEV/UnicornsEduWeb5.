@@ -1,0 +1,59 @@
+# .github/workflows/rbac.yml
+# RBAC nhanh (không DB): luật «quyền người kiêm nhiều role = hợp quyền từng role».
+#   - API: RolesGuard thật trên mọi route × mọi bộ ≤2 role + bộ ngẫu nhiên, policy, redaction.
+#   - Web: policy + staffShell trên các trang staff.
+# Không chạy trực tiếp theo sự kiện: được gọi từ ci.yml (PR / push dev),
+# deploy.yml (chặn deploy main) và rbac-e2e.yml (nightly, seed ngẫu nhiên).
+# Xem docs/ops/CI.md.
+name: RBAC
+
+on:
+  workflow_call:
+    inputs:
+      seed:
+        description: Seed bộ role ngẫu nhiên (rỗng = seed cố định trong spec)
+        type: string
+        required: false
+        default: ''
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Seed bộ role ngẫu nhiên (rỗng = seed cố định trong spec)
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  rbac-fast:
+    name: RBAC nhanh (guard + policy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RBAC_MATRIX_SEED: ${{ inputs.seed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm --filter api db:generate
+
+      - name: API — RolesGuard × route × bộ role, policy, redaction
+        run: pnpm --filter api test:rbac
+
+      - name: Web — policy + staffShell
+        run: pnpm --filter web test:rbac

@@ -11,7 +11,7 @@ export interface ClassScheduleEntry {
   dayOfWeek: number; // 0=Sunday, 1=Monday, ..., 6=Saturday
   from: string; // HH:mm:ss format
   to: string; // HH:mm:ss format
-  teacherId?: string; // Responsible tutor for this recurring slot
+  teacherId?: string | null; // Responsible tutor for this recurring slot (null = «Chưa có gia sư»)
   googleCalendarEventId?: string; // Google Calendar recurring event ID
   meetLink?: string; // Google Meet link for this recurring schedule
 }

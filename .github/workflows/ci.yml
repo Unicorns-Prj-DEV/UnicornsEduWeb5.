@@ -1,0 +1,59 @@
+# .github/workflows/ci.yml
+# CI cho mọi PR và push lên dev:
+#   - rbac: RBAC nhanh (rbac.yml) — job riêng để thấy ngay khi phân quyền vỡ.
+#   - full: type-check + toàn bộ test API và Web.
+# E2E RBAC trên Postgres ở rbac-e2e.yml (PR vào main + nightly). Xem docs/ops/CI.md.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rbac:
+    name: RBAC
+    uses: ./.github/workflows/rbac.yml
+
+  full:
+    name: Type-check + toàn bộ test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # precheck-types của api tự chạy db:generate trước tsc.
+      - name: API — type-check
+        run: pnpm --filter api check-types
+
+      - name: API — test
+        run: pnpm --filter api test
+
+      # precheck-types của web chạy `next typegen` (sinh next-env.d.ts + route types,
+      # file bị gitignore nên runner sạch không có → thiếu khai báo *.png).
+      - name: Web — type-check
+        run: pnpm --filter web check-types
+
+      - name: Web — test
+        run: pnpm --filter web test

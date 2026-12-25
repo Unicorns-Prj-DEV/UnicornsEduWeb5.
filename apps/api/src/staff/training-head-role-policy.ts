@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { StaffRole } from 'generated/enums';
 import { PRIVILEGED_STAFF_ROLES } from 'src/common/staff-role-policy';
+import { diffManagedRoles } from './managed-role-change';
 
 /**
  * Trưởng ban Đào tạo quản lý nhân sự ba nhóm Gia sư, Ban Chuyên môn, Đào tạo
@@ -186,32 +187,21 @@ export function planTrainingHeadRoleChange(
     );
   }
 
-  const requested = new Set(params.requestedRoles);
-  const kept = params.targetRoles.filter(
-    (role) =>
-      !TRAINING_HEAD_MANAGEABLE_ROLES.includes(role) || requested.has(role),
-  );
-  const added = TRAINING_HEAD_MANAGEABLE_ROLES.filter(
-    (role) => requested.has(role) && !params.targetRoles.includes(role),
-  );
+  const plan = diffManagedRoles({
+    targetRoles: params.targetRoles,
+    requestedRoles: params.requestedRoles,
+    manageableRoles: TRAINING_HEAD_MANAGEABLE_ROLES,
+  });
   // Người ngoài ba nhóm chỉ là ứng viên: Trưởng ban được bật role cho họ,
   // không được gọi "không đổi gì" (nhất quán với khoá tài khoản → 403).
-  const targetInScope = params.targetRoles.some((role) =>
-    TRAINING_HEAD_MANAGEABLE_ROLES.includes(role),
-  );
-  if (!targetInScope && added.length === 0) {
+  if (!isTrainingTeamMember(params.targetRoles) && plan.added.length === 0) {
     throw new ForbiddenException(
       'Nhân sự ngoài nhóm Gia sư, Ban Chuyên môn, Đào tạo — chỉ được bật role cho họ.',
     );
   }
-  const nextRoles = [...kept, ...added];
-  if (nextRoles.length === 0) {
+  if (plan.nextRoles.length === 0) {
     throw new BadRequestException('Nhân sự phải còn ít nhất một role.');
   }
 
-  return {
-    nextRoles,
-    added,
-    removed: params.targetRoles.filter((role) => !nextRoles.includes(role)),
-  };
+  return plan;
 }

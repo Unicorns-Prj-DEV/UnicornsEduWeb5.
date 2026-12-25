@@ -1,0 +1,553 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`RBAC tổ hợp role — mọi route (RolesGuard thật) ma trận role đơn khớp snapshot (đổi quyền route phải hiện trong diff PR) 1`] = `
+"DELETE /admin/calendar/makeup-events/:id  CalendarAdminController.deleteMakeupEvent  → admin, @admin
+DELETE /bonus/:id  BonusController.deleteBonus  → admin, accountant_expense, @admin
+DELETE /class/:classId/content/:itemId  ClassContentController.delete  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+DELETE /class/:classId/lessons/:lessonId  ClassLessonController.deleteLesson  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+DELETE /class/:classId/modules/:moduleId  ClassCourseModuleController.remove  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+DELETE /class/:id  ClassController.deleteClass  → admin, @admin
+DELETE /class/:id/cover-image  ClassCoverController.removeCover  → *nhân sự, @admin
+DELETE /class/:id/makeup-events/:eventId  ClassController.deleteMakeupEventByClassId  → admin, training_head, sale_customer_care_head, @admin
+DELETE /class/:id/surveys/:surveyId  ClassController.deleteClassSurvey  → admin, @admin
+DELETE /cost/:id  CostController.deleteCost  → admin, accountant_expense, @admin
+DELETE /course/:courseId/exam-library/:lessonId  CourseExamLibraryController.remove  → admin, lesson_plan, lesson_plan_head, @admin
+DELETE /course/:courseId/modules/:moduleId  CourseModuleController.deleteModule  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+DELETE /course/:courseId/modules/:moduleId/lessons/:lessonId  CourseLessonController.deleteLesson  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+DELETE /courses/:id  CourseController.remove  → admin, lesson_plan_head, @admin
+DELETE /courses/:id/difficulty-levels/:levelId  CourseController.removeDifficultyLevel  → admin, lesson_plan, lesson_plan_head, @admin
+DELETE /device/:deviceId/force-logout  DeviceController.forceLogout  → admin, customer_care, sale_customer_care_head, @admin
+DELETE /device/cleanup-expired  DeviceController.cleanupExpired  → admin, @admin
+DELETE /extra-allowance/:id  ExtraAllowanceController.deleteExtraAllowance  → admin, accountant_expense, @admin
+DELETE /lesson-outputs/:id  LessonController.deleteOutput  → *nhân sự, @admin
+DELETE /lesson-resources/:id  LessonController.deleteResource  → *nhân sự, @admin
+DELETE /lesson-tasks/:id  LessonController.deleteTask  → *nhân sự, @admin
+DELETE /lessons/:lessonId/compound-questions/:compoundId  CompoundQuestionController.remove  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+DELETE /lessons/:lessonId/questions/:linkId  PracticeLessonQuestionController.removeQuestion  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+DELETE /lessons/:lessonId/questions/sets/:sharedMaterialId  PracticeLessonQuestionController.removeSet  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+DELETE /lessons/:lessonId/quizzes/:questionId  LessonQuizController.unlinkQuizQuestion  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+DELETE /lessons/:lessonId/quizzes/sets/:sharedMaterialId  LessonQuizController.removeSetFromQuiz  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+DELETE /notifications/:id  NotificationController.deleteNotification  → admin, lesson_plan, lesson_plan_head, accountant_income, accountant_expense, communication, technical, training, training_head, sale_customer_care_head, sale, @admin
+DELETE /questions/:id  QuestionController.delete  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+DELETE /regulations/:id  RegulationController.deleteRegulation  → admin, @admin
+DELETE /sale-cs-team/members/:staffId/achievements/:achievementId  SaleCsTeamController.deleteAchievement  → *nhân sự
+DELETE /sale-cs-team/members/:staffId/achievements/:achievementId/image  SaleCsTeamController.deleteAchievementImage  → *nhân sự
+DELETE /sale-cs-team/members/:staffId/bonuses/:bonusId  SaleCsTeamController.deleteBonus  → *nhân sự
+DELETE /sessions/:id  SessionController.deleteSession  → admin, lesson_plan_head, training_head, sale_customer_care_head, @admin
+DELETE /shared-materials/:id  SharedMaterialController.delete  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+DELETE /shared-materials/:id/questions/:questionId  SharedMaterialController.moveQuestionOut  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+DELETE /staff-ops/classes/:id/makeup-events/:eventId  StaffOpsClassController.deleteMakeupEventByClassId  → *nhân sự, @admin
+DELETE /staff-ops/classes/:id/surveys/:surveyId  StaffOpsClassController.deleteClassSurvey  → *nhân sự, @admin
+DELETE /staff/:id  StaffController.deleteStaff  → admin, @admin
+DELETE /staff/:id/avatar  StaffController.deleteStaffAvatar  → admin, @admin
+DELETE /staff/:staffId/achievements/:achievementId  StaffAchievementController.remove  → admin, @admin
+DELETE /staff/:staffId/achievements/:achievementId/image  StaffAchievementController.deleteImage  → admin, @admin
+DELETE /student/:id  StudentController.deleteStudent  → admin, sale_customer_care_head, @admin
+DELETE /student/:id/avatar  StudentController.deleteStudentAvatar  → admin, customer_care, sale_customer_care_head, @admin
+DELETE /student/:studentId/achievements/:achievementId  StudentAchievementController.remove  → admin, customer_care, sale_customer_care_head, @admin
+DELETE /student/:studentId/achievements/:achievementId/image  StudentAchievementController.deleteImage  → admin, customer_care, sale_customer_care_head, @admin
+DELETE /student/:studentId/gallery/:itemId  StudentGalleryController.remove  → admin, customer_care, sale_customer_care_head, @admin
+DELETE /student/:studentId/gallery/:itemId/image  StudentGalleryController.deleteImage  → admin, customer_care, sale_customer_care_head, @admin
+DELETE /surveys/:id  SurveysController.deleteSurvey  → admin, lesson_plan, lesson_plan_head, @admin
+DELETE /training/tutors/:id/achievements/:achievementId  TrainingTutorController.deleteAchievement  → *nhân sự, @admin
+DELETE /training/tutors/:id/achievements/:achievementId/image  TrainingTutorController.deleteAchievementImage  → *nhân sự, @admin
+DELETE /training/tutors/:id/bonuses/:bonusId  TrainingTutorController.deleteBonus  → *nhân sự, @admin
+DELETE /users/:id  UserController.deleteUser  → admin, @admin
+DELETE /users/me/achievements/:achievementId  MyAchievementController.remove  → *nhân sự, @admin
+DELETE /users/me/achievements/:achievementId/image  MyAchievementController.deleteImage  → *nhân sự, @admin
+DELETE /users/me/avatar  UserProfileController.deleteMyAvatar  → *nhân sự, @admin, @student, @guest
+DELETE /users/me/staff-bonuses/:id  UserProfileController.deleteMyStaffBonus  → *nhân sự, @admin, @student, @guest
+DELETE /users/me/staff-extra-allowances/:id  UserProfileController.deleteMyStaffExtraAllowance  → *nhân sự, @admin, @student, @guest
+GET /  AppController.getHello  → public
+GET /action-history  ActionHistoryController.getActionHistories  → admin, @admin
+GET /action-history/:id  ActionHistoryController.getActionHistoryById  → admin, @admin
+GET /admin/calendar/class-schedule  CalendarAdminController.getClassScheduleEvents  → admin, @admin
+GET /admin/calendar/classes/:classId/schedule  CalendarAdminController.getClassSchedulePattern  → admin, @admin
+GET /admin/calendar/events  CalendarAdminController.getCalendarEvents  → admin, @admin
+GET /admin/calendar/makeup-events  CalendarAdminController.listMakeupEvents  → admin, @admin
+GET /assistant-commission/staff/:assistantStaffId/managed-customer-care  AssistantCommissionController.getManagedCustomerCare  → *nhân sự, @admin
+GET /assistant-commission/staff/:assistantStaffId/managed-customer-care/:customerCareStaffId/students  AssistantCommissionController.getStudentsByManagedCustomerCare  → *nhân sự, @admin
+GET /assistant-commission/staff/:assistantStaffId/managed-customer-care/:customerCareStaffId/students/:studentId/session-shares  AssistantCommissionController.getSessionSharesByStudent  → *nhân sự, @admin
+GET /auth/google  AuthController.googleAuth  → public
+GET /auth/google/callback  AuthController.googleAuthRedirect  → public
+GET /auth/me  AuthController.getMe  → *nhân sự, @admin, @student, @guest
+GET /auth/profile  AuthController.getProfile  → public
+GET /auth/session  AuthController.getSession  → public
+GET /auth/verify  AuthController.verifyEmail  → public
+GET /auth/verify-login  AuthController.verifyLogin  → public
+GET /bonus  BonusController.getBonuses  → admin, accountant_expense, @admin
+GET /bonus/:id  BonusController.getBonusById  → admin, accountant_expense, @admin
+GET /calendar/classes  CalendarController.getClasses  → *nhân sự, @admin
+GET /calendar/staff/events  CalendarController.getStaffEvents  → *nhân sự, @admin
+GET /calendar/students  CalendarController.getStudentsForFilter  → *nhân sự, @admin
+GET /calendar/teachers  CalendarController.getTeachers  → *nhân sự, @admin
+GET /cf-problem-tutorial/:contestId/:problemIndex  CfProblemTutorialController.getTutorial  → *nhân sự, @admin
+GET /class  ClassController.getClasses  → admin, accountant_income, accountant_expense, training_head, sale_customer_care_head, @admin
+GET /class/:classId/content  ClassContentController.listItems  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+GET /class/:classId/content/:itemId/lesson-view  ClassContentController.getLessonView  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+GET /class/:classId/content/:itemId/removal-impact  ClassContentController.removalImpact  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+GET /class/:classId/content/:itemId/theory-progress  ClassContentController.getTheoryProgress  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+GET /class/:classId/content/access  ClassContentController.getAccess  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+GET /class/:classId/content/course-lessons  ClassContentController.listCourseLessons  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+GET /class/:classId/content/groups  ClassContentController.listGroups  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+GET /class/:classId/content/student  ClassContentController.listForStudent  → student_profile, @student
+GET /class/:classId/content/student/groups  ClassContentController.listGroupsForStudent  → student_profile, @student
+GET /class/:classId/lessons  ClassLessonController.getTopics  → admin, teacher, training, training_head, sale_customer_care_head, student_profile, @admin, @student
+GET /class/:classId/lessons/:lessonId  ClassLessonController.getTopic  → admin, teacher, training, training_head, sale_customer_care_head, student_profile, @admin, @student
+GET /class/:classId/lessons/:lessonId/playback  ClassLessonController.getLessonPlayback  → student_profile, @student
+GET /class/:classId/modules  ClassCourseModuleController.list  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+GET /class/:classId/modules/:moduleId/removal-impact  ClassCourseModuleController.removalImpact  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+GET /class/:classId/timeline  ClassTimelineController.list  → admin, teacher, accountant_income, accountant_expense, customer_care, training, training_head, @admin
+GET /class/:classId/timeline/sessions/:sessionId/playback  ClassTimelineController.getRecordingPlayback  → student_profile, @student
+GET /class/:classId/timeline/student  ClassTimelineController.listStudent  → student_profile, @student
+GET /class/:id  ClassController.getClassById  → admin, accountant_income, accountant_expense, training_head, sale_customer_care_head, @admin
+GET /class/:id/cover-image  ClassCoverController.getCover  → *nhân sự, @admin
+GET /class/:id/makeup-events  ClassController.listMakeupEventsByClassId  → admin, accountant_income, accountant_expense, training_head, sale_customer_care_head, @admin
+GET /class/:id/students  ClassController.getStudentsByClassId  → admin, accountant_income, accountant_expense, training_head, sale_customer_care_head, @admin
+GET /class/:id/surveys  ClassController.getClassSurveys  → admin, accountant_income, accountant_expense, @admin
+GET /class/missing-standard-blocks  ClassController.listClassesMissingStandardBlockCount  → admin, @admin
+GET /codeforces/contests  CodeforcesController.getContests  → *nhân sự, @admin
+GET /codeforces/contests/:contestId/problems  CodeforcesController.getContestProblems  → *nhân sự, @admin
+GET /codeforces/doc-groups  CodeforcesController.getDocGroups  → *nhân sự, @admin
+GET /cost  CostController.getCosts  → admin, accountant_expense, @admin
+GET /cost/:id  CostController.getCostById  → admin, accountant_expense, @admin
+GET /course/:courseId/exam-library  CourseExamLibraryController.list  → admin, lesson_plan, lesson_plan_head, @admin
+GET /course/:courseId/modules  CourseModuleController.getModules  → admin, teacher, lesson_plan, lesson_plan_head, student_profile, @admin, @student
+GET /course/:courseId/modules/:moduleId  CourseModuleController.getModule  → admin, teacher, lesson_plan, lesson_plan_head, student_profile, @admin, @student
+GET /course/:courseId/modules/:moduleId/lessons  CourseLessonController.getLessons  → admin, teacher, lesson_plan, lesson_plan_head, student_profile, @admin, @student
+GET /course/:courseId/modules/:moduleId/lessons/:lessonId  CourseLessonController.getLesson  → admin, teacher, lesson_plan, lesson_plan_head, student_profile, @admin, @student
+GET /courses  CourseController.list  → *nhân sự, @admin
+GET /courses/:id  CourseController.getById  → admin, lesson_plan, lesson_plan_head, @admin
+GET /courses/:id/difficulty-levels  CourseController.listDifficultyLevels  → admin, lesson_plan, lesson_plan_head, @admin
+GET /courses/:id/lesson-plan-members  CourseController.listLessonPlanMembers  → admin, lesson_plan, lesson_plan_head, @admin
+GET /courses/lesson-plan-staff  CourseController.searchLessonPlanStaff  → admin, lesson_plan_head, @admin
+GET /customer-care/me/missing-drop-out-reasons  CustomerCareController.getMyMissingDropOutReasons  → *nhân sự, @admin
+GET /customer-care/staff/:staffId/commissions  CustomerCareController.getCommissionsByStaffId  → *nhân sự, @admin
+GET /customer-care/staff/:staffId/students  CustomerCareController.getStudentsByStaffId  → *nhân sự, @admin
+GET /customer-care/staff/:staffId/students/:studentId/session-commissions  CustomerCareController.getSessionCommissionsByStudent  → *nhân sự, @admin
+GET /customer-care/staff/:staffId/summary  CustomerCareController.getStudentSummaryByStaffId  → *nhân sự, @admin
+GET /customer-care/staff/:staffId/topup-history  CustomerCareController.getTopUpHistoryByStaffId  → *nhân sự, @admin
+GET /dashboard  DashboardController.getAdminDashboard  → admin, @admin
+GET /dashboard/action-alerts  DashboardController.getAdminActionAlerts  → admin, @admin
+GET /dashboard/active-class-breakdown  DashboardController.getAdminActiveClassBreakdown  → admin, @admin
+GET /dashboard/financial-detail  DashboardController.getAdminFinancialDetail  → admin, @admin
+GET /dashboard/financial-export  DashboardController.getAdminFinancialExport  → admin, @admin
+GET /dashboard/financial-export/excel  DashboardController.getAdminFinancialExportExcel  → admin, @admin
+GET /dashboard/financial-export/pdf  DashboardController.getAdminFinancialExportPdf  → admin, @admin
+GET /dashboard/monthly-report  DashboardController.getAdminMonthlyReport  → admin, @admin
+GET /dashboard/monthly-statistics  DashboardController.getAdminMonthlyStatistics  → admin, @admin
+GET /dashboard/monthly-statistics/pdf  DashboardController.getAdminMonthlyStatisticsPdf  → admin, @admin
+GET /dashboard/student-balance-details  DashboardController.getAdminStudentBalanceDetails  → admin, @admin
+GET /dashboard/student-churn-details  DashboardController.getAdminStudentChurnDetails  → admin, @admin
+GET /dashboard/student-demographics  DashboardController.getStudentDemographics  → admin, @admin
+GET /dashboard/student-demographics/pdf  DashboardController.getStudentDemographicsPdf  → admin, @admin
+GET /dashboard/topup-history  DashboardController.getAdminTopupHistory  → admin, @admin
+GET /deduction-settings/tax  DeductionSettingsController.getTaxDeductionSettings  → admin, accountant_expense, @admin
+GET /device/student/:studentId  DeviceController.getStudentDevices  → admin, customer_care, sale_customer_care_head, @admin
+GET /extra-allowance  ExtraAllowanceController.getExtraAllowances  → admin, accountant_expense, @admin
+GET /extra-allowance/:id  ExtraAllowanceController.getExtraAllowanceById  → admin, accountant_expense, @admin
+GET /extra-allowance/student-options  ExtraAllowanceController.getSaleStudentOptions  → admin, accountant_expense, @admin
+GET /fixed-salary-settings/close-candidates  FixedSalarySettingsController.listCloseCandidates  → admin, @admin
+GET /fixed-salary-settings/payables  FixedSalarySettingsController.listPayables  → admin, @admin
+GET /fixed-salary-settings/role-defaults  FixedSalarySettingsController.getRoleDefaults  → admin, @admin
+GET /fixed-salary-settings/role-operating-rates  FixedSalarySettingsController.getRoleOperatingRates  → admin, @admin
+GET /fixed-salary-settings/staff-overrides  FixedSalarySettingsController.getStaffOverrides  → admin, @admin
+GET /lesson-output-staff-options  LessonController.searchOutputStaffOptions  → *nhân sự, @admin
+GET /lesson-output-stats/staff/:staffId  LessonController.getOutputStatsByStaff  → *nhân sự, @admin
+GET /lesson-outputs/:id  LessonController.getOutputById  → *nhân sự, @admin
+GET /lesson-overview  LessonController.getOverview  → *nhân sự, @admin
+GET /lesson-plan-team/members  LessonPlanTeamController.listMembers  → *nhân sự, @admin
+GET /lesson-plan-team/role-candidates  LessonPlanTeamController.listRoleCandidates  → *nhân sự
+GET /lesson-resource-options  LessonController.searchResourceOptions  → *nhân sự, @admin
+GET /lesson-resources/:id  LessonController.getResourceById  → *nhân sự, @admin
+GET /lesson-task-options  LessonController.searchTaskOptions  → *nhân sự, @admin
+GET /lesson-task-progress-reports  LessonTaskProgressReportController.listAll  → *nhân sự, @admin
+GET /lesson-task-progress-reports/my-warnings  LessonTaskProgressReportController.getMyWarnings  → *nhân sự, @admin
+GET /lesson-task-progress-reports/tasks/:taskId  LessonTaskProgressReportController.getTaskState  → *nhân sự, @admin
+GET /lesson-task-staff-options  LessonController.searchTaskStaffOptions  → *nhân sự, @admin
+GET /lesson-tasks/:id  LessonController.getTaskById  → *nhân sự, @admin
+GET /lesson-work  LessonController.getWork  → *nhân sự, @admin
+GET /lessons/:lessonId/compound-questions  CompoundQuestionController.list  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+GET /lessons/:lessonId/print.pdf  LessonExamPrintController.print  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+GET /lessons/:lessonId/questions  PracticeLessonQuestionController.getQuestions  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+GET /lessons/:lessonId/questions/is-assigned  PracticeLessonQuestionController.isAssigned  → admin, @admin
+GET /lessons/:lessonId/questions/summary  PracticeLessonQuestionController.getSummary  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+GET /lessons/:lessonId/quizzes  LessonQuizController.getLessonQuizzes  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+GET /moodle-student-sync/status  MoodleStudentSyncController.status  → admin, customer_care, training_head, sale_customer_care_head, @admin
+GET /moodle-student-sync/username-check  MoodleStudentSyncController.checkUsername  → admin, customer_care, sale_customer_care_head, @admin
+GET /notifications  NotificationController.getAdminNotifications  → admin, lesson_plan, lesson_plan_head, accountant_income, accountant_expense, communication, technical, training, training_head, sale_customer_care_head, sale, @admin
+GET /notifications/feed  NotificationController.getNotificationFeed  → *nhân sự, @admin
+GET /notifications/recipient-options  NotificationController.getNotificationRecipientOptions  → admin, lesson_plan, lesson_plan_head, accountant_income, accountant_expense, communication, technical, training, training_head, sale_customer_care_head, sale, @admin
+GET /protected-videos/status  ProtectedVideoController.getStatus  → admin, teacher, lesson_plan, lesson_plan_head, training, training_head, @admin
+GET /public/app-config  LmsProfileController.getAppConfig  → public
+GET /questions  QuestionController.list  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+GET /questions/:id  QuestionController.get  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+GET /regulations  RegulationController.getRegulations  → *nhân sự, @admin
+GET /sale-cs-team/members  SaleCsTeamController.listMembers  → *nhân sự
+GET /sale-cs-team/members/:staffId  SaleCsTeamController.getMember  → *nhân sự
+GET /sale-cs-team/members/:staffId/achievements  SaleCsTeamController.listAchievements  → *nhân sự
+GET /sale-cs-team/members/:staffId/bonuses  SaleCsTeamController.listBonuses  → *nhân sự
+GET /sale-cs-team/members/:staffId/sale-allowances  SaleCsTeamController.listSaleAllowances  → *nhân sự
+GET /sessions/class/:classId  SessionController.getSessionsByClassId  → admin, accountant_income, accountant_expense, sale_customer_care_head, @admin
+GET /sessions/class/:classId/missed-teaching-alerts  SessionController.getMissedTeachingAlertsByClassId  → admin, accountant_expense, training_head, sale_customer_care_head, @admin
+GET /sessions/class/:classId/next-ordinal  SessionController.getNextSessionOrdinal  → admin, accountant_income, accountant_expense, @admin
+GET /sessions/staff/:staffId  SessionController.getSessionsByTeacherId  → admin, accountant_expense, @admin
+GET /sessions/staff/:staffId/missed-teaching-alerts  SessionController.getMissedTeachingAlertsByTeacherId  → admin, accountant_expense, @admin
+GET /sessions/staff/:staffId/unpaid  SessionController.getUnpaidSessionsByTeacherId  → admin, accountant_expense, @admin
+GET /shared-materials  SharedMaterialController.list  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+GET /shared-materials/:id/usage  SharedMaterialController.usage  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+GET /shared-materials/questions/:questionId/usage  SharedMaterialController.questionUsage  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+GET /staff  StaffController.getStaff  → admin, accountant_expense, @admin
+GET /staff-ops/classes  StaffOpsClassController.getClasses  → *nhân sự, @admin
+GET /staff-ops/classes/:classId/assignments/:assignmentId/attempts/:attemptId  StaffAttemptStatsController.getAttempt  → *nhân sự, @admin
+GET /staff-ops/classes/:classId/assignments/:assignmentId/print.pdf  StaffAssignmentExamPrintController.print  → *nhân sự, @admin
+GET /staff-ops/classes/:classId/assignments/:assignmentId/stats  StaffAttemptStatsController.getStats  → *nhân sự, @admin
+GET /staff-ops/classes/:classId/assignments/:assignmentId/students/:studentId/attempts  StaffAttemptStatsController.listStudentAttempts  → *nhân sự, @admin
+GET /staff-ops/classes/:classId/missed-teaching-alerts  StaffOpsSessionController.getMissedTeachingAlertsByClassId  → *nhân sự, @admin
+GET /staff-ops/classes/:classId/sessions  StaffOpsSessionController.getSessionsByClassId  → *nhân sự, @admin
+GET /staff-ops/classes/:classId/sessions/next-ordinal  StaffOpsSessionController.getNextSessionOrdinal  → *nhân sự, @admin
+GET /staff-ops/classes/:classId/sessions/schedule-match  StaffOpsSessionController.checkSessionScheduleMatch  → *nhân sự, @admin
+GET /staff-ops/classes/:id  StaffOpsClassController.getClassById  → *nhân sự, @admin
+GET /staff-ops/classes/:id/makeup-events  StaffOpsClassController.listMakeupEventsByClassId  → *nhân sự, @admin
+GET /staff-ops/classes/:id/surveys  StaffOpsClassController.getClassSurveys  → *nhân sự, @admin
+GET /staff/:id  StaffController.getStaffById  → admin, accountant_expense, @admin
+GET /staff/:id/deposit-payment-preview  StaffController.getStaffDepositPaymentPreview  → admin, accountant_expense, @admin
+GET /staff/:id/income-summary  StaffController.getStaffIncomeSummary  → admin, accountant_expense, @admin
+GET /staff/:id/payment-preview  StaffController.getStaffPaymentPreview  → admin, accountant_expense, @admin
+GET /staff/:id/revenue-share  StaffController.getStaffRevenueShare  → admin, accountant_expense, @admin
+GET /staff/:id/survey-deadline-block-warnings  StaffController.getStaffSurveyDeadlineBlockWarnings  → admin, accountant_expense, @admin
+GET /staff/:staffId/achievements  StaffAchievementController.list  → admin, accountant_expense, @admin
+GET /staff/assignable-users  StaffController.searchAssignableUsers  → admin, @admin
+GET /staff/assistant-options  StaffController.searchAssistantStaffOptions  → admin, accountant_expense, @admin
+GET /staff/customer-care-options  StaffController.searchCustomerCareStaffOptions  → admin, accountant_expense, customer_care, sale_customer_care_head, @admin
+GET /staff/export/excel  StaffController.exportTutorsExcel  → admin, @admin
+GET /staff/export/zip  StaffController.exportTutorsZip  → admin, @admin
+GET /staff/landing-profiles  StaffController.getStaffLandingProfiles  → public
+GET /staff/landing-tutors  StaffController.getLandingTutors  → public
+GET /staff/landing-tutors/count  StaffController.getLandingTutorCount  → public
+GET /staff/options  StaffController.searchStaffOptions  → admin, accountant_expense, training_head, @admin
+GET /student  StudentController.getStudents  → admin, accountant_income, sale_customer_care_head, @admin
+GET /student/:id  StudentController.getStudentById  → admin, accountant_income, customer_care, sale_customer_care_head, @admin
+GET /student/:id/exam-schedules  StudentController.getStudentExamSchedules  → admin, accountant_income, customer_care, sale_customer_care_head, @admin
+GET /student/:id/gradebook  StudentGradebookController.getStudentGradebook  → admin, accountant_income, customer_care, sale_customer_care_head, @admin
+GET /student/:id/wallet-history  StudentController.getStudentWalletHistory  → admin, accountant_income, customer_care, sale_customer_care_head, @admin
+GET /student/:id/wallet-sepay-static-qr  StudentController.getStudentSePayStaticQr  → admin, customer_care, sale_customer_care_head, @admin
+GET /student/:studentId/achievements  StudentAchievementController.list  → admin, accountant_income, customer_care, sale_customer_care_head, @admin
+GET /student/:studentId/gallery  StudentGalleryController.list  → admin, accountant_income, customer_care, sale_customer_care_head, @admin
+GET /student/assignable-users  StudentController.searchAssignableUsers  → admin, sale_customer_care_head, @admin
+GET /student/landing-achievements  StudentController.getStudentLandingAchievements  → public
+GET /student/landing-profiles  StudentController.getStudentLandingProfiles  → public
+GET /student/wallet-direct-topup-approval  StudentController.getStudentWalletDirectTopUpApproval  → public
+GET /student/wallet-direct-topup-requests  StudentController.listStudentWalletDirectTopUpRequests  → admin, sale_customer_care_head, @admin
+GET /student/wallet-direct-topup-requests/:requestId  StudentController.getStudentWalletDirectTopUpRequest  → admin, sale_customer_care_head, @admin
+GET /survey-deadline-extensions  SurveyDeadlineExtensionController.list  → *nhân sự, @admin
+GET /survey-deadline-extensions/class/:classId  SurveyDeadlineExtensionController.listForClass  → *nhân sự, @admin
+GET /survey-deadline-extensions/class/:classId/outstanding-surveys  SurveyDeadlineExtensionController.listOutstandingSurveys  → *nhân sự, @admin
+GET /survey-deadline-extensions/review-access  SurveyDeadlineExtensionController.getReviewAccess  → *nhân sự, @admin
+GET /survey-warnings/accountant-warnings  SurveyWarningsController.getAccountantWarnings  → *nhân sự, @admin
+GET /survey-warnings/my-warnings  SurveyWarningsController.getMyWarnings  → *nhân sự, @admin
+GET /survey-warnings/open-surveys  SurveyWarningsController.getOpenSurveys  → *nhân sự, @admin
+GET /surveys  SurveysController.listSurveys  → admin, lesson_plan, lesson_plan_head, @admin
+GET /surveys/:id  SurveysController.getSurvey  → admin, lesson_plan, lesson_plan_head, @admin
+GET /surveys/:id/missing-classes  SurveysController.getMissingClasses  → admin, lesson_plan, lesson_plan_head, @admin
+GET /surveys/:id/reported-classes  SurveysController.getReportedClasses  → admin, lesson_plan, lesson_plan_head, @admin
+GET /surveys/round  SurveysController.getRoundSummary  → admin, lesson_plan, lesson_plan_head, @admin
+GET /surveys/round/missing-classes  SurveysController.getRoundMissingClasses  → admin, lesson_plan, lesson_plan_head, @admin
+GET /training-manager/options  TrainingManagerController.searchTrainingManagerOptions  → *nhân sự, @admin
+GET /training-manager/staff/:staffId/classes/:classId/session-allowances  TrainingManagerController.getSessionAllowancesByClass  → *nhân sự, @admin
+GET /training-manager/staff/:staffId/managed-classes  TrainingManagerController.getManagedClasses  → *nhân sự, @admin
+GET /training/tutors  TrainingTutorController.list  → *nhân sự, @admin
+GET /training/tutors/:id  TrainingTutorController.detail  → *nhân sự, @admin
+GET /training/tutors/:id/achievements  TrainingTutorController.achievements  → *nhân sự, @admin
+GET /training/tutors/:id/bonuses  TrainingTutorController.bonuses  → *nhân sự, @admin
+GET /training/tutors/:id/sessions  TrainingTutorController.sessions  → *nhân sự, @admin
+GET /training/tutors/role-candidates  TrainingTutorController.roleCandidates  → *nhân sự, @admin
+GET /unioj-student-sync/status  UniojStudentSyncController.status  → admin, customer_care, sale_customer_care_head, @admin
+GET /unioj-student-sync/username-check  UniojStudentSyncController.checkUsername  → admin, customer_care, sale_customer_care_head, @admin
+GET /unioj/classes-levels  UniojController.getClassesLevels  → *nhân sự, @admin, @student
+GET /unioj/report  UniojController.getReport  → *nhân sự, @admin, @student
+GET /unioj/report/pdf  UniojController.getReportPdf  → *nhân sự, @admin, @student
+GET /users  UserController.getUsers  → admin, @admin
+GET /users/:id  UserController.getUserById  → admin, @admin
+GET /users/me/achievements  MyAchievementController.list  → *nhân sự, @admin
+GET /users/me/entrance-test  UserProfileController.getMyEntranceTest  → *nhân sự, @admin, @student, @guest
+GET /users/me/full  UserProfileController.getFullProfile  → *nhân sự, @admin, @student, @guest
+GET /users/me/sale-student-options  UserProfileController.getMySaleStudentOptions  → *nhân sự, @admin, @student, @guest
+GET /users/me/staff-bonuses  UserProfileController.getMyStaffBonuses  → *nhân sự, @admin, @student, @guest
+GET /users/me/staff-dashboard  UserProfileController.getMyStaffDashboard  → *nhân sự, @admin, @student, @guest
+GET /users/me/staff-dashboard/customer-care-student-changes  UserProfileController.getMyCustomerCareStudentChanges  → *nhân sự, @admin, @student, @guest
+GET /users/me/staff-detail  UserProfileController.getMyStaffDetail  → *nhân sự, @admin, @student, @guest
+GET /users/me/staff-extra-allowances  UserProfileController.getMyStaffExtraAllowances  → *nhân sự, @admin, @student, @guest
+GET /users/me/staff-income-summary  UserProfileController.getMyStaffIncomeSummary  → *nhân sự, @admin, @student, @guest
+GET /users/me/staff-lesson-output-stats  UserProfileController.getMyStaffLessonOutputStats  → *nhân sự, @admin, @student, @guest
+GET /users/me/staff-sessions  UserProfileController.getMyStaffSessions  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-classes  UserProfileController.getMyClasses  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-classes/:classId/assignments/:assignmentId  StudentAttemptController.lobby  → student_profile, @student
+GET /users/me/student-classes/:classId/assignments/:assignmentId/print.pdf  StudentAssignmentExamPrintController.print  → student_profile, @student
+GET /users/me/student-classes/:classId/attempts/:attemptId  StudentAttemptController.get  → student_profile, @student
+GET /users/me/student-classes/:classId/detail  UserProfileController.getMyClassDetail  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-classes/:classId/lessons  UserProfileController.getMyClassLessons  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-classes/:classId/lessons/:lessonId  UserProfileController.getMyClassLesson  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-classes/:classId/lessons/:lessonId/quizzes  UserProfileController.getMyLessonQuizzes  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-classes/:classId/lessons/:lessonId/quizzes/answers  UserProfileController.getMyQuizAnswers  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-classes/:classId/sessions  UserProfileController.getMyClassSessions  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-classes/:classId/surveys  UserProfileController.getMyClassSurveys  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-detail  UserProfileController.getMyStudentDetail  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-exam-schedules  UserProfileController.getMyStudentExamSchedules  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-wallet-history  UserProfileController.getMyStudentWalletHistory  → *nhân sự, @admin, @student, @guest
+GET /users/me/student-wallet-sepay-static-qr  UserProfileController.getMyStudentSePayStaticQr  → *nhân sự, @admin, @student, @guest
+PATCH /admin/calendar/makeup-events/:id  CalendarAdminController.updateMakeupEvent  → admin, @admin
+PATCH /assistant-commission/staff/:assistantStaffId/payment-status/bulk  AssistantCommissionController.bulkUpdatePaymentStatus  → *nhân sự, @admin
+PATCH /audio-assets/:id/limits  AudioAssetController.updateLimits  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+PATCH /bonus  BonusController.updateBonus  → admin, accountant_expense, @admin
+PATCH /cf-problem-tutorial/:contestId/:problemIndex  CfProblemTutorialController.upsertTutorial  → admin, @admin
+PATCH /class  ClassController.updateClass  → admin, @admin
+PATCH /class/:classId/content/:itemId  ClassContentController.updateSchedule  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+PATCH /class/:classId/lessons/:lessonId  ClassLessonController.updateLesson  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+PATCH /class/:id/basic-info  ClassController.updateClassBasicInfo  → admin, training_head, sale_customer_care_head, @admin
+PATCH /class/:id/makeup-events/:eventId  ClassController.updateMakeupEventByClassId  → admin, training_head, sale_customer_care_head, @admin
+PATCH /class/:id/moodle-link  ClassController.updateClassMoodleLink  → admin, training_head, sale_customer_care_head, @admin
+PATCH /class/:id/pricing-mode  ClassController.updateClassPricingMode  → admin, training_head, sale_customer_care_head, @admin
+PATCH /class/:id/schedule  ClassController.updateClassSchedule  → admin, training_head, sale_customer_care_head, @admin
+PATCH /class/:id/student-tuition  ClassController.updateClassStudentTuition  → admin, accountant_income, sale_customer_care_head, @admin
+PATCH /class/:id/students  ClassController.updateClassStudents  → admin, sale_customer_care_head, @admin
+PATCH /class/:id/surveys/:surveyId  ClassController.updateClassSurvey  → admin, @admin
+PATCH /class/:id/teacher-compensation  ClassController.updateClassTeacherCompensation  → admin, accountant_expense, @admin
+PATCH /class/:id/teachers  ClassController.updateClassTeachers  → admin, @admin
+PATCH /class/:id/training-manager  TrainingManagerController.updateClassTrainingManager  → *nhân sự, @admin
+PATCH /class/:id/tuition  ClassController.updateClassTuition  → admin, sale_customer_care_head, @admin
+PATCH /class/:id/unioj-link  ClassController.updateClassUniojLink  → admin, training_head, sale_customer_care_head, @admin
+PATCH /cost  CostController.updateCost  → admin, accountant_expense, @admin
+PATCH /cost/status/bulk  CostController.updateCostStatuses  → admin, accountant_expense, @admin
+PATCH /course/:courseId/exam-library/:lessonId  CourseExamLibraryController.update  → admin, lesson_plan, lesson_plan_head, @admin
+PATCH /course/:courseId/modules/:moduleId  CourseModuleController.updateModule  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+PATCH /course/:courseId/modules/:moduleId/lessons/:lessonId  CourseLessonController.updateLesson  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+PATCH /courses/:id  CourseController.update  → admin, lesson_plan_head, @admin
+PATCH /courses/:id/difficulty-levels/:levelId  CourseController.updateDifficultyLevel  → admin, lesson_plan, lesson_plan_head, @admin
+PATCH /courses/:id/difficulty-levels/reorder  CourseController.reorderDifficultyLevels  → admin, lesson_plan, lesson_plan_head, @admin
+PATCH /customer-care/staff/:staffId/payment-status/bulk  CustomerCareController.bulkUpdateCommissionPaymentStatus  → *nhân sự, @admin
+PATCH /customer-care/staff/:staffId/profit-percent/bulk  CustomerCareController.bulkUpdateProfitPercent  → *nhân sự, @admin
+PATCH /deduction-settings/tax/role-defaults/:id  DeductionSettingsController.updateRoleTaxDeductionRate  → admin, @admin
+PATCH /deduction-settings/tax/staff-overrides/:id  DeductionSettingsController.updateStaffTaxDeductionOverride  → admin, @admin
+PATCH /extra-allowance  ExtraAllowanceController.updateExtraAllowance  → admin, accountant_expense, @admin
+PATCH /extra-allowance/status/bulk  ExtraAllowanceController.updateExtraAllowanceStatuses  → admin, accountant_expense, @admin
+PATCH /lesson-outputs/:id  LessonController.updateOutput  → *nhân sự, @admin
+PATCH /lesson-outputs/payment-status/bulk  LessonController.bulkUpdateOutputPaymentStatus  → *nhân sự, @admin
+PATCH /lesson-plan-team/members/:staffId/roles  LessonPlanTeamController.updateMemberRoles  → *nhân sự
+PATCH /lesson-resources/:id  LessonController.updateResource  → *nhân sự, @admin
+PATCH /lesson-tasks/:id  LessonController.updateTask  → *nhân sự, @admin
+PATCH /lessons/:lessonId/compound-questions/:compoundId  CompoundQuestionController.update  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+PATCH /lessons/:lessonId/questions/:linkId  PracticeLessonQuestionController.updateQuestionLink  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+PATCH /notifications/:id  NotificationController.updateNotificationDraft  → admin, lesson_plan, lesson_plan_head, accountant_income, accountant_expense, communication, technical, training, training_head, sale_customer_care_head, sale, @admin
+PATCH /notifications/feed/:notificationId/read  NotificationController.markFeedNotificationRead  → *nhân sự, @admin
+PATCH /questions/:id  QuestionController.update  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+PATCH /regulations/:id  RegulationController.updateRegulation  → admin, @admin
+PATCH /sale-cs-team/members/:staffId/account-handle  SaleCsTeamController.updateAccountHandle  → *nhân sự
+PATCH /sale-cs-team/members/:staffId/account-status  SaleCsTeamController.updateAccountStatus  → *nhân sự
+PATCH /sale-cs-team/members/:staffId/achievements/:achievementId  SaleCsTeamController.updateAchievement  → *nhân sự
+PATCH /sale-cs-team/members/:staffId/bonuses/:bonusId  SaleCsTeamController.updateBonus  → *nhân sự
+PATCH /sale-cs-team/members/:staffId/professional-profile  SaleCsTeamController.updateProfessionalProfile  → *nhân sự
+PATCH /sale-cs-team/members/:staffId/roles  SaleCsTeamController.updateRoles  → *nhân sự
+PATCH /sessions/missed-teaching-explanations/:id  SessionController.updateMissedTeachingExplanation  → admin, training_head, sale_customer_care_head, @admin
+PATCH /sessions/payment-status/bulk  SessionController.updateSessionPaymentStatuses  → admin, accountant_expense, @admin
+PATCH /shared-materials/:id  SharedMaterialController.update  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+PATCH /staff  StaffController.updateStaff  → admin, @admin
+PATCH /staff-ops/classes/:classId/assignments/:assignmentId/grading-queue/:attemptAnswerId  StaffAttemptGradingController.grade  → *nhân sự, @admin
+PATCH /staff-ops/classes/:id/makeup-events/:eventId  StaffOpsClassController.updateMakeupEventByClassId  → *nhân sự, @admin
+PATCH /staff-ops/classes/:id/schedule  StaffOpsClassController.updateClassSchedule  → *nhân sự, @admin
+PATCH /staff-ops/classes/:id/surveys/:surveyId  StaffOpsClassController.updateClassSurvey  → *nhân sự, @admin
+PATCH /staff-ops/classes/:id/teacher-pay  StaffOpsClassController.updateClassTeacherPay  → *nhân sự, @admin
+PATCH /staff-ops/missed-teaching-explanations/:id  StaffOpsSessionController.updateMissedTeachingExplanation  → *nhân sự, @admin
+PATCH /staff-ops/sessions/:id/training-head  StaffOpsSessionController.updateSessionAsTrainingHead  → *nhân sự, @admin
+PATCH /staff/:id/class-teachers/:classId/operating-deduction  StaffController.patchStaffClassTeacherOperatingDeduction  → admin, accountant_expense, @admin
+PATCH /staff/:id/fixed-salary-payables/:payableId  StaffController.updateStaffFixedSalaryPayable  → admin, accountant_expense, @admin
+PATCH /staff/:id/payment-status/pay-all  StaffController.payAllStaffPayments  → admin, accountant_expense, @admin
+PATCH /staff/:id/payment-status/pay-deposit  StaffController.payStaffDepositSessions  → admin, accountant_expense, @admin
+PATCH /staff/:id/payment-status/pay-selected  StaffController.paySelectedStaffPayments  → admin, accountant_expense, @admin
+PATCH /staff/:id/status  StaffController.updateStaffStatus  → admin, @admin
+PATCH /staff/:id/training-roles  StaffController.updateStaffTrainingRoles  → *nhân sự
+PATCH /staff/:id/with-fixed-salary-overrides  StaffController.updateStaffWithFixedSalaryOverrides  → admin, @admin
+PATCH /staff/:staffId/achievements/:achievementId  StaffAchievementController.update  → admin, @admin
+PATCH /student/:id  StudentController.updateStudentById  → admin, customer_care, sale_customer_care_head, @admin
+PATCH /student/:id/classes  StudentController.updateStudentClasses  → admin, sale_customer_care_head, @admin
+PATCH /student/:id/email-verified  StudentController.setStudentEmailVerified  → admin, customer_care, sale_customer_care_head, @admin
+PATCH /student/:id/status  StudentController.updateStudentStatus  → admin, customer_care, sale_customer_care_head, @admin
+PATCH /student/:studentId/achievements/:achievementId  StudentAchievementController.update  → admin, customer_care, sale_customer_care_head, @admin
+PATCH /student/:studentId/gallery/:itemId  StudentGalleryController.update  → admin, customer_care, sale_customer_care_head, @admin
+PATCH /student/update-student  StudentController.updateStudent  → admin, customer_care, sale_customer_care_head, @admin
+PATCH /student/update-student-account-balance  StudentController.updateStudentAccountBalance  → admin, sale_customer_care_head, @admin
+PATCH /surveys/:id  SurveysController.updateSurvey  → admin, lesson_plan, lesson_plan_head, @admin
+PATCH /surveys/round  SurveysController.setRound  → admin, lesson_plan, lesson_plan_head, @admin
+PATCH /training-manager/staff/:staffId/payment-status/bulk  TrainingManagerController.bulkUpdatePaymentStatus  → *nhân sự, @admin
+PATCH /training-manager/staff/:staffId/sessions/:sessionId/rate  TrainingManagerController.updateSessionRatePercent  → *nhân sự, @admin
+PATCH /training/tutors/:id/account-handle  TrainingTutorController.updateAccountHandle  → *nhân sự, @admin
+PATCH /training/tutors/:id/account-status  TrainingTutorController.updateAccountStatus  → *nhân sự, @admin
+PATCH /training/tutors/:id/achievements/:achievementId  TrainingTutorController.updateAchievement  → *nhân sự, @admin
+PATCH /training/tutors/:id/bonuses/:bonusId  TrainingTutorController.updateBonus  → *nhân sự, @admin
+PATCH /training/tutors/:id/professional-profile  TrainingTutorController.updateProfessionalProfile  → *nhân sự, @admin
+PATCH /training/tutors/:id/status  TrainingTutorController.updateStatus  → *nhân sự, @admin
+PATCH /users  UserController.updateUser  → admin, @admin
+PATCH /users/:id/account-handle  UserController.setUserAccountHandle  → admin, sale_customer_care_head, @admin
+PATCH /users/:id/password  UserController.setUserPassword  → admin, sale_customer_care_head, @admin
+PATCH /users/me  UserProfileController.updateMyProfile  → *nhân sự, @admin, @student, @guest
+PATCH /users/me/achievements/:achievementId  MyAchievementController.update  → *nhân sự, @admin
+PATCH /users/me/staff  UserProfileController.updateMyStaffProfile  → *nhân sự, @admin, @student, @guest
+PATCH /users/me/staff-bonuses  UserProfileController.updateMyStaffBonus  → *nhân sự, @admin, @student, @guest
+PATCH /users/me/staff-extra-allowances  UserProfileController.updateMyStaffExtraAllowance  → *nhân sự, @admin, @student, @guest
+PATCH /users/me/student  UserProfileController.updateMyStudentProfile  → *nhân sự, @admin, @student, @guest
+PATCH /users/me/student-account-balance  UserProfileController.updateMyStudentAccountBalance  → *nhân sự, @admin, @student, @guest
+PATCH /users/me/student-classes/:classId/attempts/:attemptId/answers  StudentAttemptController.saveAnswers  → student_profile, @student
+POST /admin/calendar/makeup-events  CalendarAdminController.createMakeupEvent  → admin, @admin
+POST /audio-assets  AudioAssetController.upload  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+POST /auth/admin/students/:id/force-logout  AuthController.forceLogoutStudent  → *nhân sự, @admin
+POST /auth/change-password  AuthController.changePassword  → *nhân sự, @admin, @student, @guest
+POST /auth/data-consent/accept  AuthController.acceptDataConsent  → public
+POST /auth/forgot-password  AuthController.forgotPassword  → public
+POST /auth/login  AuthController.login  → public
+POST /auth/logout  AuthController.logout  → public
+POST /auth/refresh  AuthController.refresh  → public
+POST /auth/register  AuthController.register  → public
+POST /auth/resend-verification  AuthController.resendVerification  → public
+POST /auth/reset-password  AuthController.resetPassword  → public
+POST /auth/setup-password  AuthController.setupPassword  → *nhân sự, @admin, @student, @guest
+POST /auth/student/activate  AuthController.studentActivate  → public
+POST /auth/student/login  AuthController.studentLogin  → public
+POST /auth/student/login/poll  AuthController.studentLoginPoll  → public
+POST /auth/student/logout  AuthController.studentLogout  → public
+POST /bonus  BonusController.createBonus  → admin, accountant_expense, @admin
+POST /class  ClassController.createClass  → admin, training_head, sale_customer_care_head, @admin
+POST /class/:classId/content  ClassContentController.create  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+POST /class/:classId/content/:itemId/remove  ClassContentController.remove  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+POST /class/:classId/content/:itemId/restore  ClassContentController.restore  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+POST /class/:classId/content/reorder  ClassContentController.reorder  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+POST /class/:classId/lessons  ClassLessonController.createLesson  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+POST /class/:classId/lessons/reorder  ClassLessonController.reorderLessons  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+POST /class/:classId/modules  ClassCourseModuleController.add  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+POST /class/:id/cover-image  ClassCoverController.uploadCover  → *nhân sự, @admin
+POST /class/:id/end  ClassController.endClass  → admin, training_head, sale_customer_care_head, @admin
+POST /class/:id/makeup-events  ClassController.createMakeupEventByClassId  → admin, training_head, sale_customer_care_head, @admin
+POST /class/:id/makeup-events/:eventId/google-calendar/resync  ClassController.resyncClassMakeupGoogleCalendar  → admin, training_head, sale_customer_care_head, @admin
+POST /class/:id/schedule/google-calendar/resync  ClassController.resyncClassScheduleGoogleCalendar  → admin, training_head, sale_customer_care_head, @admin
+POST /class/:id/surveys  ClassController.createClassSurvey  → admin, @admin
+POST /class/:id/teachers/:teacherId/stop-teaching  ClassController.stopClassTeacher  → admin, @admin
+POST /cost  CostController.createCost  → admin, accountant_expense, @admin
+POST /course/:courseId/exam-library  CourseExamLibraryController.create  → admin, lesson_plan, lesson_plan_head, @admin
+POST /course/:courseId/exam-library/reorder  CourseExamLibraryController.reorder  → admin, lesson_plan, lesson_plan_head, @admin
+POST /course/:courseId/modules  CourseModuleController.createModule  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+POST /course/:courseId/modules/:moduleId/lessons  CourseLessonController.createLesson  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+POST /course/:courseId/modules/:moduleId/lessons/reorder  CourseLessonController.reorderLessons  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+POST /course/:courseId/modules/reorder  CourseModuleController.reorderModules  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+POST /courses  CourseController.create  → admin, lesson_plan_head, @admin
+POST /courses/:id/difficulty-levels  CourseController.createDifficultyLevel  → admin, lesson_plan, lesson_plan_head, @admin
+POST /deduction-settings/tax/role-defaults  DeductionSettingsController.appendRoleTaxDeductionRate  → admin, @admin
+POST /deduction-settings/tax/staff-overrides  DeductionSettingsController.appendStaffTaxDeductionOverride  → admin, @admin
+POST /deduction-settings/tax/staff-overrides/bulk-upsert  DeductionSettingsController.bulkUpsertStaffTaxDeductionOverrides  → admin, @admin
+POST /extra-allowance  ExtraAllowanceController.createExtraAllowance  → admin, accountant_expense, @admin
+POST /fixed-salary-settings/close-month  FixedSalarySettingsController.closeCurrentMonth  → admin, @admin
+POST /lesson-outputs  LessonController.createOutput  → *nhân sự, @admin
+POST /lesson-resources  LessonController.createResource  → *nhân sự, @admin
+POST /lesson-task-progress-reports/tasks/:taskId  LessonTaskProgressReportController.submit  → *nhân sự, @admin
+POST /lesson-tasks  LessonController.createTask  → *nhân sự, @admin
+POST /lessons/:lessonId/compound-questions  CompoundQuestionController.create  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+POST /lessons/:lessonId/questions  PracticeLessonQuestionController.addQuestion  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+POST /lessons/:lessonId/questions/reorder  PracticeLessonQuestionController.reorderQuestions  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+POST /lessons/:lessonId/questions/sets  PracticeLessonQuestionController.addSet  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+POST /lessons/:lessonId/quizzes  LessonQuizController.linkQuizQuestions  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+POST /lessons/:lessonId/quizzes/sets  LessonQuizController.addSetToQuiz  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+POST /notifications  NotificationController.createNotificationDraft  → admin, lesson_plan, lesson_plan_head, accountant_income, accountant_expense, communication, technical, training, training_head, sale_customer_care_head, sale, @admin
+POST /notifications/:id/push  NotificationController.pushNotification  → admin, lesson_plan, lesson_plan_head, accountant_income, accountant_expense, communication, technical, training, training_head, sale_customer_care_head, sale, @admin
+POST /protected-videos/retry  ProtectedVideoController.retry  → admin, teacher, lesson_plan, lesson_plan_head, training, training_head, @admin
+POST /question-images  QuestionImageController.upload  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+POST /questions  QuestionController.create  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+POST /questions/bulk  QuestionController.bulkCreate  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+POST /regulations  RegulationController.createRegulation  → admin, @admin
+POST /sale-cs-team/members/:staffId/achievements  SaleCsTeamController.createAchievement  → *nhân sự
+POST /sale-cs-team/members/:staffId/achievements/:achievementId/image  SaleCsTeamController.uploadAchievementImage  → *nhân sự
+POST /sale-cs-team/members/:staffId/avatar  SaleCsTeamController.uploadAvatar  → *nhân sự
+POST /sale-cs-team/members/:staffId/bonuses  SaleCsTeamController.createBonus  → *nhân sự
+POST /sessions  SessionController.createSession  → admin, @admin
+POST /sessions/class/:classId/missed-teaching-explanations  SessionController.createMissedTeachingExplanationByClassId  → admin, training_head, sale_customer_care_head, @admin
+POST /shared-materials  SharedMaterialController.create  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+POST /shared-materials/:id/questions  SharedMaterialController.createQuestion  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+POST /shared-materials/:id/questions/:questionId  SharedMaterialController.moveQuestionIn  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+POST /staff  StaffController.createStaff  → admin, @admin
+POST /staff-ops/classes  StaffOpsClassController.createClass  → *nhân sự, @admin
+POST /staff-ops/classes/:classId/missed-teaching-explanations  StaffOpsSessionController.createMissedTeachingExplanationByClassId  → *nhân sự, @admin
+POST /staff-ops/classes/:classId/sessions  StaffOpsSessionController.createSession  → *nhân sự, @admin
+POST /staff-ops/classes/:id/makeup-events  StaffOpsClassController.createMakeupEventByClassId  → *nhân sự, @admin
+POST /staff-ops/classes/:id/makeup-events/:eventId/google-calendar/resync  StaffOpsClassController.resyncClassMakeupGoogleCalendar  → *nhân sự, @admin
+POST /staff-ops/classes/:id/makeup-sessions  StaffOpsMakeupSessionController.createMakeupSession  → *nhân sự, @admin
+POST /staff-ops/classes/:id/schedule/google-calendar/resync  StaffOpsClassController.resyncClassScheduleGoogleCalendar  → *nhân sự, @admin
+POST /staff-ops/classes/:id/surveys  StaffOpsClassController.createClassSurvey  → *nhân sự, @admin
+POST /staff-ops/classes/:id/teachers  StaffOpsClassController.addClassTeacher  → *nhân sự, @admin
+POST /staff-ops/classes/:id/teachers/:teacherId/stop-teaching  StaffOpsClassController.stopClassTeacher  → *nhân sự, @admin
+POST /staff/:id/regenerate-meet-link  StaffController.regenerateMeetLink  → *nhân sự, @admin
+POST /staff/:id/trial-teaching-warnings/:classId/dismiss  StaffController.dismissTrialTeachingWarning  → admin, accountant_expense, @admin
+POST /staff/:staffId/achievements  StaffAchievementController.create  → admin, @admin
+POST /staff/:staffId/achievements/:achievementId/image  StaffAchievementController.uploadImage  → admin, @admin
+POST /student  StudentController.createStudent  → admin, sale_customer_care_head, @admin
+POST /student/:id/avatar  StudentController.uploadStudentAvatar  → admin, customer_care, sale_customer_care_head, @admin
+POST /student/:id/moodle-account  StudentController.createMoodleAccount  → admin, customer_care, sale_customer_care_head, @admin
+POST /student/:id/moodle-link  StudentController.linkMoodleAccount  → admin, customer_care, sale_customer_care_head, @admin
+POST /student/:id/unioj-account  StudentController.createUniojAccount  → admin, customer_care, sale_customer_care_head, @admin
+POST /student/:id/unioj-link  StudentController.linkUniojAccount  → admin, customer_care, sale_customer_care_head, @admin
+POST /student/:id/wallet-direct-topup-requests  StudentController.createStudentWalletDirectTopUpRequest  → admin, customer_care, sale_customer_care_head, @admin
+POST /student/:id/wallet-sepay-topup-order  StudentController.createStudentSePayTopUpOrder  → admin, customer_care, sale_customer_care_head, @admin
+POST /student/:studentId/achievements  StudentAchievementController.create  → admin, customer_care, sale_customer_care_head, @admin
+POST /student/:studentId/achievements/:achievementId/image  StudentAchievementController.uploadImage  → admin, customer_care, sale_customer_care_head, @admin
+POST /student/:studentId/gallery  StudentGalleryController.create  → admin, customer_care, sale_customer_care_head, @admin
+POST /student/:studentId/gallery/:itemId/image  StudentGalleryController.uploadImage  → admin, customer_care, sale_customer_care_head, @admin
+POST /student/unioj-link/backfill  StudentController.backfillUniojLinks  → admin, @admin
+POST /student/wallet-direct-topup-approval/confirm  StudentController.confirmStudentWalletDirectTopUpApproval  → public
+POST /student/wallet-direct-topup-requests/:requestId/approve  StudentController.approveStudentWalletDirectTopUpRequestFromQueue  → admin, sale_customer_care_head, @admin
+POST /survey-deadline-extensions  SurveyDeadlineExtensionController.create  → *nhân sự, @admin
+POST /survey-deadline-extensions/:id/approve  SurveyDeadlineExtensionController.approve  → *nhân sự, @admin
+POST /survey-deadline-extensions/:id/cancel  SurveyDeadlineExtensionController.cancel  → *nhân sự, @admin
+POST /survey-deadline-extensions/:id/reject  SurveyDeadlineExtensionController.reject  → *nhân sự, @admin
+POST /survey-warnings/accountant-warnings/dismiss  SurveyWarningsController.dismissWarning  → *nhân sự, @admin
+POST /surveys  SurveysController.createSurvey  → admin, lesson_plan, lesson_plan_head, @admin
+POST /training/tutors/:id/achievements  TrainingTutorController.createAchievement  → *nhân sự, @admin
+POST /training/tutors/:id/achievements/:achievementId/image  TrainingTutorController.uploadAchievementImage  → *nhân sự, @admin
+POST /training/tutors/:id/avatar  TrainingTutorController.uploadAvatar  → *nhân sự, @admin
+POST /training/tutors/:id/bonuses  TrainingTutorController.createBonus  → *nhân sự, @admin
+POST /users  UserController.createUser  → admin, @admin
+POST /users/me/achievements  MyAchievementController.create  → *nhân sự, @admin
+POST /users/me/achievements/:achievementId/image  MyAchievementController.uploadImage  → *nhân sự, @admin
+POST /users/me/avatar  UserProfileController.uploadMyAvatar  → *nhân sự, @admin, @student, @guest
+POST /users/me/staff-bonuses  UserProfileController.createMyStaffBonus  → *nhân sự, @admin, @student, @guest
+POST /users/me/staff-extra-allowances  UserProfileController.createMyStaffExtraAllowance  → *nhân sự, @admin, @student, @guest
+POST /users/me/student-classes/:classId/assignments/:assignmentId/attempts  StudentAttemptController.start  → student_profile, @student
+POST /users/me/student-classes/:classId/attempts/:attemptId/audio/:audioId/play  StudentAttemptController.playAudio  → student_profile, @student
+POST /users/me/student-classes/:classId/attempts/:attemptId/submit  StudentAttemptController.submit  → student_profile, @student
+POST /users/me/student-classes/:classId/lessons/:lessonId/quizzes/answers  UserProfileController.submitQuizAnswers  → *nhân sự, @admin, @student, @guest
+POST /users/me/student-classes/:classId/lessons/:lessonId/view  UserProfileController.recordMyTheoryLessonView  → *nhân sự, @admin, @student, @guest
+POST /users/me/student-wallet-sepay-topup-order  UserProfileController.createMyStudentSePayTopUpOrder  → *nhân sự, @admin, @student, @guest
+POST /users/staff  UserController.createStaffUser  → admin, lesson_plan_head, training_head, sale_customer_care_head, @admin
+POST /users/student  UserController.createStudentUser  → admin, customer_care, sale_customer_care_head, @admin
+POST /webhook/sepay  SePayWebhookController.receiveWebhook  → public
+PUT /admin/calendar/classes/:classId/schedule  CalendarAdminController.updateClassSchedulePattern  → admin, @admin
+PUT /class/:classId/modules/order  ClassCourseModuleController.reorder  → admin, teacher, training, training_head, sale_customer_care_head, @admin
+PUT /courses/:id/lesson-plan-members  CourseController.assignLessonPlanMembers  → admin, lesson_plan_head, @admin
+PUT /fixed-salary-settings/role-defaults  FixedSalarySettingsController.upsertRoleDefaults  → admin, @admin
+PUT /fixed-salary-settings/role-operating-rates  FixedSalarySettingsController.upsertRoleOperatingRates  → admin, @admin
+PUT /fixed-salary-settings/staff-overrides/amount  FixedSalarySettingsController.upsertStaffAmountOverride  → admin, @admin
+PUT /fixed-salary-settings/staff-overrides/operating-rate  FixedSalarySettingsController.upsertStaffOperatingRateOverride  → admin, @admin
+PUT /lessons/:lessonId/layout  CompoundQuestionController.setLayout  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+PUT /lessons/:lessonId/questions/scoring  PracticeLessonQuestionController.updateScoring  → admin, teacher, lesson_plan, lesson_plan_head, @admin
+PUT /sale-cs-team/members/:staffId/achievements/:achievementId/highlight  SaleCsTeamController.setHighlightAchievement  → *nhân sự
+PUT /sale-cs-team/members/:staffId/achievements/reorder  SaleCsTeamController.reorderAchievements  → *nhân sự
+PUT /sessions/:id  SessionController.updateSession  → admin, accountant_expense, @admin
+PUT /shared-materials/:id/question-order  SharedMaterialController.reorderQuestions  → admin, teacher, lesson_plan, lesson_plan_head, training_head, @admin
+PUT /staff-ops/sessions/:id  StaffOpsSessionController.updateSession  → *nhân sự, @admin
+PUT /staff/:staffId/achievements/:achievementId/highlight  StaffAchievementController.setHighlight  → admin, @admin
+PUT /staff/:staffId/achievements/reorder  StaffAchievementController.reorder  → admin, @admin
+PUT /student/:id/exam-schedules  StudentController.updateStudentExamSchedules  → admin, customer_care, sale_customer_care_head, @admin
+PUT /student/:id/unioj-link  StudentController.changeUniojAccount  → admin, customer_care, sale_customer_care_head, @admin
+PUT /student/:studentId/achievements/reorder  StudentAchievementController.reorder  → admin, customer_care, sale_customer_care_head, @admin
+PUT /student/:studentId/gallery/reorder  StudentGalleryController.reorder  → admin, customer_care, sale_customer_care_head, @admin
+PUT /training/tutors/:id/achievements/:achievementId/highlight  TrainingTutorController.setHighlightAchievement  → *nhân sự, @admin
+PUT /training/tutors/:id/achievements/reorder  TrainingTutorController.reorderAchievements  → *nhân sự, @admin
+PUT /users/me/achievements/:achievementId/highlight  MyAchievementController.setHighlight  → *nhân sự, @admin
+PUT /users/me/achievements/reorder  MyAchievementController.reorder  → *nhân sự, @admin
+PUT /users/me/student-exam-schedules  UserProfileController.updateMyStudentExamSchedules  → *nhân sự, @admin, @student, @guest"
+`;

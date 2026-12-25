@@ -303,7 +303,7 @@ export class AdminCreateStaffUserDto extends OmitType(CreateStaffDto, [
     enum: StaffRole,
     isArray: true,
     description:
-      'Ít nhất 1 role. Role trưởng không gán được Admin / role trưởng (#265).',
+      'Ít nhất 1 role. Role trưởng chỉ gán role của đội mình (12/2026): Trưởng phòng Sale & CSKH → sale, customer_care; Trưởng ban Đào tạo → teacher, lesson_plan, training; Trưởng ban Chuyên môn → lesson_plan (nhiều role trưởng → hợp).',
   })
   @IsArray()
   @ArrayMinSize(1)

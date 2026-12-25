@@ -19,7 +19,7 @@ export function resolveClassStudentCaretakerHref(options: {
     return null;
   }
 
-  if (options.access.isAdmin || options.access.isAccountantExpense) {
+  if (options.access.isAdmin) {
     return buildStaffRoleDetailHref(
       options.routeBase,
       "customer_care",
@@ -27,10 +27,9 @@ export function resolveClassStudentCaretakerHref(options: {
     );
   }
 
-  // #267: admin shell chặn Trưởng phòng Sale & CSKH khỏi
-  // `/admin/customer_care_detail/*` (gate đẩy về `/admin/students`). Trang chi
-  // tiết CSKH của Trưởng phòng nằm ở staff shell (#271).
-  if (options.access.isAssistant) {
+  // 25/12/2026 (mục 28): `/admin/*` chỉ dành cho Admin → mọi role khác luôn
+  // sang trang chi tiết CSKH ở staff shell (#271), bất kể shell đang mở.
+  if (options.access.isAccountantExpense || options.access.isAssistant) {
     return buildStaffRoleDetailHref("/staff", "customer_care", caretakerId);
   }
 
@@ -40,9 +39,7 @@ export function resolveClassStudentCaretakerHref(options: {
     viewerStaffId &&
     viewerStaffId === caretakerId
   ) {
-    return options.routeBase === "/staff"
-      ? "/staff/customer-care-detail"
-      : buildStaffRoleDetailHref(options.routeBase, "customer_care", caretakerId);
+    return "/staff/customer-care-detail";
   }
 
   return null;
@@ -75,10 +72,8 @@ export function resolveClassTeacherHref(options: {
     // Admin luôn vào được admin shell, kể cả khi đang mở lớp từ staff shell.
     return `/admin${path}`;
   }
-  if (options.access.isAccountantExpense) {
-    return `${options.routeBase}${path}`;
-  }
-  if (options.viewerIsTrainingHead) {
+  // 25/12/2026 (mục 28): non-admin không còn vào `/admin/*`.
+  if (options.access.isAccountantExpense || options.viewerIsTrainingHead) {
     return `/staff${path}`;
   }
   return null;

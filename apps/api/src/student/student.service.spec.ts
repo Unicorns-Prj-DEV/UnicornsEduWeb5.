@@ -209,6 +209,7 @@ describe('StudentService', () => {
         createdAt: new Date('2026-03-20T10:00:00.000Z'),
         updatedAt: new Date('2026-03-21T10:00:00.000Z'),
         studentClasses: [],
+        customerCareServices: { staffId: 'staff-cskh-1' },
       },
     ]);
     mockPrisma.walletTransactionsHistory.groupBy.mockResolvedValue([
@@ -225,6 +226,8 @@ describe('StudentService', () => {
           id: 'student-1',
           recentTopUpTotalLast21Days: 299_000,
           recentTopUpMeetsThreshold: false,
+          // Chỉ ID người chăm sóc để FE gate nút CSKH theo từng dòng.
+          customerCareStaffId: 'staff-cskh-1',
         }),
       ],
       meta: { total: 1, page: 1, limit: 20 },
@@ -2156,6 +2159,226 @@ describe('StudentService', () => {
 
       expect(mockPrisma.user.update).not.toHaveBeenCalled();
       expect(authIdentityCacheService.invalidateUser).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('24/12/2026 phạm vi xem / sửa học sinh theo role', () => {
+    const staffActor = {
+      userId: 'staff-user-1',
+      userEmail: 'staff@example.com',
+      roleType: UserRole.staff,
+    };
+    const minimalStudentRow = {
+      id: 'student-1',
+      fullName: 'Nguyen Van A',
+      status: StudentStatus.active,
+      accountBalance: 0,
+      createdAt: new Date('2026-03-20T10:00:00.000Z'),
+      updatedAt: new Date('2026-03-21T10:00:00.000Z'),
+      customerCareServices: null,
+      studentClasses: [],
+    };
+
+    it('staff mang role admin xem mọi học sinh (không tra CSKH)', async () => {
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-admin-1',
+        roles: [StaffRole.admin],
+      });
+      mockPrisma.studentInfo.findUnique.mockResolvedValue(minimalStudentRow);
+
+      await expect(
+        service.getStudentById('student-1', {
+          userId: 'staff-user-1',
+          roleType: UserRole.staff,
+        }),
+      ).resolves.toMatchObject({ id: 'student-1' });
+      expect(mockPrisma.customerCareService.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('staff mang role admin sửa mọi học sinh', async () => {
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-admin-1',
+        roles: [StaffRole.admin],
+      });
+      mockPrisma.studentInfo.findUnique.mockResolvedValue({
+        userId: 'student-user-1',
+        user: { emailVerified: false },
+      });
+
+      await service.setStudentEmailVerified('student-1', true, staffActor);
+
+      expect(mockPrisma.customerCareService.findUnique).not.toHaveBeenCalled();
+      expect(mockPrisma.user.update).toHaveBeenCalled();
+    });
+
+    it('Kế toán thu chỉ xem: sửa hồ sơ → 403', async () => {
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-acc-1',
+        roles: [StaffRole.accountant_income],
+      });
+      // Học sinh có thật → trong phạm vi xem của Kế toán thu → 403 có lý do.
+      mockPrisma.studentInfo.findUnique.mockResolvedValue({ id: 'student-1' });
+
+      await expect(
+        service.setStudentEmailVerified('student-1', true, staffActor),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('kiêm CSKH + Kế toán thu: xem mọi học sinh nhưng sửa học sinh của CSKH khác → 403 có lý do', async () => {
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-care-1',
+        roles: [StaffRole.customer_care, StaffRole.accountant_income],
+      });
+      mockPrisma.customerCareService.findUnique.mockResolvedValue({
+        staffId: 'staff-care-2',
+      });
+      mockPrisma.studentInfo.findUnique.mockResolvedValue(minimalStudentRow);
+
+      await expect(
+        service.getStudentById('student-1', {
+          userId: 'staff-user-1',
+          roleType: UserRole.staff,
+        }),
+      ).resolves.toMatchObject({ id: 'student-1' });
+
+      await expect(
+        service.setStudentEmailVerified('student-1', true, staffActor),
+      ).rejects.toThrow(
+        'Bạn chỉ xem được học sinh này; chỉ sửa được học sinh bạn đang chăm sóc.',
+      );
+      await expect(
+        service.updateStudentStatus(
+          'student-1',
+          { status: StudentStatus.inactive, reason: 'x' } as never,
+          staffActor,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('kiêm CSKH + Kế toán thu vẫn sửa được học sinh mình chăm sóc', async () => {
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-care-1',
+        roles: [StaffRole.customer_care, StaffRole.accountant_income],
+      });
+      mockPrisma.customerCareService.findUnique.mockResolvedValue({
+        staffId: 'staff-care-1',
+      });
+      mockPrisma.studentInfo.findUnique.mockResolvedValue({
+        userId: 'student-user-1',
+        user: { emailVerified: false },
+      });
+
+      await service.setStudentEmailVerified('student-1', true, staffActor);
+
+      expect(mockPrisma.user.update).toHaveBeenCalled();
+    });
+
+    it('CSKH xoá avatar học sinh của CSKH khác → 404, không xoá file, không trả hồ sơ', async () => {
+      const { removeStorageObjects } = jest.requireMock<{
+        removeStorageObjects: jest.Mock;
+      }>('src/storage/supabase-storage');
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-care-1',
+        roles: [StaffRole.customer_care],
+      });
+      mockPrisma.customerCareService.findUnique.mockResolvedValue({
+        staffId: 'staff-care-2',
+      });
+
+      await expect(
+        service.deleteStudentAvatar('student-1', staffActor),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockPrisma.studentInfo.findUnique).not.toHaveBeenCalled();
+      expect(removeStorageObjects).not.toHaveBeenCalled();
+    });
+
+    it('CSKH tải avatar cho học sinh của CSKH khác → 404 trước khi upload', async () => {
+      const { uploadStorageObject } = jest.requireMock<{
+        uploadStorageObject: jest.Mock;
+      }>('src/storage/supabase-storage');
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-care-1',
+        roles: [StaffRole.customer_care],
+      });
+      mockPrisma.customerCareService.findUnique.mockResolvedValue({
+        staffId: 'staff-care-2',
+      });
+
+      await expect(
+        service.uploadStudentAvatar(
+          'student-1',
+          {
+            buffer: Buffer.from('img'),
+            mimetype: 'image/png',
+            size: 3,
+          } as never,
+          staffActor,
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(uploadStorageObject).not.toHaveBeenCalled();
+    });
+
+    it('Kế toán thu không đổi avatar (403)', async () => {
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-acc-1',
+        roles: [StaffRole.accountant_income],
+      });
+      mockPrisma.studentInfo.findUnique.mockResolvedValue({ id: 'student-1' });
+
+      await expect(
+        service.deleteStudentAvatar('student-1', staffActor),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('CSKH xoá avatar (chưa có ảnh) học sinh của mình → trả hồ sơ theo phạm vi', async () => {
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-care-1',
+        roles: [StaffRole.customer_care],
+      });
+      mockPrisma.customerCareService.findUnique.mockResolvedValue({
+        staffId: 'staff-care-1',
+      });
+      mockPrisma.studentInfo.findUnique
+        .mockResolvedValueOnce({
+          id: 'student-1',
+          userId: 'student-user-1',
+          user: {
+            id: 'student-user-1',
+            avatarPath: null,
+            avatarWatermarkedPath: null,
+          },
+        })
+        .mockResolvedValueOnce(minimalStudentRow);
+
+      await expect(
+        service.deleteStudentAvatar('student-1', staffActor),
+      ).resolves.toMatchObject({ id: 'student-1' });
+      // Một lần cho phạm vi sửa, một lần cho phạm vi xem của response.
+      expect(mockPrisma.customerCareService.findUnique).toHaveBeenCalledTimes(
+        2,
+      );
+    });
+
+    it('staff mang role admin tạo được QR/yêu cầu nạp ví cho mọi học sinh', async () => {
+      mockPrisma.staffInfo.findUnique.mockResolvedValue({
+        id: 'staff-admin-1',
+        roles: [StaffRole.admin],
+      });
+      const resolver = (
+        service as unknown as {
+          resolveWalletTopUpCreator: (
+            studentId: string,
+            actor: typeof staffActor,
+          ) => Promise<{ staffRoles: StaffRole[] }>;
+        }
+      ).resolveWalletTopUpCreator.bind(service);
+
+      await expect(resolver('student-1', staffActor)).resolves.toEqual({
+        staffRoles: [StaffRole.admin],
+      });
+      expect(mockPrisma.customerCareService.findUnique).not.toHaveBeenCalled();
     });
   });
 

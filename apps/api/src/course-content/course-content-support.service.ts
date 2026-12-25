@@ -12,7 +12,12 @@ import { ProtectedVideoService } from 'src/protected-video/protected-video.servi
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ActionHistoryService } from 'src/action-history/action-history.service';
 import { CourseAccessService } from 'src/class/course-access.service';
-import { hasTrainingAccess } from 'src/common/training-access';
+import {
+  assertClassContentManage,
+  assertClassContentView,
+  resolveClassContentAccessLevel,
+  type ClassContentAccessLevel,
+} from 'src/common/class-content-access';
 import type { Prisma } from '../../generated/client';
 import {
   ClassContentRemovalImpactDto,
@@ -150,7 +155,7 @@ export class CourseContentSupportService {
     owner: { courseId: string | null; classId: string | null },
   ): Promise<void> {
     if (owner.classId) {
-      await this.validateStaffClassAccess(owner.classId, actor);
+      await this.assertClassContentManage(owner.classId, actor);
       return;
     }
     if (owner.courseId) {
@@ -175,40 +180,41 @@ export class CourseContentSupportService {
     }
   }
 
-  protected async validateStaffClassAccess(
+  /**
+   * Cấp quyền nội dung lớp (`src/common/class-content-access.ts`, 24/12/2026):
+   * `manage` = Admin, gia sư active của lớp, Quản lý lớp, Trưởng ban Đào tạo
+   * (mọi lớp); `view` = Trưởng phòng Sale & CSKH (mọi lớp); còn lại `none`.
+   */
+  protected resolveClassContentAccessLevel(
+    classId: string,
+    actor: ActionHistoryActor,
+  ): Promise<ClassContentAccessLevel> {
+    return resolveClassContentAccessLevel(this.prisma, classId, actor);
+  }
+
+  /**
+   * Route đọc nội dung lớp: ngoài phạm vi xem → 404 «Class not found»; gia sư
+   * đã nghỉ dạy lớp (không role nào khác cho xem) → 403 lý do nghỉ dạy. Trả cấp
+   * quyền để caller khỏi truy vấn lại.
+   */
+  protected assertClassContentView(
+    classId: string,
+    actor: ActionHistoryActor,
+  ): Promise<ClassContentAccessLevel> {
+    return assertClassContentView(this.prisma, classId, actor);
+  }
+
+  /**
+   * Route sửa nội dung lớp: ngoài phạm vi xem → 404; Trưởng phòng (chỉ xem) →
+   * 403 kèm lý do. Trước 24/12/2026 là `validateStaffClassAccess` (một check
+   * chung cho đọc + ghi, không có Trưởng ban / Trưởng phòng, trả 403 cho mọi
+   * người ngoài phạm vi).
+   */
+  protected async assertClassContentManage(
     classId: string,
     actor: ActionHistoryActor,
   ): Promise<void> {
-    if (actor.roleType === UserRole.admin) return;
-
-    const staffInfo = await this.prisma.staffInfo.findFirst({
-      where: { userId: actor.userId },
-    });
-    if (!staffInfo) {
-      throw new ForbiddenException('Staff profile not found');
-    }
-
-    const isTeacher = await this.prisma.classTeacher.findFirst({
-      where: { classId, teacherId: staffInfo.id, status: 'active' },
-      select: { teacherId: true },
-    });
-    if (isTeacher) return;
-
-    // 16/12/2026: Quản lý lớp (Ban Đào tạo được giao lớp) quản lý nội dung lớp
-    // như gia sư — cùng phạm vi #275 (làm mọi việc của gia sư trên lớp mình).
-    if (hasTrainingAccess(staffInfo.roles)) {
-      const managedClass = await this.prisma.class.findFirst({
-        where: { id: classId, trainingManagerStaffId: staffInfo.id },
-        select: { id: true },
-      });
-      if (managedClass) return;
-    }
-
-    // #267: Trưởng phòng Sale & CSKH / CSKH / Kế toán / Trưởng ban Đào tạo không
-    // quản lý lớp không vào nội dung lớp (Admin đã xử lý phía trên).
-    throw new ForbiddenException(
-      'Chỉ Admin, gia sư hoặc Quản lý lớp mới quản lý được nội dung lớp này.',
-    );
+    await assertClassContentManage(this.prisma, classId, actor);
   }
 
   protected async validateStudentClassAccess(

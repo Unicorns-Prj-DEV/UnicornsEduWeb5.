@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { StaffRole } from 'generated/enums';
 import { PRIVILEGED_STAFF_ROLES } from 'src/common/staff-role-policy';
+import { diffManagedRoles } from './managed-role-change';
 
 /**
  * Quyền quản lý đội Sale & CSKH của Trưởng phòng Sale & CSKH (ticket #271,
@@ -111,24 +112,16 @@ export function planSaleCsHeadRoleChange(
     );
   }
 
-  const requested = new Set(params.requestedRoles);
-  const kept = params.targetRoles.filter(
-    (role) =>
-      !SALE_CS_HEAD_MANAGEABLE_ROLES.includes(role) || requested.has(role),
-  );
-  const added = SALE_CS_HEAD_MANAGEABLE_ROLES.filter(
-    (role) => requested.has(role) && !params.targetRoles.includes(role),
-  );
-  const nextRoles = [...kept, ...added];
-  if (nextRoles.length === 0) {
+  const plan = diffManagedRoles({
+    targetRoles: params.targetRoles,
+    requestedRoles: params.requestedRoles,
+    manageableRoles: SALE_CS_HEAD_MANAGEABLE_ROLES,
+  });
+  if (plan.nextRoles.length === 0) {
     throw new BadRequestException('Nhân sự phải còn ít nhất một role.');
   }
 
-  return {
-    nextRoles,
-    added,
-    removed: params.targetRoles.filter((role) => !nextRoles.includes(role)),
-  };
+  return plan;
 }
 
 /** Khoá / mở khoá tài khoản: target phải CHỈ mang role sale / customer_care. */

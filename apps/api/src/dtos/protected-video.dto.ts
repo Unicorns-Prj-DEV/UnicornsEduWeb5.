@@ -12,9 +12,15 @@ export interface ProtectedVideoStatusDto {
   syncedAt: string | null;
 }
 
-/** Body `POST /protected-videos/retry`. */
+/**
+ * Body `POST /protected-videos/retry`. Cần đúng một trong `lessonId` / `sessionId`:
+ * tiết / buổi đang giữ link (24/12/2026 — không nhận link tuỳ ý). Query của
+ * `GET /protected-videos/status` dùng cùng ba field.
+ */
 export interface ProtectedVideoRetryDto {
   url: string;
+  lessonId?: string;
+  sessionId?: string;
 }
 
 /** Giai đoạn đồng bộ học sinh thấy (`pending` gộp vào `queued`). */

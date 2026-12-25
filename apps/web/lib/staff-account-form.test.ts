@@ -3,6 +3,7 @@ import {
   EMPTY_STAFF_ACCOUNT_FORM,
   HEAD_ASSIGNABLE_STAFF_ROLE_OPTIONS,
   buildStaffAccountPayload,
+  resolveCreatableStaffRoleOptions,
   validateStaffAccountForm,
   type StaffAccountFormState,
 } from "./staff-account-form";
@@ -31,6 +32,37 @@ describe("Form tạo nhân sự của role trưởng (15/11)", () => {
     ]) {
       expect(values).not.toContain(forbidden);
     }
+  });
+
+  describe("tập role mỗi role trưởng được tạo (12/2026)", () => {
+    const values = (roles: string[], isAdmin = false) =>
+      resolveCreatableStaffRoleOptions(roles, isAdmin).map((option) => option.value);
+
+    it.each([
+      ["Trưởng phòng Sale & CSKH", ["sale_customer_care_head"], ["customer_care", "sale"]],
+      ["Trưởng ban Đào tạo", ["training_head"], ["teacher", "lesson_plan", "training"]],
+      ["Trưởng ban Chuyên môn", ["lesson_plan_head"], ["lesson_plan"]],
+      [
+        "TB kiêm TP (hợp)",
+        ["training_head", "sale_customer_care_head"],
+        ["teacher", "lesson_plan", "customer_care", "training", "sale"],
+      ],
+      [
+        "TBCM kiêm Kế toán chi (Kế toán chi không thêm role)",
+        ["lesson_plan_head", "accountant_expense"],
+        ["lesson_plan"],
+      ],
+      ["Kế toán chi", ["accountant_expense"], []],
+      ["Ban Đào Tạo thường", ["training"], []],
+    ])("%s", (_label, roles, expected) => {
+      expect(values(roles)).toEqual(expected);
+    });
+
+    it("Admin → cả 9 role thường", () => {
+      expect(values([], true)).toEqual(
+        HEAD_ASSIGNABLE_STAFF_ROLE_OPTIONS.map((option) => option.value),
+      );
+    });
   });
 
   it("form hợp lệ không có lỗi", () => {

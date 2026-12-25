@@ -11,6 +11,7 @@ import {
 } from './session-ordinal.util';
 import {
   StaffOperationsAccessService,
+  assertNotFormerTeacherView,
   seesClassAsTrainingManager,
 } from '../staff-ops/staff-operations-access.service';
 import { getUserFullNameFromParts } from '../common/user-name.util';
@@ -21,6 +22,8 @@ import {
   redactSessionForTrainingHeadView,
   redactSessionForTrainingManagerView,
   redactSessionsForTrainingManagerView,
+  redactSessionTrainingManagerAllowance,
+  seesAllTrainingManagerAllowance,
   resolveAccountantFinanceView,
 } from '../common/accountant-finance-redaction.util';
 
@@ -177,10 +180,18 @@ export class SessionReportingService {
       classId,
     );
     const accessMode = access.mode;
+    // Gia sư đã nghỉ dạy lớp: chỉ các buổi do chính mình dạy (lọc ở DB, không
+    // lộ buổi của gia sư khác dù đã redact).
+    const isFormerTeacherView = accessMode === 'former_teacher';
 
     const sessions = await this.prisma.session.findMany({
       // Gia sư thấy mọi buổi của lớp; buổi của gia sư khác được redact còn nhận xét ở dưới.
-      where: this.buildSessionsByClassWhere(classId, month, year),
+      where: this.buildSessionsByClassWhere(
+        classId,
+        month,
+        year,
+        isFormerTeacherView ? actor.id : undefined,
+      ),
       include: {
         teacher: this.teacherSelect,
         attendance: this.attendanceInclude,
@@ -198,6 +209,17 @@ export class SessionReportingService {
       ),
     );
 
+    // 25/12/2026: tiền QLL từng buổi (%, số tiền, trạng thái, thuế) chỉ cho
+    // Admin, Kế toán chi và chính QLL của lớp. Gia sư (kể cả buổi mình dạy),
+    // CSKH, Trưởng phòng Sale & CSKH (chỉ thấy % trên lớp) đều không thấy.
+    const keepManagerAllowance =
+      access.isClassManager ||
+      seesAllTrainingManagerAllowance(roleType, actor.roles);
+    const hideManagerAllowance = <S>(session: S): S =>
+      keepManagerAllowance
+        ? session
+        : redactSessionTrainingManagerAllowance(session);
+
     // #277: Ban Đào tạo xem lịch sử buổi — không học phí / vận hành. 14/11:
     // Trưởng ban Đào tạo thấy thêm trợ cấp, hệ số, trạng thái thanh toán trợ
     // cấp gia sư để chỉnh tay (`PATCH /staff-ops/sessions/:id/training-head`).
@@ -213,7 +235,7 @@ export class SessionReportingService {
       );
     }
 
-    if (accessMode === 'teacher') {
+    if (accessMode === 'teacher' || isFormerTeacherView) {
       const resolvedView = resolveAccountantFinanceView(roleType, actor.roles);
       // Quyết định 13/11: gia sư không thấy học phí, kể cả trên buổi của
       // mình — trừ khi kiêm role được xem học phí (Admin, trưởng phòng, Kế
@@ -229,10 +251,13 @@ export class SessionReportingService {
           : resolvedView;
       // #275 hợp quyền: kiêm Quản lý lớp (hoặc #277 Trưởng ban Đào tạo) →
       // buổi của gia sư khác hiện như Quản lý lớp, không chỉ còn phần nhận xét.
+      // (Mode `former_teacher` chỉ có khi không kiêm hai role này.)
       if (seesClassAsTrainingManager(access)) {
         return mappedSessions.map((session) =>
           session.teacherId === actor.id
-            ? redactSessionsForAccountantView([session], financeView)[0]
+            ? hideManagerAllowance(
+                redactSessionsForAccountantView([session], financeView)[0],
+              )
             : access.isClassManager
               ? redactSessionForTrainingManagerView(session, {
                   keepTeacherCompensation: access.isTrainingHead,
@@ -243,13 +268,13 @@ export class SessionReportingService {
       return redactSessionsForAccountantView(
         redactOtherTeachersSessions(mappedSessions, actor.id),
         financeView,
-      );
+      ).map(hideManagerAllowance);
     }
 
     return redactSessionsForAccountantView(
       mappedSessions,
       resolveAccountantFinanceView(roleType, actor.roles),
-    );
+    ).map(hideManagerAllowance);
   }
 
   /** Số thứ tự buổi mới nếu tạo tại (date, startTime) — dùng cho bản copy Nhận xét lúc tạo buổi. */
@@ -290,7 +315,13 @@ export class SessionReportingService {
       userId,
       roleType,
     );
-    await this.staffOperationsAccess.resolveClassViewAccessMode(actor, classId);
+    // Chỉ dùng khi tạo buổi — gia sư đã nghỉ dạy lớp không tạo buổi → 403.
+    assertNotFormerTeacherView(
+      await this.staffOperationsAccess.resolveClassViewAccessMode(
+        actor,
+        classId,
+      ),
+    );
     return this.getNextSessionOrdinal(classId, date, startTime);
   }
 

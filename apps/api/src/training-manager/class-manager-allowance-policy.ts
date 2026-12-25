@@ -16,18 +16,19 @@ import {
  *   trưởng được gán **chính mình** làm Quản lý lớp và tự nhập % của mình —
  *   ngoại lệ có chủ đích của luật tự-chỉnh-lương cho riêng % mức lớp.
  * - **% trợ cấp quản lý trên từng buổi** (`sessions.training_manager_rate_percent`):
- *   vẫn Admin + Trưởng ban Đào tạo, và Trưởng ban không sửa % buổi mà chính
- *   mình là Quản lý lớp (`assertNotEditingOwnCompensation`).
+ *   chỉ Admin (CONTEXT «Quản lý lớp», 24/12/2026 — thu lại quyền đã mở cho
+ *   Trưởng ban Đào tạo ngày 09/12: % từng buổi là thu nhập cá nhân của Quản lý
+ *   lớp, Trưởng ban không xem được nên không sửa).
  * - **Gán Quản lý lớp bắt buộc kèm % > 0** (12/2026): trước đây gán được với %
  *   trống → snapshot buổi học rỗng, quản lý không nhận trợ cấp (VIP24 JP,
  *   BASIC 25 IT). Xem `assertTrainingManagerRateRequired`.
  */
 
-/** % trợ cấp quản lý trên **từng buổi**: Admin + Trưởng ban Đào tạo. */
+/** % trợ cấp quản lý trên **từng buổi**: chỉ Admin (24/12/2026). */
 export function canEditClassManagerAllowanceRate(
-  actor: Pick<StaffPolicyActor, 'isAdmin' | 'roles'>,
+  actor: Pick<StaffPolicyActor, 'isAdmin'>,
 ): boolean {
-  return actor.isAdmin || actor.roles.includes(StaffRole.training_head);
+  return actor.isAdmin;
 }
 
 /** Giao / gỡ Quản lý lớp và sửa % trợ cấp quản lý **mức lớp** (kể cả của mình). */
@@ -44,8 +45,11 @@ export function canAssignClassManager(
 export const CLASS_MANAGER_ASSIGN_FORBIDDEN_MESSAGE =
   'Chỉ Admin, Trưởng ban Đào tạo hoặc Trưởng phòng Sale & CSKH được giao / gỡ Quản lý lớp.';
 
+export const CLASS_MANAGER_OPTIONS_FORBIDDEN_MESSAGE =
+  'Chỉ Admin, Trưởng ban Đào tạo hoặc Trưởng phòng Sale & CSKH được xem danh sách chọn Quản lý lớp.';
+
 export const CLASS_MANAGER_RATE_FORBIDDEN_MESSAGE =
-  'Chỉ Admin hoặc Trưởng ban Đào tạo được sửa % trợ cấp quản lý lớp.';
+  'Chỉ Admin được sửa % trợ cấp quản lý lớp trên từng buổi.';
 
 export const CLASS_MANAGER_RATE_REQUIRED_MESSAGE =
   'Phải nhập % trợ cấp quản lý lớp (lớn hơn 0) khi giao Quản lý lớp.';

@@ -12,7 +12,6 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
-  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -38,6 +37,10 @@ import {
   AttendanceReviewFieldsDto,
   SessionReviewFieldsDto,
 } from './session-review.dto';
+
+/** CONTEXT «Hệ số buổi» (24/12/2026): mọi role, kể cả Admin, chỉ nhập 0 hoặc 1. */
+export const SESSION_COEFFICIENT_INVALID_MESSAGE =
+  'Hệ số buổi chỉ nhận 0 (Dạy thử) hoặc 1';
 
 export class MissedTeachingAlertExplanationDto {
   @ApiProperty({ example: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' })
@@ -73,14 +76,28 @@ export class MissedTeachingAlertDto {
   @IsString()
   className: string;
 
-  @ApiProperty({ example: 'UNISTAFF-c3d4e5f6a7' })
+  @ApiProperty({
+    example: 'UNISTAFF-c3d4e5f6a7',
+    nullable: true,
+    description:
+      '`null` với Slot chưa có gia sư — cảnh báo chỉ hiện với người xem mọi lớp (Admin, Kế toán chi, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH); không ai giải trình vắng / xếp bù từ cảnh báo này.',
+  })
+  @IsOptional()
   @IsStaffId()
-  teacherId: string;
+  teacherId: string | null;
 
   @ApiPropertyOptional({ example: 'Nguyen Van A', nullable: true })
   @IsOptional()
   @IsString()
   teacherName: string | null;
+
+  @ApiPropertyOptional({
+    example: true,
+    description:
+      '`true` khi slot lịch cố định chưa gắn gia sư (Slot chưa có gia sư).',
+  })
+  @IsOptional()
+  unassignedSlot?: boolean;
 
   @ApiProperty({ example: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890' })
   @IsUUID()
@@ -262,14 +279,19 @@ export class SessionCreateDto extends SessionReviewFieldsDto {
   recordingUrl?: string | null;
 
   @ApiPropertyOptional({
-    description: 'Coefficient for this session, from 0.0 to 1.0.',
-    example: 1.0,
+    description:
+      'Hệ số buổi: chỉ 0 (Dạy thử) hoặc 1, với mọi role kể cả Admin (24/12/2026); giá trị khác → 400 «Hệ số buổi chỉ nhận 0 (Dạy thử) hoặc 1». Lệnh sửa buổi giữ được hệ số lẻ cũ (0,5 / 1,5 / 2 …) nếu gửi lại đúng giá trị đang lưu.',
+    enum: [0, 1],
+    example: 1,
   })
   @IsOptional()
   @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 1 })
-  @Min(0)
-  @Max(1)
+  // Không @Min/@Max: service so với hệ số đang lưu để giữ hệ số lẻ cũ, và trả
+  // cùng một thông báo cho mọi giá trị sai.
+  @IsNumber(
+    { maxDecimalPlaces: 1 },
+    { message: SESSION_COEFFICIENT_INVALID_MESSAGE },
+  )
   coefficient?: number;
 
   @ApiPropertyOptional({
@@ -520,14 +542,16 @@ export class CreateStaffOpsSessionDto extends SessionReviewFieldsDto {
 
   @ApiPropertyOptional({
     description:
-      'Coefficient for this session, from 0.0 to 1.0 (0 = Dạy thử). Chỉ Admin hoặc gia sư trên buổi do chính mình dạy được đổi; Quản lý lớp gửi giá trị khác hệ số hiện tại trên buổi của gia sư khác → 403 (#275). Không nhận allowance hay tuition override.',
-    example: 1.0,
+      'Hệ số buổi: chỉ 0 (Dạy thử) hoặc 1 (24/12/2026); giá trị khác → 400 «Hệ số buổi chỉ nhận 0 (Dạy thử) hoặc 1», trừ khi gửi lại đúng hệ số lẻ cũ đang lưu. Chỉ Admin hoặc gia sư trên buổi do chính mình dạy được đổi; Quản lý lớp gửi giá trị khác hệ số hiện tại trên buổi của gia sư khác → 403 (#275). Không nhận allowance hay tuition override.',
+    enum: [0, 1],
+    example: 1,
   })
   @IsOptional()
   @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 1 })
-  @Min(0)
-  @Max(1)
+  @IsNumber(
+    { maxDecimalPlaces: 1 },
+    { message: SESSION_COEFFICIENT_INVALID_MESSAGE },
+  )
   coefficient?: number;
 
   @ApiPropertyOptional({
@@ -615,13 +639,17 @@ export class TrainingHeadSessionUpdateDto {
   allowanceAmount?: number;
 
   @ApiPropertyOptional({
-    description: 'Dạy thử: 0 = buổi dạy thử (không trợ cấp), 1 = buổi thường.',
+    description:
+      'Dạy thử: 0 = buổi dạy thử (không trợ cấp), 1 = buổi thường. Giá trị khác → 400 «Hệ số buổi chỉ nhận 0 (Dạy thử) hoặc 1», trừ khi gửi lại đúng hệ số lẻ cũ đang lưu (24/12/2026).',
     enum: [0, 1],
     example: 0,
   })
   @IsOptional()
   @Type(() => Number)
-  @IsIn([0, 1])
+  @IsNumber(
+    { maxDecimalPlaces: 1 },
+    { message: SESSION_COEFFICIENT_INVALID_MESSAGE },
+  )
   coefficient?: number;
 
   @ApiPropertyOptional({

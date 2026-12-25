@@ -10,6 +10,8 @@ const SCHEDULE_TIME_TOLERANCE_MINUTES = 180;
 const MISSED_ALERT_TIME_TOLERANCE_MINUTES = 60;
 const DEFAULT_MISSED_ALERT_DAYS = 31;
 const MISSED_TEACHING_ALERT_MIN_DATE_KEY = '2026-06-01';
+/** Phần `teacherId` trong id cảnh báo của Slot chưa có gia sư. */
+const UNASSIGNED_SLOT_OCCURRENCE_TEACHER_KEY = 'unassigned';
 const SESSION_DATE_ERROR =
   'Ngày học không trùng với lịch cố định hoặc lịch bù. Vui lòng quay ra báo cáo thêm lịch bù trước!';
 const SESSION_TIME_ERROR =
@@ -77,8 +79,14 @@ export interface MissedTeachingAlertItem {
   id: string;
   classId: string;
   className: string;
-  teacherId: string;
+  /**
+   * `null` với **Slot chưa có gia sư** (CONTEXT 24/12/2026): cảnh báo chỉ để
+   * người xem mọi lớp biết, không gia sư nào phải giải trình vắng.
+   */
+  teacherId: string | null;
   teacherName: string | null;
+  /** `true` khi slot lịch cố định chưa gắn gia sư chịu trách nhiệm. */
+  unassignedSlot?: boolean;
   scheduleEntryId: string;
   originalDate: string;
   scheduledStartTime: string;
@@ -180,10 +188,16 @@ export class SessionScheduleRulesService {
     });
   }
 
+  /**
+   * `options.includeUnassignedSlots`: thêm cảnh báo của **Slot chưa có gia sư**
+   * (chỉ người xem cảnh báo mọi lớp — Admin, Kế toán chi, Trưởng ban Đào tạo,
+   * Trưởng phòng Sale & CSKH). Bị bỏ qua khi lọc theo `teacherId`.
+   */
   async getMissedTeachingAlertsByClass(
     classId: string,
     days = DEFAULT_MISSED_ALERT_DAYS,
     teacherId?: string,
+    options: { includeUnassignedSlots?: boolean } = {},
   ): Promise<MissedTeachingAlertItem[]> {
     const cls = await this.prisma.class.findUnique({
       where: { id: classId },
@@ -234,7 +248,11 @@ export class SessionScheduleRulesService {
       return [];
     }
 
-    return this.buildMissedTeachingAlerts([cls], { days, teacherId });
+    return this.buildMissedTeachingAlerts([cls], {
+      days,
+      teacherId,
+      includeUnassignedSlots: !teacherId && options.includeUnassignedSlots,
+    });
   }
 
   async getMissedTeachingAlertsByTeacher(
@@ -365,7 +383,11 @@ export class SessionScheduleRulesService {
 
   private async buildMissedTeachingAlerts(
     classes: AlertClassRecord[],
-    options: { days: number; teacherId?: string },
+    options: {
+      days: number;
+      teacherId?: string;
+      includeUnassignedSlots?: boolean;
+    },
   ): Promise<MissedTeachingAlertItem[]> {
     const safeDays =
       Number.isInteger(options.days) && options.days > 0
@@ -438,6 +460,23 @@ export class SessionScheduleRulesService {
           }),
         ),
     );
+    // Slot chưa có gia sư: lịch bù gắn cùng slot + ngày gốc (bất kể gia sư dạy
+    // bù) coi như đã xử lý buổi đó.
+    const unassignedMakeupKeys = new Set(
+      makeupEvents
+        .filter(
+          (event) =>
+            event.baselineScheduleEntryId && event.originalDate != null,
+        )
+        .map((event) =>
+          this.buildOccurrenceKey({
+            classId: event.classId,
+            teacherId: null,
+            scheduleEntryId: event.baselineScheduleEntryId!,
+            dateKey: this.formatDate(event.originalDate!),
+          }),
+        ),
+    );
 
     const alerts: MissedTeachingAlertItem[] = [];
 
@@ -457,10 +496,10 @@ export class SessionScheduleRulesService {
           this.getTeacherName(teacherAssignment.teacher.user),
         ]),
       );
-      const scheduleEntries = cls.scheduleEntries.filter(
-        (entry) =>
-          entry.teacherId &&
-          (!options.teacherId || entry.teacherId === options.teacherId),
+      const scheduleEntries = cls.scheduleEntries.filter((entry) =>
+        entry.teacherId
+          ? !options.teacherId || entry.teacherId === options.teacherId
+          : Boolean(options.includeUnassignedSlots) && !options.teacherId,
       );
 
       for (
@@ -482,16 +521,19 @@ export class SessionScheduleRulesService {
         }
 
         for (const entry of scheduleEntries) {
-          if (!entry.teacherId) {
-            continue;
-          }
+          const entryTeacherId = entry.teacherId ?? null;
 
           // Closed entries (soft-closed khi đổi lịch, effectiveTo != null) vẫn cần
           // tạo alert cho các ngày trước effectiveTo — dù giáo viên đó không còn
           // active trong lớp. Entries đang mở (effectiveTo == null) chỉ áp dụng
-          // nếu giáo viên còn active.
+          // nếu giáo viên còn active. Slot chưa có gia sư (đã lọc theo
+          // `includeUnassignedSlots`) không kiểm gia sư active.
           const isClosedEntry = entry.effectiveTo != null;
-          if (!isClosedEntry && !activeTeacherIds.has(entry.teacherId)) {
+          if (
+            entryTeacherId &&
+            !isClosedEntry &&
+            !activeTeacherIds.has(entryTeacherId)
+          ) {
             continue;
           }
 
@@ -526,12 +568,16 @@ export class SessionScheduleRulesService {
 
           const occurrenceKey = this.buildOccurrenceKey({
             classId: cls.id,
-            teacherId: entry.teacherId,
+            teacherId: entryTeacherId,
             scheduleEntryId: entry.id,
             dateKey,
           });
 
-          if (makeupKeys.has(occurrenceKey)) {
+          if (
+            entryTeacherId
+              ? makeupKeys.has(occurrenceKey)
+              : unassignedMakeupKeys.has(occurrenceKey)
+          ) {
             continue;
           }
 
@@ -555,8 +601,11 @@ export class SessionScheduleRulesService {
             id: occurrenceKey,
             classId: cls.id,
             className: cls.name,
-            teacherId: entry.teacherId,
-            teacherName: teacherNameById.get(entry.teacherId) ?? null,
+            teacherId: entryTeacherId,
+            teacherName: entryTeacherId
+              ? (teacherNameById.get(entryTeacherId) ?? null)
+              : null,
+            ...(entryTeacherId ? {} : { unassignedSlot: true }),
             scheduleEntryId: entry.id,
             originalDate: dateKey,
             scheduledStartTime: this.normalizeTimeString(entry.from)!,
@@ -741,13 +790,13 @@ export class SessionScheduleRulesService {
 
   private buildOccurrenceKey(params: {
     classId: string;
-    teacherId: string;
+    teacherId: string | null;
     scheduleEntryId: string;
     dateKey: string;
   }) {
     return [
       params.classId,
-      params.teacherId,
+      params.teacherId ?? UNASSIGNED_SLOT_OCCURRENCE_TEACHER_KEY,
       params.scheduleEntryId,
       params.dateKey,
     ].join(':');

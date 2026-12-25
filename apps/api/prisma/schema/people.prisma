@@ -56,6 +56,7 @@ model StaffInfo {
   courseLessonPlanMembers                CourseLessonPlanMember[]
   hiddenClassContentItems                ClassContentItem[]                      @relation("ClassContentHiddenBy")
   hiddenClassTimelineItems               ClassTimelineItem[]                     @relation("ClassTimelineHiddenBy")
+  authoredQuestions                      Question[]                              @relation("QuestionCreatedBy")
 
   @@unique([userId], map: "staff_info_user_id_key")
   @@index([customerCareManagedByStaffId])

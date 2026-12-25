@@ -67,6 +67,11 @@ interface ClassModuleGroupsProps {
   canReorder?: boolean;
   /** Có thì hiện nút Kết quả / Chấm bài cho tiết thực hành. */
   practiceActionsBasePath?: string | null;
+  /**
+   * `false` = người xem chỉ xem (Trưởng phòng Sale & CSKH): ẩn **Chấm bài**,
+   * vẫn có Kết quả / In đề. Mặc định `true`.
+   */
+  canGrade?: boolean;
   /** Mở dialog chi tiết lần giao (`ClassContentManager`). */
   onOpenItem: (contentItemId: string) => void;
   /** Có thì hiện nút Tiến độ cho tiết lý thuyết. */
@@ -78,6 +83,7 @@ interface ClassModuleGroupsProps {
 type ItemActionProps = Pick<
   ClassModuleGroupsProps,
   | "practiceActionsBasePath"
+  | "canGrade"
   | "onOpenItem"
   | "onOpenTheoryProgress"
   | "onRemoveItem"
@@ -346,6 +352,7 @@ function ModuleGroupCard({
 function ContentItemRow({
   item,
   practiceActionsBasePath,
+  canGrade = true,
   examPrintClassId,
   onOpenItem,
   onOpenTheoryProgress,
@@ -401,17 +408,19 @@ function ContentItemRow({
                 <BarChart3 className="size-3.5" />
                 Kết quả
               </Link>
-              <Link
-                href={practiceResultsHref(
-                  practiceActionsBasePath!,
-                  item.id,
-                  "cho-cham",
-                )}
-                className={ACTION_CLASS}
-              >
-                <PenLine className="size-3.5" />
-                Chấm bài
-              </Link>
+              {canGrade ? (
+                <Link
+                  href={practiceResultsHref(
+                    practiceActionsBasePath!,
+                    item.id,
+                    "cho-cham",
+                  )}
+                  className={ACTION_CLASS}
+                >
+                  <PenLine className="size-3.5" />
+                  Chấm bài
+                </Link>
+              ) : null}
               {examPrintClassId ? (
                 <PrintExamButton
                   target={{

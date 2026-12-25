@@ -11,6 +11,13 @@ export interface SharedMaterial {
   content: string;
   /** Số câu (chưa xoá) đang gắn tư liệu. */
   questionCount: number;
+  /**
+   * Người xem sửa được phần đầu bộ, đổi thứ tự câu và xoá bộ không (BE tính theo
+   * luật Bộ câu hỏi): gia sư / Trưởng ban Đào tạo chỉ khi mọi câu còn trong bộ do
+   * chính mình tạo; đội chuyên môn / Admin luôn được. Thêm câu / chuyển câu vào /
+   * ra bộ không theo cờ này mà theo tác giả từng câu.
+   */
+  viewerCanModify: boolean;
   /** Audio dùng chung (JP), vd bài nghe cho cả nhóm câu. */
   audioId?: string | null;
   audio?: AudioRef | null;

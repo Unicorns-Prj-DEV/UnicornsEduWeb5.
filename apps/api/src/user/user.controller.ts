@@ -194,13 +194,13 @@ export class UserController {
   }
 
   @Post('staff')
-  // 15/11: Admin + 3 role trưởng tạo nhân sự mới (tài khoản + hồ sơ). Role
-  // trưởng không gán được Admin / role trưởng (`assertStaffRoleChangeAllowed`).
+  // 15/11: Admin + 3 role trưởng tạo nhân sự mới (tài khoản + hồ sơ). 12/2026:
+  // mỗi role trưởng chỉ gán role của đội mình (`HEAD_CREATABLE_STAFF_ROLES`).
   @AllowStaffRolesOnAdminRoutes(...STAFF_CREATOR_HEAD_ROLES)
   @ApiOperation({
     summary: 'Create staff user with profile',
     description:
-      'Tạo tài khoản đăng nhập mới + hồ sơ nhân sự trong một bước. Email / tên đăng nhập phải chưa thuộc tài khoản nào (không gắn vào user có sẵn); số CCCD chưa tồn tại. Hồ sơ lỗi thì tài khoản vừa tạo bị xoá. Không nhận mức % thu nhập.',
+      'Tạo tài khoản đăng nhập mới + hồ sơ nhân sự trong một bước. Email / tên đăng nhập phải chưa thuộc tài khoản nào (không gắn vào user có sẵn); số CCCD chưa tồn tại. Hồ sơ lỗi thì tài khoản vừa tạo bị xoá. Không nhận mức % thu nhập. Tập role được gán (12/2026): Trưởng phòng Sale & CSKH → `sale`, `customer_care`; Trưởng ban Đào tạo → `teacher`, `lesson_plan`, `training`; Trưởng ban Chuyên môn → `lesson_plan`; giữ nhiều role trưởng → hợp các tập. Admin gán mọi role.',
   })
   @ApiBody({ type: AdminCreateStaffUserDto })
   @ApiResponse({
@@ -216,7 +216,7 @@ export class UserController {
   @ApiResponse({
     status: 403,
     description:
-      'Không phải Admin / role trưởng, hoặc role trưởng gán Admin / role trưởng.',
+      'Không phải Admin / role trưởng, hoặc role trưởng gán role ngoài tập của mình (Kế toán, Truyền thông, Kỹ thuật, Admin, role trưởng, role của đội khác).',
   })
   async createStaffUser(
     @CurrentUser() user: JwtPayload,

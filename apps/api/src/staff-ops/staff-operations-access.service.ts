@@ -8,6 +8,18 @@ import { StaffRole, UserRole } from '../../generated/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { hasAnyStaffRole } from '../common/staff-role-policy';
 import { hasTrainingAccess } from '../common/training-access';
+import {
+  assertClassContentManage,
+  assertClassContentView,
+  resolveClassContentAccessLevel,
+  type ClassContentAccessLevel,
+} from '../common/class-content-access';
+import {
+  ACTIVE_CLASS_TEACHER_ASSIGNMENT,
+  FormerClassTeacherForbiddenException,
+  resolveClassTeacherStanding,
+  type ClassTeacherStanding,
+} from '../class/standing-teacher-filter';
 
 export interface StaffOperationsActor {
   id: string;
@@ -26,14 +38,40 @@ export type StaffClassViewAccessMode =
    * `resolveClassWorkAccess`, chấm bài / in đề chỉ nhận admin/teacher/
    * training_manager.
    */
-  | 'training_head';
-export type StaffCalendarAccessMode = 'admin' | 'teacher' | 'training';
+  | 'training_head'
+  /**
+   * Gia sư đã nghỉ dạy lớp (CONTEXT «Nghỉ dạy theo lớp», 24/12/2026): còn dòng
+   * `class_teachers` không active và không có role nào khác cho xem lớp. Chỉ
+   * xem thông tin lớp + buổi do chính mình dạy; mọi thao tác → 403
+   * `FORMER_CLASS_TEACHER_READONLY_MESSAGE`. Xét sau cùng nên người kiêm
+   * Quản lý lớp / Trưởng ban / CSKH giữ mode của role đó (hợp quyền).
+   */
+  | 'former_teacher';
+
+/**
+ * 24/12/2026 — phạm vi **Trang Lịch** (`/staff/calendar`) theo hợp quyền:
+ * lớp mình dạy ∪ lớp mình quản lý; Trưởng ban Đào tạo / Admin → mọi lớp.
+ * Không còn chọn một "mode" duy nhất (ADR hợp quyền theo chức năng).
+ */
+export interface StaffCalendarScope {
+  /** User admin hoặc staff role `admin`: mọi lớp, thấy học sinh. */
+  isAdmin: boolean;
+  /** Trưởng ban Đào tạo (hoặc Admin): mọi lớp đang chạy. */
+  seesAllClasses: boolean;
+  /** Mang role gia sư → lớp mình đang dạy (slot / buổi bù của mình). */
+  teacherStaffId: string | null;
+  /** Ban Đào tạo → lớp mình là Quản lý lớp (mọi slot của lớp). */
+  trainingManagerStaffId: string | null;
+}
 
 export interface StaffClassAccess {
   mode: StaffClassViewAccessMode;
   /** Admin hệ thống hoặc staff mang role admin. */
   isAdmin: boolean;
-  /** Mang role gia sư và đang được giao dạy lớp. */
+  /**
+   * Mang role gia sư và **đang** được giao dạy lớp (phân công active —
+   * `ACTIVE_CLASS_TEACHER_ASSIGNMENT`). Gia sư đã nghỉ dạy lớp → `false`.
+   */
   isClassTeacher: boolean;
   /** Ban Đào tạo được giao làm Quản lý lớp của lớp. */
   isClassManager: boolean;
@@ -42,6 +80,11 @@ export interface StaffClassAccess {
    * trợ cấp từng buổi) và thấy lương mọi gia sư theo lớp. Admin → `false`.
    */
   isTrainingHead: boolean;
+  /**
+   * Mang role gia sư và còn dòng phân công **không active** trên lớp (đã nghỉ
+   * dạy lớp). Chỉ để chọn cách redact; không cấp quyền thao tác.
+   */
+  isFormerClassTeacher?: boolean;
 }
 
 /**
@@ -65,6 +108,19 @@ export function seesClassAsTrainingManager(
   access: Pick<StaffClassAccess, 'isClassManager' | 'isTrainingHead'>,
 ): boolean {
   return access.isClassManager || access.isTrainingHead;
+}
+
+/**
+ * Gia sư đã nghỉ dạy lớp chỉ xem thông tin lớp + buổi do mình dạy (CONTEXT
+ * «Nghỉ dạy theo lớp»). Route xem dữ liệu khác của lớp (khảo sát, cảnh báo,
+ * lịch bù, gia hạn…) gọi hàm này sau khi resolve view mode → 403 có lý do.
+ */
+export function assertNotFormerTeacherView(
+  mode: StaffClassViewAccessMode,
+): void {
+  if (mode === 'former_teacher') {
+    throw new FormerClassTeacherForbiddenException();
+  }
 }
 
 export interface StaffClassWorkAccess {
@@ -217,30 +273,52 @@ export class StaffOperationsAccessService {
   async resolveCalendarActor(
     userId: string,
     roleType: UserRole,
-  ): Promise<
-    StaffOperationsActor & { calendarAccessMode: StaffCalendarAccessMode }
-  > {
+  ): Promise<StaffOperationsActor & { calendarScope: StaffCalendarScope }> {
+    const adminScope: StaffCalendarScope = {
+      isAdmin: true,
+      seesAllClasses: true,
+      teacherStaffId: null,
+      trainingManagerStaffId: null,
+    };
+
     if (roleType === UserRole.admin) {
-      return {
-        id: userId,
-        roles: [],
-        calendarAccessMode: 'admin',
-      };
+      return { id: userId, roles: [], calendarScope: adminScope };
     }
 
     const staff = await this.resolveStaffActor(userId);
 
-    if (hasTrainingAccess(staff.roles)) {
-      return { ...staff, calendarAccessMode: 'training' };
+    // 24/12/2026: nhân sự mang staff role `admin` = Admin toàn quyền (ADR hợp
+    // quyền) → xem mọi lịch như user admin.
+    if (staff.roles.includes(StaffRole.admin)) {
+      return { ...staff, calendarScope: adminScope };
     }
 
-    if (staff.roles.includes(StaffRole.teacher)) {
-      return { ...staff, calendarAccessMode: 'teacher' };
+    // 24/12/2026: hợp quyền — gia sư kiêm Quản lý lớp thấy cả lớp mình dạy
+    // lẫn lớp mình quản lý (trước đó Ban Đào tạo mất nhóm lớp đang dạy).
+    // Trưởng ban Đào tạo thấy mọi lớp. Trưởng phòng Sale & CSKH, kế toán và
+    // role khác không có trang Lịch (trừ khi kiêm gia sư / Ban Đào tạo).
+    const teacherStaffId = staff.roles.includes(StaffRole.teacher)
+      ? staff.id
+      : null;
+    const trainingManagerStaffId = hasTrainingAccess(staff.roles)
+      ? staff.id
+      : null;
+
+    if (!teacherStaffId && !trainingManagerStaffId) {
+      throw new ForbiddenException(
+        'Trang Lịch chỉ mở cho gia sư, Ban Đào tạo hoặc Admin.',
+      );
     }
 
-    throw new ForbiddenException(
-      'Lịch staff hiện chỉ mở cho teacher hoặc Đào Tạo.',
-    );
+    return {
+      ...staff,
+      calendarScope: {
+        isAdmin: false,
+        seesAllClasses: staff.roles.includes(StaffRole.training_head),
+        teacherStaffId,
+        trainingManagerStaffId,
+      },
+    };
   }
 
   async resolveClassViewerActor(
@@ -314,6 +392,7 @@ export class StaffOperationsAccessService {
     };
   }
 
+  /** Chỉ kiểm tra tồn tại dòng phân công (kể cả đã nghỉ) — không cấp quyền. */
   async assertTeacherAssignedToClass(
     teacherId: string,
     classId: string,
@@ -341,7 +420,8 @@ export class StaffOperationsAccessService {
    * dùng để chọn cách redact dữ liệu xem; quyền thao tác đọc từ các cờ
    * `isClassTeacher` / `isClassManager` nên người kiêm gia sư + Quản lý lớp
    * được hợp quyền. #277: Trưởng ban Đào tạo xem được mọi lớp (mode
-   * `training_head` khi không khớp nhánh nào trước đó).
+   * `training_head` khi không khớp nhánh nào trước đó). Gia sư đã nghỉ dạy lớp
+   * (không còn role nào khác cho xem) → mode `former_teacher`, xét cuối cùng.
    */
   async resolveClassAccess(
     actor: StaffOperationsActor,
@@ -359,11 +439,20 @@ export class StaffOperationsAccessService {
 
     const isAdmin = actor.roles.includes(StaffRole.admin);
     const isTrainingHead = isTrainingHeadActor(actor.roles);
-    const [isClassTeacher, isClassManager] = await Promise.all([
-      this.isTeacherOfClass(actor, classId),
+    const [teacherStanding, isClassManager] = await Promise.all([
+      this.resolveTeacherStandingOnClass(actor, classId),
       this.isManagerOfClass(actor, classId),
     ]);
-    const flags = { isAdmin, isClassTeacher, isClassManager, isTrainingHead };
+    // Quyền gia sư chỉ khi phân công còn active; đã nghỉ dạy → chỉ xem.
+    const isClassTeacher = teacherStanding === 'active';
+    const isFormerClassTeacher = teacherStanding === 'former';
+    const flags = {
+      isAdmin,
+      isClassTeacher,
+      isClassManager,
+      isTrainingHead,
+      isFormerClassTeacher,
+    };
 
     if (this.hasElevatedClassAccess(actor.roles)) {
       return { mode: 'admin', ...flags };
@@ -411,6 +500,10 @@ export class StaffOperationsAccessService {
       }
     }
 
+    if (isFormerClassTeacher) {
+      return { mode: 'former_teacher', ...flags };
+    }
+
     throw new NotFoundException('Class not found');
   }
 
@@ -452,12 +545,18 @@ export class StaffOperationsAccessService {
       };
     }
 
-    const [isClassTeacher, isClassManager] = await Promise.all([
-      this.isTeacherOfClass(staff, classId),
+    const [teacherStanding, isClassManager] = await Promise.all([
+      this.resolveTeacherStandingOnClass(staff, classId),
       this.isManagerOfClass(staff, classId),
     ]);
+    // Chỉ phân công active cho quyền gia sư; đã nghỉ dạy lớp → 403 có lý do
+    // (trừ khi kiêm Quản lý lớp — hợp quyền).
+    const isClassTeacher = teacherStanding === 'active';
 
     if (!isClassTeacher && !isClassManager) {
+      if (teacherStanding === 'former') {
+        throw new FormerClassTeacherForbiddenException();
+      }
       throw new ForbiddenException(
         'Chỉ Admin, gia sư của lớp hoặc Quản lý lớp mới được thao tác trên lớp này.',
       );
@@ -472,12 +571,89 @@ export class StaffOperationsAccessService {
     };
   }
 
-  private async isTeacherOfClass(
+  /**
+   * Việc dạy trên lần giao của lớp — chấm tự luận, xem kết quả / bài làm, in đề
+   * (CONTEXT «Xem bài làm của học sinh», «Đề in», #275): Admin (user admin hoặc
+   * staff role admin), gia sư phụ trách lớp, Quản lý lớp. Khác `resolveClassAccess`
+   * (mode `admin` gồm cả Kế toán vì quyền xem lớp nâng cao) — trước 24/12/2026 các
+   * route này kiểm theo `mode` nên Kế toán chấm / xem / in đáp án được mọi lớp.
+   */
+  async assertClassTeachingAccess(
+    userId: string,
+    roleType: UserRole,
+    classId: string,
+    forbiddenMessage: string,
+  ): Promise<void> {
+    try {
+      await this.resolveClassWorkAccess(userId, roleType, classId);
+    } catch (error) {
+      // Gia sư đã nghỉ dạy lớp: giữ lý do riêng thay vì message 403 chung.
+      if (error instanceof FormerClassTeacherForbiddenException) {
+        throw error;
+      }
+      if (error instanceof ForbiddenException) {
+        throw new ForbiddenException(forbiddenMessage);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Phạm vi nội dung lớp (24/12/2026, `src/common/class-content-access.ts`):
+   * `manage` = Admin, gia sư active của lớp, Quản lý lớp, Trưởng ban Đào tạo
+   * (mọi lớp); `view` = Trưởng phòng Sale & CSKH (mọi lớp, chỉ xem); `none`.
+   * Dùng cho Kết quả / Bài làm / chấm tự luận / in đề lần giao.
+   */
+  resolveClassContentAccessLevel(
+    userId: string,
+    roleType: UserRole,
+    classId: string,
+  ): Promise<ClassContentAccessLevel> {
+    return resolveClassContentAccessLevel(this.prisma, classId, {
+      userId,
+      roleType,
+    });
+  }
+
+  /** Ngoài phạm vi xem nội dung lớp → 404 «Class not found». */
+  assertClassContentView(
+    userId: string,
+    roleType: UserRole,
+    classId: string,
+  ): Promise<ClassContentAccessLevel> {
+    return assertClassContentView(this.prisma, classId, { userId, roleType });
+  }
+
+  /** Ngoài phạm vi xem → 404; trong phạm vi nhưng chỉ xem (Trưởng phòng) → 403 `forbiddenMessage`. */
+  async assertClassContentManage(
+    userId: string,
+    roleType: UserRole,
+    classId: string,
+    forbiddenMessage?: string,
+  ): Promise<void> {
+    await assertClassContentManage(
+      this.prisma,
+      classId,
+      { userId, roleType },
+      forbiddenMessage,
+    );
+  }
+
+  /**
+   * Vị thế gia sư của actor trên lớp: `active` (đủ quyền gia sư), `former` (đã
+   * nghỉ dạy lớp — chỉ xem), `none`. Không mang role `teacher` → `none` (phân
+   * công còn sót sau khi bỏ role không còn quyền).
+   *
+   * CONTEXT «Nghỉ dạy theo lớp»: phân công `inactive` **hoặc không còn dòng**
+   * phân công (vd. Admin thay toàn bộ gia sư, dạy thay vài buổi rồi bị gỡ) mà
+   * vẫn có buổi do mình dạy trên lớp → `former`. Không dòng, không buổi → `none`.
+   */
+  private async resolveTeacherStandingOnClass(
     actor: StaffOperationsActor,
     classId: string,
-  ): Promise<boolean> {
+  ): Promise<ClassTeacherStanding> {
     if (!actor.roles.includes(StaffRole.teacher)) {
-      return false;
+      return 'none';
     }
 
     const teacherAssignment = await this.prisma.classTeacher.findUnique({
@@ -489,10 +665,19 @@ export class StaffOperationsAccessService {
       },
       select: {
         teacherId: true,
+        status: true,
       },
     });
 
-    return Boolean(teacherAssignment);
+    if (teacherAssignment) {
+      return resolveClassTeacherStanding(teacherAssignment);
+    }
+
+    const taughtSession = await this.prisma.session.findFirst({
+      where: { classId, teacherId: actor.id },
+      select: { id: true },
+    });
+    return taughtSession ? 'former' : 'none';
   }
 
   private async isManagerOfClass(
@@ -514,9 +699,14 @@ export class StaffOperationsAccessService {
     return Boolean(managedClass);
   }
 
+  /**
+   * Gia sư mặc định khi Admin / Quản lý lớp tạo buổi không chọn gia sư: lớp phải
+   * có đúng 1 gia sư **đang** phân công (gia sư đã nghỉ dạy lớp không tính —
+   * ghi hộ buổi cũ của họ thì chọn gia sư tường minh).
+   */
   async resolveSingleTeacherForClass(classId: string): Promise<string> {
     const classTeachers = await this.prisma.classTeacher.findMany({
-      where: { classId },
+      where: { classId, ...ACTIVE_CLASS_TEACHER_ASSIGNMENT },
       select: {
         teacherId: true,
       },

@@ -38,12 +38,15 @@ export default function SetQuestionList({
   set,
   questions,
   loading,
+  canReorder = true,
 }: {
   courseId: string;
   set: SharedMaterial;
   /** Câu (chưa xoá) của bộ, đã xếp theo thứ tự bộ. */
   questions: Question[];
   loading: boolean;
+  /** Đổi thứ tự câu (luật Bộ câu hỏi, `viewerCanModify`); false → ẩn nút lên / xuống. */
+  canReorder?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Question | "new" | null>(null);
@@ -138,24 +141,30 @@ export default function SetQuestionList({
                 </Badge>
               </div>
               <div className="flex shrink-0 items-center">
-                <button
-                  type="button"
-                  className={ICON_BUTTON}
-                  disabled={i === 0 || reorder.isPending}
-                  onClick={() => move(i, -1)}
-                  aria-label={`Đưa câu ${i + 1} lên`}
-                >
-                  <ArrowUp className="size-4" aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  className={ICON_BUTTON}
-                  disabled={i === questions.length - 1 || reorder.isPending}
-                  onClick={() => move(i, 1)}
-                  aria-label={`Đưa câu ${i + 1} xuống`}
-                >
-                  <ArrowDown className="size-4" aria-hidden />
-                </button>
+                {canReorder ? (
+                  <>
+                    <button
+                      type="button"
+                      className={ICON_BUTTON}
+                      disabled={i === 0 || reorder.isPending}
+                      onClick={() => move(i, -1)}
+                      aria-label={`Đưa câu ${i + 1} lên`}
+                    >
+                      <ArrowUp className="size-4" aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      className={ICON_BUTTON}
+                      disabled={
+                        i === questions.length - 1 || reorder.isPending
+                      }
+                      onClick={() => move(i, 1)}
+                      aria-label={`Đưa câu ${i + 1} xuống`}
+                    >
+                      <ArrowDown className="size-4" aria-hidden />
+                    </button>
+                  </>
+                ) : null}
                 <button
                   type="button"
                   className={ICON_BUTTON}

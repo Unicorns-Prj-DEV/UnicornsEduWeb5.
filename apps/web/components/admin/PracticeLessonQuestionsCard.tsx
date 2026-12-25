@@ -65,10 +65,13 @@ import {
 import { useLessonScoringDraft } from "@/components/admin/practice-lesson/useLessonScoringDraft";
 import { formatPoints } from "@/lib/lesson-scoring";
 import SetHeaderPreview from "@/components/admin/question-bank/SetHeaderPreview";
+import { EditQuestionSetButton } from "@/components/admin/question-bank/EditQuestionSetButton";
 import type {
+  ClassLessonView,
   QuestionLink,
   UpdateCourseLessonPayload,
 } from "@/dtos/course-content.dto";
+import { Badge } from "@/components/ui/badge";
 
 type ViewMode = "full" | "compact";
 
@@ -81,25 +84,25 @@ const PART_TITLES: Record<string, string> = {
 // Hooks
 // ─────────────────────────────────────────────────────────────
 
-function usePracticeLessonQuestions(lessonId: string) {
+function usePracticeLessonQuestions(lessonId: string, enabled = true) {
   const queryClient = useQueryClient();
 
   const { data: links = [], isLoading } = useQuery({
     queryKey: practiceLessonQuestionKeys.list(lessonId),
     queryFn: () => classApi.getPracticeLessonQuestions(lessonId),
-    enabled: Boolean(lessonId),
+    enabled: enabled && Boolean(lessonId),
   });
 
   const { data: summary } = useQuery({
     queryKey: practiceLessonQuestionKeys.summary(lessonId),
     queryFn: () => classApi.getPracticeLessonQuestionSummary(lessonId),
-    enabled: Boolean(lessonId),
+    enabled: enabled && Boolean(lessonId),
   });
 
   const { data: assigned } = useQuery({
     queryKey: practiceLessonQuestionKeys.isAssigned(lessonId),
     queryFn: () => classApi.isPracticeLessonAssigned(lessonId),
-    enabled: Boolean(lessonId),
+    enabled: enabled && Boolean(lessonId),
   });
 
   const invalidate = useCallback(async () => {
@@ -193,7 +196,7 @@ const SET_ICON_BUTTON =
  * Khung Bộ câu hỏi trong tiết: nền xanh bọc thanh tên bộ (đổi chỗ / gỡ cả
  * bộ), phần đầu bộ và các câu của bộ — nhìn là biết câu nào thuộc bộ.
  */
-function SetUnitCard({
+export function SetUnitCard({
   title,
   count,
   hasAudio,
@@ -203,6 +206,7 @@ function SetUnitCard({
   canMoveDown,
   onMove,
   onRemove,
+  editAction,
   extraActions,
   children,
 }: {
@@ -216,6 +220,8 @@ function SetUnitCard({
   canMoveDown: boolean;
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
+  /** Bút sửa cả bộ (mở dialog của ngân hàng). */
+  editAction?: ReactNode;
   /** Nút thêm trên thanh bộ: đưa bộ vào / ra câu lớn (JP). */
   extraActions?: ReactNode;
   /** Các câu của bộ (mỗi câu một `<li>`). */
@@ -239,6 +245,7 @@ function SetUnitCard({
         ) : null}
         {canEdit ? (
           <div className="flex shrink-0 items-center">
+            {editAction}
             {extraActions}
             <button
               type="button"
@@ -317,13 +324,20 @@ function ViewModeToggle({
 export function PracticeLessonQuestionsCard({
   lessonId,
   courseId,
-  canEdit,
+  canEdit: canEditProp,
   electiveGroupNames,
   onUpdateLesson,
+  classView,
 }: {
   lessonId: string;
   courseId: string;
   canEdit: boolean;
+  /**
+   * Xem tiết trên lớp (CONTEXT.md): dữ liệu lấy từ
+   * `GET /class/:classId/content/:itemId/lesson-view` thay cho route khoá (gia
+   * sư không cần quyền đội soạn khoá), chỉ đọc, kèm Đề lệch của lần giao.
+   */
+  classView?: { classId: string; view: ClassLessonView };
   /** Tên hai nhóm tự chọn (chỉ hồ sơ có nhóm tự chọn — IT). */
   electiveGroupNames?: { elective1Name?: string | null; elective2Name?: string | null };
   /** Lưu tên nhóm tự chọn vào tiết thực hành. Thiếu → ẩn ô tên nhóm. */
@@ -331,8 +345,31 @@ export function PracticeLessonQuestionsCard({
     patch: Pick<UpdateCourseLessonPayload, "elective1Name" | "elective2Name">,
   ) => void;
 }) {
-  const { links, summary, assigned, isLoading, invalidate } =
-    usePracticeLessonQuestions(lessonId);
+  const fetched = usePracticeLessonQuestions(lessonId, !classView);
+  const { invalidate } = fetched;
+  const links = classView ? classView.view.questions : fetched.links;
+  const summary = classView ? classView.view.summary : fetched.summary;
+  // Xem trên lớp không sửa được nên không cần banner / hỏi lại «đề đã giao».
+  const assigned = classView ? false : fetched.assigned;
+  const isLoading = classView ? false : fetched.isLoading;
+  const canEdit = canEditProp && !classView;
+  const driftOf = new Map(
+    (classView?.view.drift?.questions ?? []).map(
+      (row) => [row.questionId, row.staleAttempts] as const,
+    ),
+  );
+  const driftNotice = (questionId: string) => {
+    const stale = driftOf.get(questionId);
+    return stale ? (
+      <Badge
+        variant="outline"
+        className="border-warning/50 bg-warning/10 text-warning"
+        title={`${stale} bài làm của lần giao này đang dùng bản cũ của câu (thiếu câu hoặc khác lời đề / phương án).`}
+      >
+        Lệch đề · {stale} bài
+      </Badge>
+    ) : undefined;
+  };
   const reorder = useReorderQuestions(lessonId);
   const { data: appConfig } = useAppConfig();
   const hasElectives = appConfig?.electiveGroups ?? false;
@@ -341,11 +378,17 @@ export function PracticeLessonQuestionsCard({
   const [showAddDialog, setShowAddDialog] = useState(false);
   // JP: tiết có thang điểm gia sư đặt (đơn vị 1/100) thay cho chia 100 theo trọng số.
   const customTotal = weighted ? (summary?.customTotalPoints ?? null) : null;
-  const [viewMode, setViewMode] = useState<ViewMode>("compact");
+  // Xem tiết trên lớp: mặc định Đầy đủ (phương án, đáp án, giải thích).
+  const [viewMode, setViewMode] = useState<ViewMode>(classView ? "full" : "compact");
   const { confirm, dialog } = useConfirmDialog();
   // Câu lớn (JP): yêu cầu chung + các ý; bố cục lưu qua PUT /layout.
   const compoundMode = appConfig?.compoundQuestions ?? false;
-  const compoundOps = useLessonCompounds(lessonId, compoundMode, invalidate);
+  const compoundOps = useLessonCompounds(
+    lessonId,
+    compoundMode && !classView,
+    invalidate,
+  );
+  const compounds = classView ? classView.view.compounds : compoundOps.compounds;
   const [compoundDialog, setCompoundDialog] = useState<
     { mode: "create" } | { mode: "edit"; id: string } | null
   >(null);
@@ -369,16 +412,17 @@ export function PracticeLessonQuestionsCard({
   });
 
   // Phần đầu bộ (văn bản, audio) — cùng key với ngân hàng câu hỏi.
-  const { data: sets = [] } = useQuery({
+  const { data: courseSets = [] } = useQuery({
     queryKey: sharedMaterialKeys.course(courseId),
     queryFn: () => sharedMaterialApi.getSharedMaterials(courseId),
-    enabled: links.some((link) => link.question.sharedMaterial),
+    enabled: !classView && links.some((link) => link.question.sharedMaterial),
   });
+  const sets = classView ? classView.view.sets : courseSets;
 
   // ── Thang điểm sửa thẳng trên đề (JP) ── (hook đứng trước early return)
   // Thứ tự câu/ý khớp màn soạn: câu lớn theo bố cục, không thì theo thứ tự đề.
   const scoringIds = compoundMode
-    ? layoutUnits(links, compoundOps.compounds).flatMap((unit) =>
+    ? layoutUnits(links, compounds).flatMap((unit) =>
         unit.links.map((l) => l.id),
       )
     : orderExamQuestions(
@@ -465,6 +509,27 @@ export function PracticeLessonQuestionsCard({
     return true;
   };
 
+  // Sửa bộ = sửa bản gốc trong ngân hàng (cùng luật bút sửa câu trong tiết).
+  const confirmEditSet = async () =>
+    !assigned ||
+    confirm({
+      title: "Đề đã giao cho lớp",
+      description:
+        "Sửa bộ câu hỏi sẽ đổi cả bản gốc trong ngân hàng và mọi đề khác đang dùng bộ này. Bài học sinh đã nộp giữ nguyên nội dung cũ. Tiếp tục?",
+      confirmLabel: "Tiếp tục",
+      variant: "destructive",
+    });
+  const editSetAction = (setId: string, setTitle: string) => (
+    <EditQuestionSetButton
+      courseId={courseId}
+      setId={setId}
+      title={setTitle}
+      className={SET_ICON_BUTTON}
+      confirmBeforeOpen={confirmEditSet}
+      onClosed={invalidate}
+    />
+  );
+
   const move = async (unitIndex: number, direction: -1 | 1) => {
     if (!(await confirmAssigned())) return;
     const byId = new Map(links.map((link) => [link.id, link]));
@@ -496,7 +561,7 @@ export function PracticeLessonQuestionsCard({
 
   // ── Câu lớn (JP) ──
   const cUnits: LayoutUnit<QuestionLink>[] = compoundMode
-    ? layoutUnits(links, compoundOps.compounds)
+    ? layoutUnits(links, compounds)
     : [];
   const cLabels = layoutLabels(cUnits);
   const cNumbers = compoundNumbers(cUnits);
@@ -520,7 +585,7 @@ export function PracticeLessonQuestionsCard({
       />
     );
   };
-  const compoundById = new Map(compoundOps.compounds.map((c) => [c.id, c]));
+  const compoundById = new Map(compounds.map((c) => [c.id, c]));
   const compoundGapNumbers = new Map(
     links.map((link) => [link.questionId, cLabels.get(link.id) ?? ""] as const),
   );
@@ -578,6 +643,7 @@ export function PracticeLessonQuestionsCard({
       confirm={confirm}
       onSaved={invalidate}
       extraActions={opts.extra}
+      notice={driftNotice(link.questionId)}
     />
   );
 
@@ -609,6 +675,7 @@ export function PracticeLessonQuestionsCard({
         canMoveDown={opts.canMoveDown}
         onMove={opts.onMove}
         onRemove={() => void requestRemoveSet(setId, setTitle)}
+        editAction={editSetAction(setId, setTitle)}
         extraActions={opts.extra}
       >
         {setLinks.map((link) =>
@@ -774,6 +841,7 @@ export function PracticeLessonQuestionsCard({
         onMove={(direction) => void move(unitIndex, direction)}
         confirm={confirm}
         onSaved={invalidate}
+        notice={driftNotice(view.question.questionId)}
       />
     );
   };
@@ -794,6 +862,19 @@ export function PracticeLessonQuestionsCard({
           </span>
         </div>
       ) : null}
+      {classView?.view.drift && classView.view.drift.questions.length > 0 ? (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-text-primary"
+        >
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
+          <span>
+            Đề lệch: {classView.view.drift.questions.length} câu của đề hiện tại khác bản mà
+            một số bài làm đang dùng (lần giao có {classView.view.drift.attemptCount} bài
+            làm). Bài làm giữ đề lúc bắt đầu; câu đã gỡ khỏi đề không tính.
+          </span>
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -802,8 +883,8 @@ export function PracticeLessonQuestionsCard({
           </h3>
           <p className="mt-0.5 text-xs text-text-secondary">
             {summary?.totalQuestions ?? links.length} câu hỏi
-            {compoundMode && compoundOps.compounds.length > 0
-              ? ` · ${compoundOps.compounds.length} câu lớn`
+            {compoundMode && compounds.length > 0
+              ? ` · ${compounds.length} câu lớn`
               : isAbsolute || !summary || showScoring
               ? ""
               : weighted
@@ -824,7 +905,15 @@ export function PracticeLessonQuestionsCard({
           ) : null}
           {appConfig?.examPrint ? (
             <PrintExamButton
-              target={{ kind: "lesson", lessonId }}
+              target={
+                classView
+                  ? {
+                      kind: "staff-assignment",
+                      classId: classView.classId,
+                      assignmentId: classView.view.itemId,
+                    }
+                  : { kind: "lesson", lessonId }
+              }
               disabled={links.length === 0}
             />
           ) : null}
@@ -890,7 +979,7 @@ export function PracticeLessonQuestionsCard({
         </details>
       ) : null}
 
-      {compoundMode && (links.length > 0 || compoundOps.compounds.length > 0) ? (
+      {compoundMode && (links.length > 0 || compounds.length > 0) ? (
         renderCompoundList()
       ) : links.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border-default p-6 text-center">
@@ -934,6 +1023,7 @@ export function PracticeLessonQuestionsCard({
                     canMoveDown={canMoveUnit(unitIndex, 1)}
                     onMove={(direction) => void move(unitIndex, direction)}
                     onRemove={() => void requestRemoveSet(unit.setId!, setTitle)}
+                    editAction={editSetAction(unit.setId, setTitle)}
                   >
                     {renderItem(first)}
                     {rest.map(renderView)}

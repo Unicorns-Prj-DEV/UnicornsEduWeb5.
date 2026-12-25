@@ -22,6 +22,7 @@ import { PracticeLessonQuestionController } from './practice-lesson-question.con
 import { PracticeQuestionLinkService } from './practice-question-link.service';
 import { CourseContentSupportService } from './course-content-support.service';
 import { CourseContentService } from './course-content.service';
+import { ClassLessonViewService } from './class-lesson-view.service';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { CourseContentService } from './course-content.service';
     CompoundQuestionService,
     ExamLibraryService,
     CourseContentService,
+    ClassLessonViewService,
   ],
   exports: [
     CourseContentSupportService,

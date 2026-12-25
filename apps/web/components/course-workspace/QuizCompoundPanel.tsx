@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/ResponsiveDialog";
 import { CompoundQuestionDialog } from "@/components/admin/compound-question/CompoundQuestionDialog";
 import { MoveIntoCompoundPicker } from "@/components/admin/compound-question/CompoundUnitCard";
+import { EditQuestionSetButton } from "@/components/admin/question-bank/EditQuestionSetButton";
 import { useLessonCompounds } from "@/lib/hooks/useLessonCompounds";
 import {
   compoundNumbers,
@@ -47,11 +48,13 @@ type Row = LessonQuizQuestion & { order: number };
  * vào câu lớn tại đây.
  */
 export function QuizCompoundPanel({
+  courseId,
   lessonId,
   quizzes,
   canEdit,
   onChanged,
 }: {
+  courseId: string;
   lessonId: string;
   /** Câu đã gắn vào bài ôn (dữ liệu đã lưu). */
   quizzes: LessonQuizQuestion[];
@@ -266,6 +269,13 @@ export function QuizCompoundPanel({
                     </span>
                     {canEdit ? (
                       <span className="flex shrink-0">
+                        <EditQuestionSetButton
+                          courseId={courseId}
+                          setId={unit.setId}
+                          title="câu hỏi"
+                          className={ICON}
+                          onClosed={onChanged}
+                        />
                         {moveButtons(canUp, canDown, moveTop, "bộ")}
                       </span>
                     ) : null}

@@ -369,12 +369,45 @@ describe('StaffService', () => {
       mockActorLookup([StaffRole.lesson_plan_head]);
       await expect(
         service.createStaff(
-          { ...basePayload, revenue_share_percent: 10 },
+          {
+            ...basePayload,
+            roles: [StaffRole.lesson_plan],
+            revenue_share_percent: 10,
+          },
           headActor,
         ),
-      ).rejects.toBeInstanceOf(ForbiddenException);
+      ).rejects.toThrow(
+        'Chỉ Admin được đặt % chia doanh thu hoặc % CSKH mặc định.',
+      );
       expect(mockPrisma.staffInfo.create).not.toHaveBeenCalled();
     });
+
+    it.each([
+      [
+        'Trưởng ban Chuyên môn tạo gia sư',
+        [StaffRole.lesson_plan_head],
+        [StaffRole.teacher],
+      ],
+      [
+        'Trưởng phòng Sale & CSKH tạo Ban Đào Tạo',
+        [StaffRole.sale_customer_care_head],
+        [StaffRole.training],
+      ],
+      [
+        'Trưởng ban Đào tạo tạo Sale',
+        [StaffRole.training_head],
+        [StaffRole.sale],
+      ],
+    ])(
+      '%s → 403 (ngoài tập role, 12/2026)',
+      async (_label, actorRoles, roles) => {
+        mockActorLookup(actorRoles);
+        await expect(
+          service.createStaff({ ...basePayload, roles }, headActor),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(mockPrisma.staffInfo.create).not.toHaveBeenCalled();
+      },
+    );
 
     it('Gia sư không tạo được hồ sơ nhân sự', async () => {
       mockActorLookup([StaffRole.teacher]);

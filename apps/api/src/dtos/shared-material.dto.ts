@@ -21,6 +21,12 @@ export interface SharedMaterialResponseDto {
   content: string;
   /** Số câu (chưa xoá) đang gắn tư liệu. */
   questionCount: number;
+  /**
+   * Người gọi sửa được phần đầu bộ, đổi thứ tự câu và xoá bộ không (luật Bộ câu hỏi,
+   * 25/12/2026): đội chuyên môn / Admin luôn `true`; gia sư / Trưởng ban Đào tạo chỉ
+   * `true` khi mọi câu còn trong bộ do chính mình tạo; không ghi được ngân hàng → `false`.
+   */
+  viewerCanModify: boolean;
   /** Audio dùng chung (JP), vd bài nghe cho cả nhóm câu. */
   audioId: string | null;
   audio: AudioRefDto | null;

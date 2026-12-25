@@ -1424,7 +1424,7 @@ describe('UserService', () => {
       full_name: 'Nguyễn Văn B',
       cccd_number: '012345678999',
       gender: 'male' as const,
-      roles: [StaffRole.teacher, StaffRole.customer_care],
+      roles: [StaffRole.teacher, StaffRole.training],
     };
 
     beforeEach(() => {
@@ -1477,7 +1477,7 @@ describe('UserService', () => {
           full_name: 'Nguyễn Văn B',
           cccd_number: '012345678999',
           gender: 'male',
-          roles: [StaffRole.teacher, StaffRole.customer_care],
+          roles: [StaffRole.teacher, StaffRole.training],
           user_id: 'user-new',
         },
         headActor,
@@ -1490,6 +1490,34 @@ describe('UserService', () => {
           { ...payload, roles: [StaffRole.sale_customer_care_head] },
           headActor,
         ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(
+        authService.createPendingUserWithVerificationEmail,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('Trưởng ban Đào tạo không tạo được nhân sự CSKH (ngoài tập role, 12/2026)', async () => {
+      await expect(
+        service.createStaffUser(
+          { ...payload, roles: [StaffRole.teacher, StaffRole.customer_care] },
+          headActor,
+        ),
+      ).rejects.toThrow(
+        'Bạn chỉ được tạo nhân sự với role: Gia sư, Ban Chuyên môn, Ban Đào Tạo.',
+      );
+      expect(
+        authService.createPendingUserWithVerificationEmail,
+      ).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [StaffRole.accountant_expense],
+      [StaffRole.accountant_income],
+      [StaffRole.communication],
+      [StaffRole.technical],
+    ])('role trưởng không tạo được nhân sự %s (chỉ Admin)', async (role) => {
+      await expect(
+        service.createStaffUser({ ...payload, roles: [role] }, headActor),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(
         authService.createPendingUserWithVerificationEmail,

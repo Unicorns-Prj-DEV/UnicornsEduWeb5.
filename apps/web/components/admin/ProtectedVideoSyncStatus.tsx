@@ -4,19 +4,26 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import type { ProtectedVideoStatusDto } from "@/dtos/protected-video.dto";
+import type {
+  ProtectedVideoStatusDto,
+  ProtectedVideoSyncSource,
+} from "@/dtos/protected-video.dto";
 import {
   getProtectedVideoStatus,
   retryProtectedVideo,
 } from "@/lib/apis/protected-video.api";
 import { getMutationErrorMessage } from "@/lib/mutation-feedback";
+import { isProtectedVideoSyncHiddenError } from "@/lib/protected-video-sync";
 import { extractYouTubeVideoId } from "@/lib/youtube";
 
 /** Đang đồng bộ: hỏi lại mỗi 15 giây. */
 const IN_PROGRESS_REFETCH_MS = 15_000;
 
-export function protectedVideoStatusQueryKey(url: string) {
-  return ["protected-video-status", url] as const;
+export function protectedVideoStatusQueryKey(
+  url: string,
+  source: ProtectedVideoSyncSource,
+) {
+  return ["protected-video-status", source, url] as const;
 }
 
 function describeStatus(dto: ProtectedVideoStatusDto): {
@@ -55,25 +62,39 @@ function describeStatus(dto: ProtectedVideoStatusDto): {
 /**
  * Trạng thái Đồng bộ video của link YouTube **đã lưu** (học sinh chỉ xem được khi
  * «sẵn sàng»). Ô nhập khác link đã lưu → nhắc lưu trước. Lỗi → nút Thử lại.
+ *
+ * 24/12/2026 (CONTEXT «Đồng bộ video»): chỉ người lưu được link ở tiết / buổi đó
+ * xem trạng thái + Thử lại — tiết của khoá: Admin + đội chuyên môn khoá; buổi: người
+ * sửa được buổi. Màn biết trước người xem không sửa được → `canSync={false}` (không
+ * gọi API, không hiện gì); backend vẫn chặn 403/404 → ẩn hẳn.
  */
 export default function ProtectedVideoSyncStatus({
   savedUrl,
   currentUrl,
+  source,
+  canSync = true,
 }: {
   /** Link đang lưu ở tiết/buổi. */
   savedUrl: string | null | undefined;
   /** Giá trị ô nhập hiện tại (bỏ qua để luôn hiện theo link đã lưu). */
   currentUrl?: string;
+  /** Tiết / buổi đang giữ link — backend kiểm quyền theo đây. */
+  source: ProtectedVideoSyncSource;
+  /** Người xem lưu được link ở tiết / buổi này (false → ẩn badge + Thử lại). */
+  canSync?: boolean;
 }) {
   const queryClient = useQueryClient();
   const saved = savedUrl?.trim() ?? "";
   const isYouTube = Boolean(saved && extractYouTubeVideoId(saved));
   const isDirty = currentUrl !== undefined && currentUrl.trim() !== saved;
+  const queryKey = protectedVideoStatusQueryKey(saved, source);
 
-  const { data, isPending, isError } = useQuery({
-    queryKey: protectedVideoStatusQueryKey(saved),
-    queryFn: () => getProtectedVideoStatus(saved),
-    enabled: isYouTube && !isDirty,
+  const { data, error, isPending, isError } = useQuery({
+    queryKey,
+    queryFn: () => getProtectedVideoStatus(saved, source),
+    enabled: canSync && isYouTube && !isDirty,
+    retry: (failureCount, err) =>
+      !isProtectedVideoSyncHiddenError(err) && failureCount < 3,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       return status && status !== "ready" && status !== "failed"
@@ -83,9 +104,9 @@ export default function ProtectedVideoSyncStatus({
   });
 
   const retryMutation = useMutation({
-    mutationFn: () => retryProtectedVideo(saved),
+    mutationFn: () => retryProtectedVideo(saved, source),
     onSuccess: (next) => {
-      queryClient.setQueryData(protectedVideoStatusQueryKey(saved), next);
+      queryClient.setQueryData(queryKey, next);
       toast.success("Đã gửi lại video để đồng bộ.");
     },
     onError: (error) => {
@@ -95,6 +116,7 @@ export default function ProtectedVideoSyncStatus({
     },
   });
 
+  if (!canSync) return null;
   if (isDirty) {
     const next = currentUrl?.trim() ?? "";
     if (!next || !extractYouTubeVideoId(next)) return null;
@@ -105,6 +127,7 @@ export default function ProtectedVideoSyncStatus({
     );
   }
   if (!isYouTube) return null;
+  if (isProtectedVideoSyncHiddenError(error)) return null;
   if (isPending) {
     return (
       <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-text-muted">

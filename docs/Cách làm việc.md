@@ -314,9 +314,13 @@ pnpm --filter web add @unicorns/shared --workspace
 5. **Không chỉnh sửa `pnpm-lock.yaml` bằng tay** — File này được tự động tạo bởi pnpm.
 6. **Kiểm tra types trước khi commit** — Từ root: `pnpm check-types`; với frontend nên chạy thêm `pnpm --filter web exec tsc --noEmit` vì `apps/web` hiện chưa khai báo script `check-types` riêng.
 
+## CI (GitHub Actions)
+
+Mọi PR và push `dev` chạy [`ci.yml`](../.github/workflows/ci.yml): job **RBAC** (luật hợp quyền tổ hợp role, không DB) + **Type-check + toàn bộ test** (API và Web). PR vào `main` và nightly thêm [`rbac-e2e.yml`](../.github/workflows/rbac-e2e.yml) (E2E phân quyền trên Postgres). Chạy ở máy: `pnpm --filter api test:rbac`, `pnpm --filter web test:rbac`, `pnpm --filter web check-types`; E2E cần Postgres dùng một lần — **chi tiết, cách xử lý khi đỏ:** [`docs/ops/CI.md`](ops/CI.md).
+
 ## Deploy VPS (GitHub Actions)
 
-Pipeline: [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — khi **push `main`**: `build-api` + **`build-web`** (một image, `NEXT_PUBLIC_BACKEND_URL=/api`) + `mirror-nginx` → `deploy` SSH chạy [`scripts/gha-deploy-remote.sh`](../scripts/gha-deploy-remote.sh) deploy tuần tự instance `enabled` trong [`deploy/instances.json`](../deploy/instances.json). **Runbook:** [`docs/ops/vps-multi-instance-runbook.md`](ops/vps-multi-instance-runbook.md).
+Pipeline: [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — khi **push `main`**: `build-api` + **`build-web`** (một image, `NEXT_PUBLIC_BACKEND_URL=/api`) + `mirror-nginx` + **`rbac`** (RBAC nhanh, [`rbac.yml`](../.github/workflows/rbac.yml); đỏ → không deploy) → `deploy` SSH chạy [`scripts/gha-deploy-remote.sh`](../scripts/gha-deploy-remote.sh) deploy tuần tự instance `enabled` trong [`deploy/instances.json`](../deploy/instances.json). **Runbook:** [`docs/ops/vps-multi-instance-runbook.md`](ops/vps-multi-instance-runbook.md).
 
 **IT + ENG + JP — cùng VPS, cùng Docker images:**
 

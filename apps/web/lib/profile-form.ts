@@ -1,4 +1,5 @@
 import { Role, type UserInfoDto } from "@/dtos/Auth.dto";
+import { isStaffSelfReadOnly } from "@/lib/staff-self-read-only";
 import type {
   FullProfileDto,
   UpdateMyProfileDto,
@@ -375,6 +376,8 @@ export function isProfileBackBlockedByGate(
   const pathname = backHref.split(/[?#]/, 1)[0];
   if (!/^\/(staff|admin)(\/|$)/.test(pathname)) return false;
   if (!(session.access?.staff?.canAccess ?? session.hasStaffProfile)) return false;
+  // Ngừng hoạt động: proxy không ép hoàn thiện hồ sơ — Back cũng không chặn.
+  if (isStaffSelfReadOnly(session)) return false;
   if (
     session.roleType === Role.admin ||
     session.access?.admin?.tier === "full" ||

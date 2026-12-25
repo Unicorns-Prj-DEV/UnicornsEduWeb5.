@@ -24,6 +24,24 @@ export interface ClassContentItemDto {
   hiddenReason: "manual" | "module_removed" | null;
 }
 
+/**
+ * Quyền của người đang xem trên nội dung lớp (`GET /class/:id/content/access`).
+ * Hợp quyền theo role (ADR staff-role-union): **quản lý** = Admin, gia sư đang
+ * dạy lớp, Quản lý lớp, Trưởng ban Đào tạo; **chỉ xem** = Trưởng phòng Sale &
+ * CSKH. Ngoài phạm vi xem → 404 (web coi như không có tab nội dung).
+ */
+export interface ClassContentAccessDto {
+  canView: true;
+  /** Thêm / gỡ / ẩn tiết, sắp thứ tự, lịch lần giao, sửa tiết riêng lớp (legacy). */
+  canManage: boolean;
+  /** Chấm tự luận (hiện bằng `canManage`). */
+  canGrade: boolean;
+  /** Khoá của lớp — dùng dựng link «Sửa trong khoá». */
+  courseId: string;
+  /** Được sửa tiết trong khoá (Admin / role quản lý khoá / thành viên giáo án). */
+  canEditCourseContent: boolean;
+}
+
 /** Nội dung lớp gom theo chuyên đề (`GET /class/:id/content/groups`). */
 export interface ClassContentModuleGroupDto {
   /** `null` = nhóm item không thuộc chuyên đề nào (xếp cuối). */

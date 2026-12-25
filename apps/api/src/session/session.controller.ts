@@ -53,6 +53,17 @@ import {
 import { SALE_CS_HEAD_ROLE } from 'src/common/sale-cs-head-access';
 import { SESSION_DELETE_HEAD_ROLES } from 'src/common/staff-role-policy';
 
+/**
+ * Giải trình vắng trên route admin = quyền xếp lịch bù route admin
+ * (`ClassController` makeup-events): Admin + Trưởng ban Đào tạo + Trưởng phòng
+ * Sale & CSKH, mọi lớp (glossary «Giải trình vắng», #275). Trước 24/12/2026 hai
+ * route này thiếu `@Roles` nên mọi user đăng nhập (kể cả học sinh) gọi được.
+ */
+const MISSED_TEACHING_EXPLANATION_HEAD_ROLES = [
+  StaffRole.training_head,
+  SALE_CS_HEAD_ROLE,
+] as const;
+
 @Controller('sessions')
 @ApiTags('sessions')
 @ApiCookieAuth('access_token')
@@ -105,11 +116,15 @@ export class SessionController {
   @ApiParam({ name: 'id', description: 'ID session' })
   @ApiBody({ type: SessionUpdateDto, description: 'Session update payload' })
   @ApiResponse({ status: 200, description: 'Session đã được cập nhật.' })
-  @ApiResponse({ status: 400, description: 'Lỗi khi cập nhật session.' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Lỗi khi cập nhật session; hệ số buổi khác 0/1 (trừ giá trị lẻ cũ gửi lại nguyên) → «Hệ số buổi chỉ nhận 0 (Dạy thử) hoặc 1»; đổi Dạy thử buổi đã thanh toán / ghi cọc (Kế toán chi).',
+  })
   @ApiResponse({
     status: 403,
     description:
-      'Chỉ Admin và Kế toán chi (#275: Kế toán thu bị từ chối); Kế toán chi không tự sửa trợ cấp / hệ số / thanh toán buổi của chính mình (#265).',
+      'Chỉ Admin và Kế toán chi (#275: Kế toán thu bị từ chối). Kế toán chi (24/12/2026) chỉ đổi trạng thái thanh toán gia sư và Dạy thử (hệ số 0/1), trừ buổi do chính mình dạy (#265); đổi field khác (trợ cấp buổi, khấu trừ vận hành, gia sư, lớp, ngày giờ, nội dung, nhận xét, điểm danh) → 403 nêu tên field. So theo giá trị đổi: field gửi lại nguyên giá trị không bị chặn. Hợp quyền: người kiêm gia sư buổi / Quản lý lớp sửa thêm phần việc của gia sư như staff-ops.',
   })
   @ApiResponse({ status: 404, description: 'Session không tồn tại.' })
   async updateSession(
@@ -393,9 +408,16 @@ export class SessionController {
 
   @Get('/class/:classId/missed-teaching-alerts')
   @Roles(UserRole.admin)
-  @AllowStaffRolesOnAdminRoutes(StaffRole.accountant_expense)
+  // 24/12/2026: người xem cảnh báo mọi lớp = Admin, Kế toán chi, Trưởng ban
+  // Đào tạo, Trưởng phòng Sale & CSKH. Kế toán thu không xem.
+  @AllowStaffRolesOnAdminRoutes(
+    StaffRole.accountant_expense,
+    ...MISSED_TEACHING_EXPLANATION_HEAD_ROLES,
+  )
   @ApiOperation({
     summary: 'Lấy cảnh báo chưa dạy theo lớp',
+    description:
+      'Người xem cảnh báo mọi lớp (Admin, Kế toán chi, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH). Gồm cả cảnh báo của Slot chưa có gia sư (`teacherId = null`, `unassignedSlot = true`) — chỉ để biết, không giải trình vắng / xếp bù được từ cảnh báo đó.',
   })
   @ApiParam({
     name: 'classId',
@@ -414,6 +436,11 @@ export class SessionController {
     type: MissedTeachingAlertDto,
     isArray: true,
   })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Không phải Admin / Kế toán chi / Trưởng ban Đào tạo / Trưởng phòng Sale & CSKH (Kế toán thu không xem cảnh báo chưa dạy).',
+  })
   async getMissedTeachingAlertsByClassId(
     @Param('classId', new ParseClassIdPipe()) classId: string,
     @Query('days') days?: string,
@@ -425,6 +452,8 @@ export class SessionController {
   }
 
   @Post('/class/:classId/missed-teaching-explanations')
+  @Roles(UserRole.admin)
+  @AllowStaffRolesOnAdminRoutes(...MISSED_TEACHING_EXPLANATION_HEAD_ROLES)
   @ApiOperation({
     summary: 'Lưu giải trình vắng cho buổi học gốc',
   })
@@ -438,6 +467,11 @@ export class SessionController {
     status: 201,
     description: 'Giải trình vắng đã được lưu.',
     type: MissedTeachingExplanationResponseDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Chỉ Admin, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH (gia sư / Quản lý lớp dùng route staff-ops).',
   })
   async createMissedTeachingExplanationByClassId(
     @CurrentUser() user: JwtPayload,
@@ -456,6 +490,8 @@ export class SessionController {
   }
 
   @Patch('/missed-teaching-explanations/:id')
+  @Roles(UserRole.admin)
+  @AllowStaffRolesOnAdminRoutes(...MISSED_TEACHING_EXPLANATION_HEAD_ROLES)
   @ApiOperation({
     summary: 'Cập nhật giải trình vắng',
   })
@@ -468,6 +504,11 @@ export class SessionController {
     status: 200,
     description: 'Giải trình vắng đã được cập nhật.',
     type: MissedTeachingExplanationResponseDto,
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Chỉ Admin, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH (gia sư / Quản lý lớp dùng route staff-ops).',
   })
   async updateMissedTeachingExplanation(
     @CurrentUser() user: JwtPayload,

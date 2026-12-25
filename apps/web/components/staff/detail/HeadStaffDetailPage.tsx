@@ -9,6 +9,7 @@ import StaffBonusViewCard from "@/components/staff/detail/StaffBonusViewCard";
 import StaffDetailBackLink from "@/components/staff/detail/StaffDetailBackLink";
 import StaffDetailHero from "@/components/staff/detail/StaffDetailHero";
 import StaffDetailSkeleton from "@/components/staff/detail/StaffDetailSkeleton";
+import LessonPlanHeadOutputsCard from "@/components/staff/lesson-plan-head/LessonPlanHeadOutputsCard";
 import SaleCsTeamMemberInfoDialog from "@/components/staff/sale-cs-team/SaleCsTeamMemberInfoDialog";
 import SaleCsTeamSaleAllowancesSection from "@/components/staff/sale-cs-team/SaleCsTeamSaleAllowancesSection";
 import SaleCsTeamWorkCard, {
@@ -18,6 +19,8 @@ import TrainingTutorClassesCard from "@/components/staff/tutors/TrainingTutorCla
 import TrainingTutorInfoDialog from "@/components/staff/tutors/TrainingTutorInfoDialog";
 import TrainingTutorSessionsCard from "@/components/staff/tutors/TrainingTutorSessionsCard";
 import { Badge } from "@/components/ui/badge";
+import { getLessonOutputStatsByStaff } from "@/lib/apis/lesson.api";
+import { lessonPlanTeamKeys } from "@/lib/apis/lesson-plan-team.api";
 import {
   getSaleCsTeamMember,
   saleCsTeamKeys,
@@ -28,11 +31,15 @@ import {
   trainingTutorKeys,
   updateTrainingTutorAccountHandle,
 } from "@/lib/apis/training-tutor.api";
+import { resolveHeadStaffDetailFunctions } from "@/lib/head-staff-detail-functions";
 import { getDefaultMonthKey } from "@/lib/month-format";
 import { formatCustomerCarePercent } from "@/lib/sale-cs-team";
 import { hasSaleCsHeadAccess } from "@/lib/sale-cs-head-access";
 import { hasTrainingAccess } from "@/lib/training-access";
 import { ROLE_LABELS } from "@/lib/staff.constants";
+
+/** Cửa sổ thống kê Sản phẩm cho Trưởng ban Chuyên môn (như `/admin/lesson_plan_detail`). */
+const LESSON_OUTPUT_STATS_DAYS = 30;
 
 const PAGE_CLASS =
   "flex min-h-0 flex-1 flex-col gap-4 bg-bg-primary p-4 pb-8 sm:p-6";
@@ -43,7 +50,11 @@ const PAGE_CLASS =
  * dữ liệu lấy từ API theo phạm vi từng trưởng (backend lọc quyền, #270):
  * - Trưởng phòng Sale & CSKH: thành viên đội Sale/CSKH (`/sale-cs-team`);
  * - Ban Đào Tạo: gia sư, Trưởng ban thêm Ban Chuyên môn / Đào tạo
- *   (`/training/tutors`).
+ *   (`/training/tutors`);
+ * - Trưởng ban Chuyên môn (12/2026, mục 26): cấp dưới Ban Chuyên môn — khối
+ *   «Sản phẩm» (`/lesson-output-stats/staff/:id`, không tổng chưa thanh toán,
+ *   không doanh thu).
+ * Mỗi chức năng theo phạm vi role cho phép nó (`resolveHeadStaffDetailFunctions`).
  * Không email, SĐT, CCCD, ngân hàng, thu nhập, lương cứng, thuế, thanh toán.
  * Cấp dưới: trưởng thêm/sửa/xoá thưởng/phạt chờ thanh toán (card «Thưởng tháng»).
  * Bấm avatar / tên mở «Thông tin nhân sự» khi có quyền chỉnh.
@@ -62,6 +73,7 @@ export default function HeadStaffDetailPage({
   const viewerIsSaleHead = hasSaleCsHeadAccess(viewerRoles);
   const viewerIsTraining = hasTrainingAccess(viewerRoles);
   const viewerIsTrainingHead = viewerRoles.includes("training_head");
+  const viewerIsLessonPlanHead = viewerRoles.includes("lesson_plan_head");
 
   // Nhân sự ngoài phạm vi → backend trả 404; không retry, không toast.
   const saleQuery = useQuery({
@@ -76,10 +88,22 @@ export default function HeadStaffDetailPage({
     enabled: Boolean(staffId) && viewerIsTraining,
     retry: false,
   });
+  // Ngoài cấp dưới của Trưởng ban Chuyên môn → 404 (không retry, không toast).
+  const lessonStatsQuery = useQuery({
+    queryKey: lessonPlanTeamKeys.outputStats(staffId),
+    queryFn: () =>
+      getLessonOutputStatsByStaff(staffId, { days: LESSON_OUTPUT_STATS_DAYS }),
+    enabled: Boolean(staffId) && viewerIsLessonPlanHead,
+    retry: false,
+  });
 
   const member = saleQuery.data;
   const tutor = trainingQuery.data;
-  const isLoading = saleQuery.isLoading || trainingQuery.isLoading;
+  const lessonStats = lessonStatsQuery.data;
+  const isLoading =
+    saleQuery.isLoading ||
+    trainingQuery.isLoading ||
+    lessonStatsQuery.isLoading;
   const backLink = member ? (
     <StaffDetailBackLink
       href="/staff/staffs"
@@ -97,7 +121,7 @@ export default function HeadStaffDetailPage({
     />
   );
 
-  if (isLoading || (!member && !tutor)) {
+  if (isLoading || (!member && !tutor && !lessonStats)) {
     return (
       <div className={PAGE_CLASS}>
         {backLink}
@@ -116,6 +140,10 @@ export default function HeadStaffDetailPage({
     new Set([
       ...(member?.roles ?? []),
       ...(viewerIsTrainingHead && tutor ? tutor.roles : []),
+      // Trưởng ban Chuyên môn chỉ thấy role thuộc khu giáo án.
+      ...(lessonStats?.summary.staff.roles.includes("lesson_plan")
+        ? ["lesson_plan"]
+        : []),
     ]),
   );
   const isSale = Boolean(member?.roles.includes("sale"));
@@ -128,18 +156,19 @@ export default function HeadStaffDetailPage({
   const avatarUrl = tutor?.avatarUrl ?? member?.avatarUrl ?? null;
   const accountLocked =
     member?.accountLocked ?? trainingManagement?.accountLocked ?? null;
-  const bonusSource = member
-    ? "saleCsTeam"
-    : tutor?.management?.permissions.canViewBonuses
-      ? "training"
-      : null;
-  // Thêm/sửa/xoá thưởng/phạt: cờ từ đúng nguồn đang hiển thị card thưởng.
-  const canManageBonuses =
-    bonusSource === "saleCsTeam"
-      ? Boolean(member?.permissions.canManageBonuses)
-      : bonusSource === "training"
-        ? Boolean(tutor?.management?.permissions.canManageBonuses)
-        : false;
+  // Mục 12 + 17: card thưởng và quyền sửa thành tích theo từng chức năng.
+  const {
+    achievementMode,
+    allowAchievementEdit,
+    bonusSource,
+    canManageBonuses,
+  } = resolveHeadStaffDetailFunctions({ member, tutor });
+  const hasIdentitySection = Boolean(member || tutor);
+  const fullName =
+    member?.fullName ??
+    tutor?.fullName ??
+    lessonStats?.summary.staff.fullName ??
+    "";
   const bonusWorkTypeOptions = roles
     .filter((role) => role !== "admin" && ROLE_LABELS[role])
     .map((role) => ROLE_LABELS[role]);
@@ -181,9 +210,14 @@ export default function HeadStaffDetailPage({
       {backLink}
 
       <StaffDetailHero
-        fullName={member?.fullName ?? tutor?.fullName ?? ""}
+        fullName={fullName}
         avatarUrl={avatarUrl}
-        status={tutor?.status ?? member?.status ?? "active"}
+        status={
+          tutor?.status ??
+          member?.status ??
+          lessonStats?.summary.staff.status ??
+          "active"
+        }
         roles={roles.length > 0 ? roles : undefined}
         onIdentityClick={canOpenInfo ? () => setShowInfo(true) : undefined}
         badges={
@@ -205,30 +239,32 @@ export default function HeadStaffDetailPage({
         }
       />
 
-      <StaffIdentityOverview
-        staffId={staffId}
-        achievementMode={tutor ? "training" : "saleCsTeam"}
-        accountHandle={accountHandle}
-        onEditAccountHandle={
-          accountHandleEditor ? () => setAccountHandleOpen(true) : undefined
-        }
-        birthDateLabel="—"
-        province={member?.province?.trim() || "—"}
-        university={tutor?.university ?? member?.university}
-        highSchool={tutor?.highSchool ?? member?.highSchool}
-        googleMeetLink={
-          member?.googleMeetLink ?? trainingManagement?.googleMeetLink
-        }
-        allowQrEdit={false}
-        // Ban Đào Tạo sửa được thành tích (trang này đã chuyển hướng khi xem
-        // chính mình); Trưởng phòng Sale & CSKH sửa được nhân sự dưới cấp
-        // (thành viên đội, không phải Admin / trưởng) theo cờ từ API.
-        allowAchievementEdit={
-          tutor ? true : Boolean(member?.permissions.canEditAchievements)
-        }
-        showPersonalInfo={false}
-        showBankInfo={false}
-      />
+      {hasIdentitySection ? (
+        <StaffIdentityOverview
+          staffId={staffId}
+          achievementMode={achievementMode}
+          accountHandle={accountHandle}
+          onEditAccountHandle={
+            accountHandleEditor ? () => setAccountHandleOpen(true) : undefined
+          }
+          birthDateLabel="—"
+          province={member?.province?.trim() || "—"}
+          university={tutor?.university ?? member?.university}
+          highSchool={tutor?.highSchool ?? member?.highSchool}
+          googleMeetLink={
+            member?.googleMeetLink ?? trainingManagement?.googleMeetLink
+          }
+          allowQrEdit={false}
+          // Mục 17 (24/12/2026): cờ backend — Trưởng ban Đào tạo chỉ cấp
+          // dưới; Ban Đào Tạo thường trừ Admin / người mang role trưởng; Trưởng
+          // phòng Sale & CSKH theo phạm vi đội.
+          allowAchievementEdit={allowAchievementEdit}
+          showPersonalInfo={false}
+          showBankInfo={false}
+        />
+      ) : null}
+
+      {lessonStats ? <LessonPlanHeadOutputsCard stats={lessonStats} /> : null}
 
       {hasMonthlySection ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -251,7 +287,7 @@ export default function HeadStaffDetailPage({
             <StaffBonusViewCard
               source={bonusSource}
               staffId={staffId}
-              staffName={member?.fullName ?? tutor?.fullName ?? ""}
+              staffName={fullName}
               month={month}
               canManage={canManageBonuses}
               workTypeOptions={bonusWorkTypeOptions}

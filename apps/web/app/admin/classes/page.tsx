@@ -277,10 +277,9 @@ function AdminClassesPageContent({
   };
 
   const handleClassCreated = (classId: string) => {
-    // Danh sách read-only (Trưởng ban Đào tạo ở /staff) chỉ mở được lớp mình
-    // quản lý — ở lại danh sách thay vì điều hướng tới lớp có thể không xem được.
+    // #277: Trưởng ban Đào tạo (danh sách read-only ở /staff, người duy nhất
+    // vừa read-only vừa được tạo lớp) mở được mọi lớp → điều hướng như Admin.
     // (AddClassPopup đã invalidate danh sách lớp.)
-    if (forceReadOnlyList) return;
     push(buildAdminLikePath(routeBase, `classes/${classId}`));
   };
 

@@ -20,6 +20,15 @@ export interface ProtectedVideoStatusDto {
   syncedAt: string | null;
 }
 
+/**
+ * Tiết / buổi đang giữ link (24/12/2026): `GET /protected-videos/status` và
+ * `POST /protected-videos/retry` bắt buộc đúng một trong hai — backend chỉ cho người
+ * lưu được link ở tiết / buổi đó xem trạng thái và Thử lại, không nhận link tuỳ ý.
+ */
+export type ProtectedVideoSyncSource =
+  | { lessonId: string }
+  | { sessionId: string };
+
 /** Giai đoạn đồng bộ học sinh thấy (`pending` gộp vào `queued`). */
 export type ProtectedVideoProcessingStage =
   | "queued"

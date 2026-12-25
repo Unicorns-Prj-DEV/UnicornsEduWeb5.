@@ -31,7 +31,10 @@ import type {
 } from 'src/dtos/survey-deadline-extension.dto';
 import { NotificationService } from 'src/notification/notification.service';
 import { PrismaService } from 'src/prisma/prisma.service';
-import { StaffOperationsAccessService } from 'src/staff-ops/staff-operations-access.service';
+import {
+  StaffOperationsAccessService,
+  assertNotFormerTeacherView,
+} from 'src/staff-ops/staff-operations-access.service';
 import {
   loadSurveyClassExtensionDates,
   resolveEffectiveSurveyEndDate,
@@ -404,7 +407,13 @@ export class SurveyDeadlineExtensionService {
       viewer.id,
       viewer.roleType,
     );
-    await this.staffOperationsAccess.resolveClassViewAccessMode(actor, classId);
+    // Gia sư đã nghỉ dạy lớp không xem gia hạn khảo sát của lớp → 403.
+    assertNotFormerTeacherView(
+      await this.staffOperationsAccess.resolveClassViewAccessMode(
+        actor,
+        classId,
+      ),
+    );
   }
 
   private async getRowOrThrow(id: string): Promise<ExtensionRow> {

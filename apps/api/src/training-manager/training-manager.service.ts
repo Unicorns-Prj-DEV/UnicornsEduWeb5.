@@ -43,6 +43,8 @@ import {
   assertCanEditClassManagerAllowanceRate,
   assertClassTrainingManagerUpdateAllowed,
   assertTrainingManagerRateRequired,
+  canAssignClassManager,
+  CLASS_MANAGER_OPTIONS_FORBIDDEN_MESSAGE,
 } from './class-manager-allowance-policy';
 import {
   grantTrainingRoleForManager,
@@ -102,10 +104,23 @@ export class TrainingManagerService {
     private readonly actionHistoryService: ActionHistoryService,
   ) {}
 
-  async searchTrainingManagerOptions(query: {
-    search?: string;
-    limit?: number;
-  }): Promise<TrainingManagerStaffOptionDto[]> {
+  /**
+   * Dropdown «Quản lý lớp»: chỉ người được giao / gỡ Quản lý lớp
+   * (`canAssignClassManager` — Admin, Trưởng ban Đào tạo, Trưởng phòng Sale &
+   * CSKH). Trước 12/2026 mọi nhân sự gọi được và nhận cả role + trạng thái của
+   * Ban Đào Tạo; nay chỉ trả `{ id, fullName }` mà picker cần.
+   */
+  async searchTrainingManagerOptions(
+    actor: { userId?: string | null; roleType?: string | null },
+    query: {
+      search?: string;
+      limit?: number;
+    },
+  ): Promise<TrainingManagerStaffOptionDto[]> {
+    const policyActor = await resolveStaffPolicyActor(this.prisma, actor);
+    if (!canAssignClassManager(policyActor)) {
+      throw new ForbiddenException(CLASS_MANAGER_OPTIONS_FORBIDDEN_MESSAGE);
+    }
     const limit =
       Number.isInteger(query.limit) && (query.limit as number) >= 1
         ? Math.min(query.limit as number, 50)
@@ -142,8 +157,6 @@ export class TrainingManagerService {
       },
       select: {
         id: true,
-        status: true,
-        roles: true,
         user: {
           select: {
             first_name: true,
@@ -160,8 +173,6 @@ export class TrainingManagerService {
 
     return rows.map((row) => ({
       id: row.id,
-      status: row.status,
-      roles: row.roles,
       fullName:
         [row.user?.first_name, row.user?.last_name]
           .filter(Boolean)
@@ -290,8 +301,18 @@ export class TrainingManagerService {
     roleType: UserRole,
     staffId: string,
   ): Promise<string> {
+    return (await this.resolveAccessibleStaff(userId, roleType, staffId))
+      .staffId;
+  }
+
+  /** Như `resolveAccessibleStaffId`, kèm cờ Admin để che học phí cơ sở. */
+  private async resolveAccessibleStaff(
+    userId: string,
+    roleType: UserRole,
+    staffId: string,
+  ): Promise<{ staffId: string; isAdmin: boolean }> {
     if (roleType === UserRole.admin) {
-      return staffId;
+      return { staffId, isAdmin: true };
     }
 
     const actor = await resolveStaffPolicyActor(this.prisma, {
@@ -308,7 +329,7 @@ export class TrainingManagerService {
       throw new ForbiddenException('Không có quyền xem hồ sơ nhân sự này.');
     }
 
-    return staffId;
+    return { staffId, isAdmin: actor.isAdmin };
   }
 
   async getManagedClassesByStaffId(
@@ -401,11 +422,8 @@ export class TrainingManagerService {
     classId: string,
     monthKey: string,
   ): Promise<TrainingManagerSessionAllowanceDto[]> {
-    const accessibleStaffId = await this.resolveAccessibleStaffId(
-      userId,
-      roleType,
-      staffId,
-    );
+    const { staffId: accessibleStaffId, isAdmin: canViewSessionTuition } =
+      await this.resolveAccessibleStaff(userId, roleType, staffId);
 
     const classRecord = await this.prisma.class.findUnique({
       where: { id: classId },
@@ -463,7 +481,9 @@ export class TrainingManagerService {
       return {
         sessionId: session.id,
         date: session.date.toISOString(),
-        sessionTuitionTotal,
+        // Học phí cơ sở chỉ Admin thấy (24/12/2026): Kế toán chi không xem phía
+        // thu; Quản lý lớp / Trưởng ban Đào tạo không thấy học phí lớp.
+        sessionTuitionTotal: canViewSessionTuition ? sessionTuitionTotal : null,
         trainingManagerRatePercent: ratePercent,
         allowanceAmount,
         paymentStatus:
@@ -478,8 +498,8 @@ export class TrainingManagerService {
     sessionId: string,
     ratePercentInput: unknown,
   ): Promise<TrainingManagerSessionAllowanceDto> {
-    // % trợ cấp quản lý lớp trên buổi — Admin + Trưởng ban Đào tạo; không
-    // được sửa % buổi mà chính mình là Quản lý lớp.
+    // % trợ cấp quản lý lớp trên buổi — chỉ Admin (24/12/2026, thu lại quyền
+    // Trưởng ban Đào tạo mở ngày 09/12).
     assertCanEditClassManagerAllowanceRate(
       await resolveStaffPolicyActor(this.prisma, actor),
       [staffId],

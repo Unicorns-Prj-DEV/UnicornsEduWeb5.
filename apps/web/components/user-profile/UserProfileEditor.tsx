@@ -64,7 +64,7 @@ const GROUP_LABELS: Record<SaveStepGroup, string> = {
 };
 
 const inputClassName =
-  "w-full rounded-lg border border-border-default bg-bg-primary px-3 py-2.5 text-sm text-text-primary transition-colors placeholder:text-text-muted focus:border-border-focus focus:outline-none focus:ring-2 focus:ring-border-focus/20";
+  "w-full rounded-lg border border-border-default bg-bg-primary px-3 py-2.5 text-sm text-text-primary transition-colors placeholder:text-text-muted focus:border-border-focus focus:outline-none focus:ring-2 focus:ring-border-focus/20 disabled:cursor-not-allowed disabled:opacity-70";
 const inputErrorClassName =
   "border-error focus:border-error focus:ring-error/20";
 /** Nhãn phải, giá trị trái từ `sm`; mobile xếp dọc. */
@@ -143,6 +143,8 @@ type FormFieldProps = {
   error?: string;
   value: string;
   onChange: (value: string) => void;
+  /** Chế độ chỉ xem (vd nhân sự ngừng hoạt động): ô hiện giá trị nhưng khoá. */
+  disabled?: boolean;
 };
 
 function FieldRow({
@@ -212,6 +214,7 @@ function TextField({
   error,
   value,
   onChange,
+  disabled,
   type = "text",
   multiline,
   placeholder,
@@ -237,6 +240,7 @@ function TextField({
     id,
     value,
     placeholder,
+    disabled,
     "aria-invalid": error ? true : undefined,
     "aria-describedby": error ? `${id}-error` : undefined,
     className: `${inputClassName} ${error ? inputErrorClassName : ""}`,
@@ -284,6 +288,7 @@ function SelectField({
   error,
   value,
   onChange,
+  disabled,
   options,
 }: FormFieldProps & { options: UpgradedSelectOption[] }) {
   const id = getProfileFieldDomId(fieldKey);
@@ -301,6 +306,7 @@ function SelectField({
         value={value}
         onValueChange={onChange}
         options={options}
+        disabled={disabled}
         placeholder={`Chọn ${label.toLowerCase()}`}
         labelId={labelId}
         buttonClassName={`${inputClassName} ${error ? inputErrorClassName : ""}`}
@@ -379,6 +385,16 @@ function ProfileSaveBar({
 }
 
 /**
+ * Mức khoá sửa hồ sơ của chính mình.
+ * - `none`: sửa bình thường.
+ * - `staff`: nhân sự ngừng hoạt động nhưng còn hồ sơ học sinh đang học — khối
+ *   Nhân sự (ô, thành tích, điều khoản dữ liệu) chỉ xem; tài khoản/học viên vẫn sửa.
+ * - `all`: nhân sự ngừng hoạt động, không còn quyền học sinh — chỉ xem toàn bộ.
+ * Khớp RolesGuard: `users/me` ghi chỉ mở khi `access.student.canAccess`.
+ */
+export type ProfileEditLock = "none" | "staff" | "all";
+
+/**
  * Hồ sơ của chính người dùng: sửa các ô rồi bấm một nút "Lưu" chung ở cuối form.
  * Tick điều khoản dữ liệu cũng ghi nhận qua nút "Lưu" này. Avatar (tải lên khi chọn
  * ảnh), thành tích và switch biên lai vẫn lưu riêng. Cột trái: avatar, tên, mật khẩu. Cột phải: thông tin chung rồi khối
@@ -388,8 +404,11 @@ export default function UserProfileEditor({
   profile,
   validateOnMount = false,
   onSaveComplete,
+  editLock = "none",
 }: {
   profile: FullProfileDto;
+  /** Xem {@link ProfileEditLock}. */
+  editLock?: ProfileEditLock;
   /** Hiện lỗi trường bắt buộc ngay khi mở (người dùng bị gate chuyển về trang hồ sơ). */
   validateOnMount?: boolean;
   /** Gọi sau khi lưu thành công và hồ sơ không còn trường bắt buộc nào thiếu. */
@@ -425,6 +444,10 @@ export default function UserProfileEditor({
     [profile, values],
   );
   const isStaff = Boolean(profile.staffInfo);
+  const staffLocked = editLock !== "none";
+  const accountLocked = editLock === "all";
+  const isFieldLocked = (key: string) =>
+    key.startsWith("staff.") ? staffLocked : accountLocked;
   const consentPending =
     isStaff &&
     !(
@@ -467,6 +490,7 @@ export default function UserProfileEditor({
     error: errorFor(key),
     value: values[key] ?? "",
     onChange: (value) => setFieldValue(key, value),
+    disabled: isFieldLocked(key),
   });
 
   const syncFullProfile = (data: FullProfileDto) => {
@@ -707,7 +731,8 @@ export default function UserProfileEditor({
     ? resolveEmailVerified(profile.emailVerified)
     : false;
 
-  const saveBar = (
+  // Khoá toàn bộ: không còn gì để lưu — ẩn hẳn thanh Lưu thay vì để bấm rồi 403.
+  const saveBar = accountLocked ? null : (
     <ProfileSaveBar
       dirty={dirty}
       saving={saving}
@@ -741,6 +766,7 @@ export default function UserProfileEditor({
           </span>
         </p>
 
+        {accountLocked ? null : (
         <div className="mt-4 flex w-full max-w-[300px] flex-col items-center">
           <label
             htmlFor={getProfileFieldDomId(AVATAR_FIELD_KEY)}
@@ -784,6 +810,7 @@ export default function UserProfileEditor({
             </button>
           ) : null}
         </div>
+        )}
 
         <div
           id="profile-name"
@@ -811,6 +838,16 @@ export default function UserProfileEditor({
       </aside>
 
       <div className="min-w-0 space-y-10 border-t border-border-default pt-10 lg:border-t-0 lg:pt-0">
+        {staffLocked ? (
+          <p
+            role="note"
+            className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm leading-relaxed text-text-primary"
+          >
+            {accountLocked
+              ? "Bạn đã ngừng hoạt động ở vai trò nhân sự nên hồ sơ chỉ để xem, không sửa được."
+              : "Bạn đã ngừng hoạt động ở vai trò nhân sự nên mục Nhân sự chỉ để xem. Thông tin chung và Học viên vẫn sửa được."}
+          </p>
+        ) : null}
         <ProfileSection
           id="profile-account"
           title="Thông tin chung"
@@ -904,6 +941,7 @@ export default function UserProfileEditor({
               >
                 <AchievementListEditor
                   owner={{ kind: "staff", mode: "self" }}
+                  editable={!staffLocked}
                 />
                 <FieldError
                   id={`${getProfileFieldDomId(ACHIEVEMENTS_FIELD_KEY)}-error`}
@@ -924,7 +962,7 @@ export default function UserProfileEditor({
                 profile={profile}
                 ticks={consentTicks}
                 onTicksChange={setConsentTicks}
-                disabled={saving}
+                disabled={saving || staffLocked}
               />
             </ProfileSection>
             {profile.studentInfo ? null : saveBar}
@@ -990,7 +1028,7 @@ export default function UserProfileEditor({
                   enabled={
                     profile.studentInfo.parentReceiptEmailEnabled !== false
                   }
-                  disabled={receiptEmailMutation.isPending}
+                  disabled={receiptEmailMutation.isPending || accountLocked}
                   onToggle={(enabled) => receiptEmailMutation.mutate(enabled)}
                 />
               </div>
@@ -1026,7 +1064,7 @@ export default function UserProfileEditor({
 
             <StudentExamCard
               studentId={profile.studentInfo.id}
-              editable
+              editable={!accountLocked}
               selfService
             />
           </>

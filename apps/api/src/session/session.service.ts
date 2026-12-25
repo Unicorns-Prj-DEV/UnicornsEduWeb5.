@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import {
   CreateMissedTeachingExplanationDto,
   SessionBulkPaymentStatusUpdateResult,
@@ -9,7 +9,13 @@ import {
   SessionUpdateDto,
   UpdateMissedTeachingExplanationDto,
 } from '../dtos/session.dto';
-import { SessionPaymentStatus, UserRole } from '../../generated/enums';
+import {
+  SessionPaymentStatus,
+  StaffRole,
+  UserRole,
+} from '../../generated/enums';
+import { hasAnyStaffRole } from '../common/staff-role-policy';
+import { SALE_CS_HEAD_ROLE } from '../common/sale-cs-head-access';
 import { ActionHistoryActor } from '../action-history/action-history.service';
 import { SessionCreateService } from './session-create.service';
 import { SessionDeleteService } from './session-delete.service';
@@ -19,10 +25,61 @@ import { ReviewValidationOptions } from './session-validation.service';
 import { SessionScheduleRulesService } from './session-schedule-rules.service';
 import { MissedTeachingExplanationService } from './missed-teaching-explanation.service';
 import {
+  StaffClassAccess,
   StaffOperationsAccessService,
+  assertNotFormerTeacherView,
   canWorkOnAllClassSessions,
-  seesClassAsTrainingManager,
 } from '../staff-ops/staff-operations-access.service';
+
+/**
+ * Người xem **Cảnh báo chưa dạy** của mọi lớp (CONTEXT, 24/12/2026): Admin,
+ * Kế toán chi, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH. Chỉ nhóm này thấy
+ * cảnh báo của **Slot chưa có gia sư**. Kế toán thu không xem cảnh báo.
+ */
+export const MISSED_TEACHING_ALERT_ALL_CLASS_VIEWER_ROLES = [
+  StaffRole.admin,
+  StaffRole.accountant_expense,
+  StaffRole.training_head,
+  SALE_CS_HEAD_ROLE,
+] as const;
+
+export const MISSED_TEACHING_ALERT_FORBIDDEN_MESSAGE =
+  'Cảnh báo chưa dạy chỉ dành cho Admin, Kế toán chi, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH, Quản lý lớp và gia sư của lớp.';
+
+export interface StaffMissedTeachingAlertView {
+  /** Chỉ cảnh báo của gia sư này (gia sư thường của lớp). */
+  teacherId?: string;
+  includeUnassignedSlots: boolean;
+}
+
+/**
+ * Hợp quyền xem cảnh báo chưa dạy trên một lớp (route staff-ops):
+ * người xem mọi lớp → mọi cảnh báo + slot chưa có gia sư; Quản lý lớp → mọi
+ * gia sư của lớp (không gồm slot chưa có gia sư); gia sư → buổi của mình;
+ * còn lại (Kế toán thu, CSKH, …) → 403.
+ */
+export function resolveStaffMissedTeachingAlertView(
+  roles: readonly StaffRole[],
+  access: Pick<
+    StaffClassAccess,
+    'isAdmin' | 'isClassTeacher' | 'isClassManager'
+  >,
+  actorStaffId: string,
+): StaffMissedTeachingAlertView {
+  if (
+    access.isAdmin ||
+    hasAnyStaffRole(roles, MISSED_TEACHING_ALERT_ALL_CLASS_VIEWER_ROLES)
+  ) {
+    return { includeUnassignedSlots: true };
+  }
+  if (access.isClassManager) {
+    return { includeUnassignedSlots: false };
+  }
+  if (access.isClassTeacher) {
+    return { teacherId: actorStaffId, includeUnassignedSlots: false };
+  }
+  throw new ForbiddenException(MISSED_TEACHING_ALERT_FORBIDDEN_MESSAGE);
+}
 
 @Injectable()
 export class SessionService {
@@ -89,8 +146,15 @@ export class SessionService {
     actor?: ActionHistoryActor,
     reviewOptions?: ReviewValidationOptions,
   ) {
-    await this.sessionUpdateService.assertAdminRouteUpdateAllowed(data, actor);
-    return this.sessionUpdateService.updateSession(data, actor, reviewOptions);
+    // Kế toán chi (không phải Admin): chỉ phần được đổi đi tiếp; nội dung buổi
+    // (khi hợp quyền gia sư / Quản lý lớp) kiểm đủ Nhận xét như staff-ops.
+    const { payload, isAdmin } =
+      await this.sessionUpdateService.prepareAdminRouteUpdate(data, actor);
+    return this.sessionUpdateService.updateSession(
+      payload,
+      actor,
+      isAdmin ? reviewOptions : {},
+    );
   }
 
   updateSessionPaymentStatuses(
@@ -207,6 +271,10 @@ export class SessionService {
     );
   }
 
+  /**
+   * Route admin — chỉ người xem mọi lớp (Admin, Kế toán chi, Trưởng ban Đào
+   * tạo, Trưởng phòng Sale & CSKH) vào được → gồm cả Slot chưa có gia sư.
+   */
   getMissedTeachingAlertsByClass(
     classId: string,
     days?: number,
@@ -214,6 +282,8 @@ export class SessionService {
     return this.sessionScheduleRulesService.getMissedTeachingAlertsByClass(
       classId,
       days,
+      undefined,
+      { includeUnassignedSlots: true },
     );
   }
 
@@ -231,15 +301,23 @@ export class SessionService {
       actor,
       classId,
     );
+    // Gia sư đã nghỉ dạy lớp: cảnh báo chưa dạy là việc của gia sư đang dạy /
+    // Quản lý lớp (ghi hộ) → 403, không rơi xuống nhánh thấy mọi gia sư.
+    assertNotFormerTeacherView(access.mode);
 
     // #275: kiêm Quản lý lớp (#277: hoặc Trưởng ban Đào tạo) → thấy cảnh
-    // báo của mọi gia sư trong lớp.
+    // báo của mọi gia sư trong lớp. 24/12/2026: Kế toán thu / CSKH → 403;
+    // slot chưa có gia sư chỉ với người xem mọi lớp.
+    const view = resolveStaffMissedTeachingAlertView(
+      actor.roles,
+      access,
+      actor.id,
+    );
     return this.sessionScheduleRulesService.getMissedTeachingAlertsByClass(
       classId,
       days,
-      access.mode === 'teacher' && !seesClassAsTrainingManager(access)
-        ? actor.id
-        : undefined,
+      view.teacherId,
+      { includeUnassignedSlots: view.includeUnassignedSlots },
     );
   }
 

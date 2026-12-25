@@ -16,6 +16,9 @@ describe('CourseAccessService', () => {
     classTeacher: {
       findFirst: jest.fn(),
     },
+    class: {
+      findFirst: jest.fn(),
+    },
   };
 
   let service: CourseAccessService;
@@ -252,7 +255,7 @@ describe('CourseAccessService', () => {
       } as never;
       await expect(
         service.assertCanWriteCourseQuestions(actor, 'course-x'),
-      ).resolves.toBeUndefined();
+      ).resolves.toBe('own');
     });
 
     it('rejects a teacher who does not teach any class of that course', async () => {
@@ -266,6 +269,166 @@ describe('CourseAccessService', () => {
       } as never;
       await expect(
         service.assertCanWriteCourseQuestions(actor, 'course-x'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
+  describe('resolveCourseQuestionWriteScope (tác giả câu hỏi, 24/12/2026)', () => {
+    const actorWith = (
+      roles: string[],
+      opts: { staffId?: string | null; isAdminUser?: boolean } = {},
+    ) =>
+      ({
+        userId: 'u-1',
+        staffId: opts.staffId === undefined ? 'UNISTAFF-1' : opts.staffId,
+        roles,
+        isAdminUser: opts.isAdminUser ?? false,
+      }) as never;
+
+    beforeEach(() => {
+      prisma.courseLessonPlanMember.findUnique.mockResolvedValue(null);
+      prisma.classTeacher.findFirst.mockResolvedValue(null);
+      prisma.class.findFirst.mockResolvedValue(null);
+    });
+
+    it('Admin (tài khoản admin) → all, không cần lớp', async () => {
+      await expect(
+        service.resolveCourseQuestionWriteScope(
+          actorWith([], { staffId: null, isAdminUser: true }),
+          'course-x',
+        ),
+      ).resolves.toBe('all');
+    });
+
+    it('staff mang role admin → all', async () => {
+      await expect(
+        service.resolveCourseQuestionWriteScope(actorWith(['admin']), 'c'),
+      ).resolves.toBe('all');
+    });
+
+    it.each([['lesson_plan'], ['lesson_plan_head']])(
+      '%s được gán khoá → all',
+      async (role) => {
+        prisma.courseLessonPlanMember.findUnique.mockResolvedValue({ id: 'm' });
+        await expect(
+          service.resolveCourseQuestionWriteScope(actorWith([role]), 'c'),
+        ).resolves.toBe('all');
+      },
+    );
+
+    it.each([['lesson_plan'], ['lesson_plan_head']])(
+      '%s không được gán khoá → null',
+      async (role) => {
+        await expect(
+          service.resolveCourseQuestionWriteScope(actorWith([role]), 'c'),
+        ).resolves.toBeNull();
+      },
+    );
+
+    it('gia sư đang dạy lớp của khoá → own', async () => {
+      prisma.classTeacher.findFirst.mockResolvedValue({ id: 'ct' });
+      await expect(
+        service.resolveCourseQuestionWriteScope(actorWith(['teacher']), 'c'),
+      ).resolves.toBe('own');
+      expect(prisma.classTeacher.findFirst).toHaveBeenCalledWith({
+        where: {
+          teacherId: 'UNISTAFF-1',
+          OR: [{ status: null }, { status: 'active' }],
+          class: { courseId: 'c' },
+        },
+        select: { id: true },
+      });
+    });
+
+    it('gia sư không dạy lớp nào của khoá → null', async () => {
+      await expect(
+        service.resolveCourseQuestionWriteScope(actorWith(['teacher']), 'c'),
+      ).resolves.toBeNull();
+    });
+
+    it('Trưởng ban Đào tạo trên khoá có lớp → own (như gia sư)', async () => {
+      prisma.class.findFirst.mockResolvedValue({ id: 'class-1' });
+      await expect(
+        service.resolveCourseQuestionWriteScope(
+          actorWith(['training_head']),
+          'c',
+        ),
+      ).resolves.toBe('own');
+      expect(prisma.class.findFirst).toHaveBeenCalledWith({
+        where: { courseId: 'c' },
+        select: { id: true },
+      });
+      expect(prisma.classTeacher.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('Trưởng ban Đào tạo trên khoá chưa có lớp → null', async () => {
+      await expect(
+        service.resolveCourseQuestionWriteScope(
+          actorWith(['training_head']),
+          'c',
+        ),
+      ).resolves.toBeNull();
+    });
+
+    it('gia sư kiêm Trưởng ban Đào tạo: không dạy lớp của khoá nhưng khoá có lớp → own', async () => {
+      prisma.class.findFirst.mockResolvedValue({ id: 'class-1' });
+      await expect(
+        service.resolveCourseQuestionWriteScope(
+          actorWith(['teacher', 'training_head']),
+          'c',
+        ),
+      ).resolves.toBe('own');
+    });
+
+    it('gia sư kiêm Ban Chuyên môn được gán khoá → all (phạm vi rộng nhất)', async () => {
+      prisma.courseLessonPlanMember.findUnique.mockResolvedValue({ id: 'm' });
+      prisma.classTeacher.findFirst.mockResolvedValue({ id: 'ct' });
+      await expect(
+        service.resolveCourseQuestionWriteScope(
+          actorWith(['teacher', 'lesson_plan']),
+          'c',
+        ),
+      ).resolves.toBe('all');
+    });
+
+    it('Trưởng ban Đào tạo kiêm Ban Chuyên môn không gán khoá, khoá có lớp → own', async () => {
+      prisma.class.findFirst.mockResolvedValue({ id: 'class-1' });
+      await expect(
+        service.resolveCourseQuestionWriteScope(
+          actorWith(['training_head', 'lesson_plan']),
+          'c',
+        ),
+      ).resolves.toBe('own');
+    });
+
+    it.each([
+      ['training'],
+      ['customer_care'],
+      ['accountant_expense'],
+      ['sale_customer_care_head'],
+    ])('%s → null', async (role) => {
+      prisma.class.findFirst.mockResolvedValue({ id: 'class-1' });
+      prisma.classTeacher.findFirst.mockResolvedValue({ id: 'ct' });
+      await expect(
+        service.resolveCourseQuestionWriteScope(actorWith([role]), 'c'),
+      ).resolves.toBeNull();
+    });
+
+    it('không có hồ sơ nhân sự → null', async () => {
+      await expect(
+        service.resolveCourseQuestionWriteScope(
+          actorWith(['teacher'], { staffId: null }),
+          'c',
+        ),
+      ).resolves.toBeNull();
+    });
+
+    it('assert ném 403 khi không có phạm vi', async () => {
+      await expect(
+        service.assertCanWriteCourseQuestions(
+          actorWith(['training_head']),
+          'c',
+        ),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
   });

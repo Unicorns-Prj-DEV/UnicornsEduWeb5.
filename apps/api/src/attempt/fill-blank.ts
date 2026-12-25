@@ -9,8 +9,8 @@ import { QuestionType } from 'generated/enums';
 export const BLANK_MARKER = '[[___]]';
 const BLANK_MARKER_RE = /\[\[___\]\]/g;
 
-/** Số ô trống tối đa một câu; số đáp án hợp lệ tối đa một ô. */
-export const MAX_BLANKS = 10;
+/** Số ô trống tối đa một câu (25/12/2026: 10 → 50, bảng JP ~20 ô); số đáp án hợp lệ tối đa một ô. */
+export const MAX_BLANKS = 50;
 export const MAX_ANSWERS_PER_BLANK = 10;
 /** Ô trắc nghiệm (đọc hiểu đục lỗ): 2–6 phương án mỗi ô. */
 export const MIN_CHOICES_PER_BLANK = 2;

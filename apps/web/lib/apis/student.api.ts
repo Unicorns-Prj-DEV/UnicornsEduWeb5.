@@ -30,6 +30,7 @@ import type {
   UpdateStudentExamSchedulesPayload,
   UpdateStudentPayload,
 } from "@/dtos/student.dto";
+import type { StudentGradebookDto } from "@/dtos/student-gradebook.dto";
 import { api } from "../client";
 
 type StudentListParams = {
@@ -115,6 +116,20 @@ export async function getStudents(params: StudentListParams): Promise<StudentLis
 export async function getStudentById(id: string): Promise<StudentDetail> {
   const safeId = encodeURIComponent(id);
   const response = await api.get<StudentDetail>(`/student/${safeId}`);
+  return response.data;
+}
+
+/**
+ * GET /student/:id/gradebook – Bảng điểm học sinh (chỉ đọc). Admin, Trưởng
+ * phòng Sale & CSKH, CSKH đang chăm sóc học sinh.
+ */
+export async function getStudentGradebook(
+  id: string,
+): Promise<StudentGradebookDto> {
+  const safeId = encodeURIComponent(id);
+  const response = await api.get<StudentGradebookDto>(
+    `/student/${safeId}/gradebook`,
+  );
   return response.data;
 }
 

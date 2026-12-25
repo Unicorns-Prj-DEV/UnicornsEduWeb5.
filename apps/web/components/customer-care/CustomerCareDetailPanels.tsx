@@ -1,6 +1,7 @@
 "use client";
 
 import { hasSaleCsHeadAccess } from "@/lib/sale-cs-head-access";
+import { canViewCustomerCareStudentData } from "@/lib/admin-shell-access";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -73,12 +74,48 @@ const PAYMENT_STATUS_LABELS: Record<CustomerCarePaymentStatus, string> = {
 
 type TabId = "students" | "payments" | "commissions";
 
+// Literal class cho Tailwind JIT, theo số tab đang hiện (Kế toán chi chỉ thấy tab Hoa hồng).
+const TAB_GRID_CLASSES: Record<number, string> = {
+  1: "grid-cols-1 sm:min-w-[112px]",
+  2: "grid-cols-2 sm:min-w-[224px]",
+  3: "grid-cols-3 sm:min-w-[336px]",
+};
+const TAB_INDICATOR_WIDTH_CLASSES: Record<number, string> = {
+  1: "w-full",
+  2: "w-1/2",
+  3: "w-1/3",
+};
+const TAB_LIST_LABELS: Record<number, string> = {
+  1: "Hoa hồng",
+  2: "Học sinh hoặc Thanh Toán",
+  3: "Học sinh, Thanh Toán hoặc Hoa hồng",
+};
+
 const COMMISSION_ROW_GRID_CLASS =
   "grid-cols-[minmax(0,1fr)_minmax(7rem,8.5rem)_minmax(7rem,8.5rem)_1.25rem]";
 const SESSION_COMMISSION_GRID_CLASS =
   "grid-cols-[7.5rem_minmax(14rem,1.85fr)_8.5rem_6.5rem_10rem_8.5rem]";
 const SESSION_COMMISSION_GRID_WITH_SELECTION_CLASS =
   "grid-cols-[2.75rem_7.5rem_minmax(14rem,1.85fr)_8.5rem_6.5rem_10rem_8.5rem]";
+// Học phí tính hoa hồng bị che (`tuitionFee: null`, vd. Kế toán chi — 24/12/2026) → bỏ cột.
+const SESSION_COMMISSION_GRID_NO_TUITION_CLASS =
+  "grid-cols-[7.5rem_minmax(14rem,1.85fr)_6.5rem_10rem_8.5rem]";
+const SESSION_COMMISSION_GRID_NO_TUITION_WITH_SELECTION_CLASS =
+  "grid-cols-[2.75rem_7.5rem_minmax(14rem,1.85fr)_6.5rem_10rem_8.5rem]";
+
+function resolveSessionCommissionGridClass(
+  withSelection: boolean,
+  showTuition: boolean,
+): string {
+  if (showTuition) {
+    return withSelection
+      ? SESSION_COMMISSION_GRID_WITH_SELECTION_CLASS
+      : SESSION_COMMISSION_GRID_CLASS;
+  }
+  return withSelection
+    ? SESSION_COMMISSION_GRID_NO_TUITION_WITH_SELECTION_CLASS
+    : SESSION_COMMISSION_GRID_NO_TUITION_CLASS;
+}
 const DEFAULT_BULK_PAYMENT_STATUS: CustomerCarePaymentStatus = "paid";
 const BULK_PAYMENT_STATUS_OPTIONS = [
   { value: "pending", label: "Chưa thanh toán" },
@@ -305,7 +342,7 @@ export default function CustomerCareDetailPanels({
   const routeBase = resolveAdminLikeRouteBase(pathname);
   const queryClient = useQueryClient();
   const prefersReducedMotion = useReducedMotion();
-  const [activeTab, setActiveTab] = useState<TabId>("students");
+  const [selectedTab, setActiveTab] = useState<TabId>("students");
   const [expandedStudentIds, setExpandedStudentIds] = useState<Set<string>>(
     new Set(),
   );
@@ -322,13 +359,19 @@ export default function CustomerCareDetailPanels({
   const topUpLoadMoreRef = useRef<HTMLDivElement | null>(null);
   const isAdminWorkspace = workspaceMode === "admin";
 
-  const { data: fullProfile } = useQuery({
+  const { data: fullProfile, isPending: profilePending } = useQuery({
     queryKey: ["auth", "full-profile"],
     queryFn: getFullProfile,
     retry: false,
     staleTime: 60_000,
   });
   const staffRoles = fullProfile?.staffInfo?.roles ?? [];
+  // Tab Học sinh / Thanh toán: Kế toán chi không có quyền backend (chỉ Hoa hồng, #270).
+  // `null` = đang tải hồ sơ; lỗi tải hồ sơ → để backend quyết định.
+  const studentDataAllowed: boolean | null = profilePending
+    ? null
+    : !fullProfile || canViewCustomerCareStudentData(fullProfile, staffId);
+  const canQueryStudentData = !!staffId && studentDataAllowed === true;
   // #267: thanh toán hoa hồng CSKH là trả lương → Trợ lí không còn quyền.
   const canEditCommissionPaymentStatus =
     fullProfile?.roleType === "admin" ||
@@ -344,10 +387,20 @@ export default function CustomerCareDetailPanels({
     !hasSaleCsHeadAccess(staffRoles) ||
     canEditCommissionPaymentStatus ||
     fullProfile?.staffInfo?.id === staffId;
+  const visibleTabs: TabId[] =
+    studentDataAllowed === false
+      ? ["commissions"]
+      : showCommissionTab
+        ? ["students", "payments", "commissions"]
+        : ["students", "payments"];
+  // Người chỉ xem được Hoa hồng (Kế toán chi) mở thẳng tab Hoa hồng.
+  const activeTab: TabId = visibleTabs.includes(selectedTab)
+    ? selectedTab
+    : visibleTabs[0];
 
   const {
     data: studentListPages,
-    isLoading: studentsLoading,
+    isLoading: studentsQueryLoading,
     isFetching: studentsFetching,
     isFetchingNextPage: studentsFetchingNextPage,
     isError: studentsError,
@@ -360,13 +413,15 @@ export default function CustomerCareDetailPanels({
         page: pageParam,
         limit: STUDENT_PAGE_SIZE,
       }),
-    enabled: !!staffId,
+    enabled: canQueryStudentData,
     initialPageParam: 1,
     getNextPageParam: (lastPage) => {
       const loadedCount = lastPage.meta.page * lastPage.meta.limit;
       return loadedCount < lastPage.meta.total ? lastPage.meta.page + 1 : undefined;
     },
   });
+  // Đang tải hồ sơ cũng tính là đang tải danh sách → không nháy «chưa có học sinh».
+  const studentsLoading = studentsQueryLoading || studentDataAllowed === null;
 
   const studentPages = studentListPages?.pages ?? [];
   const students = studentPages.flatMap((page) => page.data);
@@ -377,7 +432,7 @@ export default function CustomerCareDetailPanels({
   const { data: studentSummary } = useQuery({
     queryKey: ["customer-care", "student-summary", staffId],
     queryFn: () => customerCareApi.getCustomerCareStudentSummary(staffId),
-    enabled: !!staffId,
+    enabled: canQueryStudentData,
     staleTime: 60_000,
   });
 
@@ -388,7 +443,7 @@ export default function CustomerCareDetailPanels({
         page: 1,
         limit: 1,
       }),
-    enabled: !!staffId,
+    enabled: canQueryStudentData,
     staleTime: 60_000,
   });
   const topUpTotalAmount = topUpSummary?.meta.totalAmount ?? 0;
@@ -413,7 +468,7 @@ export default function CustomerCareDetailPanels({
         page: pageParam,
         limit: TOP_UP_HISTORY_PAGE_SIZE,
       }),
-    enabled: !!staffId && activeTab === "payments",
+    enabled: canQueryStudentData && activeTab === "payments",
     initialPageParam: 1,
     getNextPageParam: (lastPage) => {
       const loadedCount = lastPage.meta.page * lastPage.meta.limit;
@@ -995,8 +1050,7 @@ export default function CustomerCareDetailPanels({
   const indicatorTransition = prefersReducedMotion
     ? { duration: 0 }
     : TAB_INDICATOR_TRANSITION;
-  const activeTabIndex =
-    activeTab === "students" ? 0 : activeTab === "payments" ? 1 : 2;
+  const activeTabIndex = Math.max(0, visibleTabs.indexOf(activeTab));
   const panelMotionProps = prefersReducedMotion
     ? {
         initial: { opacity: 1, y: 0 },
@@ -1107,51 +1161,51 @@ export default function CustomerCareDetailPanels({
       <div
         className="mb-4 inline-flex w-full rounded-[1.35rem] border border-border-default bg-gradient-to-b from-bg-surface to-bg-secondary/90 p-1 shadow-sm sm:w-fit"
         role="tablist"
-        aria-label={
-          showCommissionTab
-            ? "Học sinh, Thanh Toán hoặc Hoa hồng"
-            : "Học sinh hoặc Thanh Toán"
-        }
+        aria-label={TAB_LIST_LABELS[visibleTabs.length] ?? TAB_LIST_LABELS[3]}
       >
         <div
-          className={`relative grid w-full min-w-0 ${showCommissionTab ? "grid-cols-3 sm:min-w-[336px]" : "grid-cols-2 sm:min-w-[224px]"}`}
+          className={`relative grid w-full min-w-0 ${TAB_GRID_CLASSES[visibleTabs.length] ?? TAB_GRID_CLASSES[3]}`}
         >
           <m.span
             aria-hidden
-            className={`pointer-events-none absolute inset-y-0 left-0 z-0 ${showCommissionTab ? "w-1/3" : "w-1/2"} rounded-[1rem] bg-primary shadow-sm ring-1 ring-primary/10`}
+            className={`pointer-events-none absolute inset-y-0 left-0 z-0 ${TAB_INDICATOR_WIDTH_CLASSES[visibleTabs.length] ?? TAB_INDICATOR_WIDTH_CLASSES[3]} rounded-[1rem] bg-primary shadow-sm ring-1 ring-primary/10`}
             animate={{ x: `${activeTabIndex * 100}%` }}
             transition={indicatorTransition}
           />
 
-          <button
-            id="customer-care-tab-students"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "students"}
-            aria-controls="customer-care-panel-students"
-            onClick={() => setActiveTab("students")}
-            className={`relative z-10 min-h-11 cursor-pointer touch-manipulation rounded-[1rem] px-4 py-2.5 text-sm font-semibold transition-[color,opacity] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-2 focus-visible:ring-offset-bg-surface ${activeTab === "students"
-              ? "text-text-inverse"
-              : "text-text-muted hover:text-text-primary"
-              }`}
-          >
-            Học sinh
-          </button>
-          <button
-            id="customer-care-tab-payments"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "payments"}
-            aria-controls="customer-care-panel-payments"
-            onClick={() => setActiveTab("payments")}
-            className={`relative z-10 min-h-11 cursor-pointer touch-manipulation rounded-[1rem] px-4 py-2.5 text-sm font-semibold transition-[color,opacity] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-2 focus-visible:ring-offset-bg-surface ${activeTab === "payments"
-              ? "text-text-inverse"
-              : "text-text-muted hover:text-text-primary"
-              }`}
-          >
-            Thanh Toán
-          </button>
-          {showCommissionTab ? (
+          {visibleTabs.includes("students") ? (
+            <button
+              id="customer-care-tab-students"
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "students"}
+              aria-controls="customer-care-panel-students"
+              onClick={() => setActiveTab("students")}
+              className={`relative z-10 min-h-11 cursor-pointer touch-manipulation rounded-[1rem] px-4 py-2.5 text-sm font-semibold transition-[color,opacity] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-2 focus-visible:ring-offset-bg-surface ${activeTab === "students"
+                ? "text-text-inverse"
+                : "text-text-muted hover:text-text-primary"
+                }`}
+            >
+              Học sinh
+            </button>
+          ) : null}
+          {visibleTabs.includes("payments") ? (
+            <button
+              id="customer-care-tab-payments"
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "payments"}
+              aria-controls="customer-care-panel-payments"
+              onClick={() => setActiveTab("payments")}
+              className={`relative z-10 min-h-11 cursor-pointer touch-manipulation rounded-[1rem] px-4 py-2.5 text-sm font-semibold transition-[color,opacity] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-offset-2 focus-visible:ring-offset-bg-surface ${activeTab === "payments"
+                ? "text-text-inverse"
+                : "text-text-muted hover:text-text-primary"
+                }`}
+            >
+              Thanh Toán
+            </button>
+          ) : null}
+          {visibleTabs.includes("commissions") ? (
             <button
               id="customer-care-tab-commissions"
               type="button"
@@ -1858,6 +1912,17 @@ export default function CustomerCareDetailPanels({
                 const studentSessionsLoading =
                   sessionCommissionsLoadingByStudentId.get(item.studentId) ??
                   false;
+                // BE trả `tuitionFee: null` cho người không được xem học phí
+                // (Kế toán chi) → ẩn cột/nhãn Học phí, vẫn hiện hệ số + hoa hồng.
+                const showSessionTuition = studentSessions.some(
+                  (session: CustomerCareSessionCommissionItem) =>
+                    typeof session.tuitionFee === "number",
+                );
+                const sessionCommissionGridClass =
+                  resolveSessionCommissionGridClass(
+                    canEditCommissionPaymentStatus,
+                    showSessionTuition,
+                  );
 
                 return (
                 <div
@@ -1978,14 +2043,16 @@ export default function CustomerCareDetailPanels({
                                   </div>
 
                                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                                    <div>
-                                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted">
-                                        Học phí
-                                      </p>
-                                      <p className="mt-1 text-sm tabular-nums text-text-secondary">
-                                        {formatCurrency(session.tuitionFee)}
-                                      </p>
-                                    </div>
+                                    {typeof session.tuitionFee === "number" ? (
+                                      <div>
+                                        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted">
+                                          Học phí
+                                        </p>
+                                        <p className="mt-1 text-sm tabular-nums text-text-secondary">
+                                          {formatCurrency(session.tuitionFee)}
+                                        </p>
+                                      </div>
+                                    ) : null}
                                     <div>
                                       <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted">
                                         Hệ số CSKH
@@ -2012,7 +2079,7 @@ export default function CustomerCareDetailPanels({
                           <div className="hidden overflow-x-auto rounded-[1.1rem] border border-border-default bg-bg-surface lg:block">
                             <div className="min-w-[46rem]">
                             <div
-                              className={`grid gap-3 border-b border-border-default bg-bg-secondary/75 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted ${canEditCommissionPaymentStatus ? SESSION_COMMISSION_GRID_WITH_SELECTION_CLASS : SESSION_COMMISSION_GRID_CLASS}`}
+                              className={`grid gap-3 border-b border-border-default bg-bg-secondary/75 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted ${sessionCommissionGridClass}`}
                             >
                               {canEditCommissionPaymentStatus ? (
                                 <span className="flex justify-center">
@@ -2032,7 +2099,9 @@ export default function CustomerCareDetailPanels({
                               ) : null}
                               <span>Ngày</span>
                               <span>Lớp</span>
-                              <span className="text-right">Học phí</span>
+                              {showSessionTuition ? (
+                                <span className="text-right">Học phí</span>
+                              ) : null}
                               <span className="text-right">Hệ số</span>
                               <span>Thanh toán</span>
                               <span className="text-right">Hoa hồng</span>
@@ -2051,9 +2120,7 @@ export default function CustomerCareDetailPanels({
                                     canEditCommissionPaymentStatus && isSelected
                                       ? "bg-primary/5 hover:bg-primary/10"
                                       : "hover:bg-bg-secondary/45",
-                                    canEditCommissionPaymentStatus
-                                      ? SESSION_COMMISSION_GRID_WITH_SELECTION_CLASS
-                                      : SESSION_COMMISSION_GRID_CLASS,
+                                    sessionCommissionGridClass,
                                   )}
                                 >
                                   {canEditCommissionPaymentStatus ? (
@@ -2078,9 +2145,13 @@ export default function CustomerCareDetailPanels({
                                   <span className="truncate text-text-secondary">
                                     {session.className ?? "Chưa gắn lớp"}
                                   </span>
-                                  <span className="text-right tabular-nums text-text-secondary">
-                                    {formatCurrency(session.tuitionFee)}
-                                  </span>
+                                  {showSessionTuition ? (
+                                    <span className="text-right tabular-nums text-text-secondary">
+                                      {typeof session.tuitionFee === "number"
+                                        ? formatCurrency(session.tuitionFee)
+                                        : "—"}
+                                    </span>
+                                  ) : null}
                                   <span className="text-right tabular-nums text-text-muted">
                                     {session.customerCareCoef.toFixed(2)}
                                   </span>

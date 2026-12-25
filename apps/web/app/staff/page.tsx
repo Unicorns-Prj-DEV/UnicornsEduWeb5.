@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ResponsiveDialog, ResponsiveDialogBody } from "@/components/ui/ResponsiveDialog";
 import AccountantSurveyWarningBanner from "@/components/staff/AccountantSurveyWarningBanner";
+import FormerTeacherBadge from "@/components/admin/class/FormerTeacherBadge";
 import {
   getFullProfile,
   getMyCustomerCareStudentChanges,
@@ -613,16 +614,25 @@ function TeacherAssignedClassesList({
       className="flex flex-col gap-2 rounded-xl border border-border-default bg-bg-secondary/20 p-3 transition-colors hover:bg-bg-secondary/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:flex-row sm:items-start sm:justify-between"
     >
       <div className="min-w-0 text-left">
-        <p className="text-sm font-semibold leading-snug text-text-primary">
-          {item.name}
-        </p>
-        <p className="mt-0.5 text-[11px] leading-snug text-text-secondary">
-          {item.studentCount} HS · {item.scheduleCount} khung giờ ·{" "}
-          {item.surveyCount} khảo sát
-        </p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <p className="text-sm font-semibold leading-snug text-text-primary">
+            {item.name}
+          </p>
+          <FormerTeacherBadge isFormerTeacher={item.isFormerTeacher} />
+        </div>
+        {item.isFormerTeacher ? (
+          <p className="mt-0.5 text-[11px] leading-snug text-text-secondary">
+            Chỉ xem thông tin lớp và các buổi bạn đã dạy
+          </p>
+        ) : (
+          <p className="mt-0.5 text-[11px] leading-snug text-text-secondary">
+            {item.studentCount} HS · {item.scheduleCount} khung giờ ·{" "}
+            {item.surveyCount} khảo sát
+          </p>
+        )}
       </div>
       <span className="shrink-0 text-[11px] font-medium text-primary">
-        Mở
+        {item.isFormerTeacher ? "Xem" : "Mở"}
       </span>
     </Link>
   );
@@ -2163,8 +2173,7 @@ export default function StaffDashboardPage() {
     hasGiftedLessonPlan &&
     staffRoles.includes("lesson_plan") &&
     !staffRoles.includes("lesson_plan_head");
-  const hasIncomeAccountantDashboard =
-    staffRoles.includes("accountant_income") || staffRoles.includes("accountant");
+  const hasIncomeAccountantDashboard = staffRoles.includes("accountant_income");
   const hasExpenseAccountantDashboard = staffRoles.includes("accountant_expense");
   const hasExtraSections =
     staffRoles.includes("teacher") ||

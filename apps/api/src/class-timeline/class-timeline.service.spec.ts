@@ -17,7 +17,7 @@ describe('ClassTimelineService — soft hide', () => {
   let mockPrisma: Record<string, any>;
   let staffAccess: {
     resolveClassViewerActor: jest.Mock;
-    resolveClassViewAccessMode: jest.Mock;
+    resolveClassAccess: jest.Mock;
   };
 
   const adminActor = {
@@ -39,8 +39,14 @@ describe('ClassTimelineService — soft hide', () => {
       $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
     };
     staffAccess = {
-      resolveClassViewerActor: jest.fn().mockResolvedValue({}),
-      resolveClassViewAccessMode: jest.fn().mockResolvedValue('admin'),
+      resolveClassViewerActor: jest.fn().mockResolvedValue({ roles: [] }),
+      resolveClassAccess: jest.fn().mockResolvedValue({
+        mode: 'admin',
+        isAdmin: true,
+        isClassTeacher: false,
+        isClassManager: false,
+        isTrainingHead: false,
+      }),
     };
     service = new ClassTimelineService(
       mockPrisma as any,
@@ -108,6 +114,95 @@ describe('ClassTimelineService — soft hide', () => {
     expect(rows[0].session).toMatchObject({
       teacherName: 'Vũ Minh Phương',
       teacher: { fullName: 'Vũ Minh Phương' },
+    });
+  });
+
+  describe('tiền Quản lý lớp từng buổi (25/12/2026)', () => {
+    const staffActor = {
+      userId: 'user-staff-1',
+      userEmail: 'staff@test.com',
+      roleType: UserRole.staff,
+    };
+    const sessionRow = {
+      id: 'tl-s2',
+      kind: 'session',
+      sortOrder: 0,
+      hiddenAt: null,
+      classContentItem: null,
+      classSurvey: null,
+      session: {
+        id: 'ses-2',
+        date: new Date('2026-12-01T00:00:00.000Z'),
+        notes: null,
+        teacherPaymentStatus: 'unpaid',
+        coefficient: null,
+        trainingManagerAllowanceAmount: 30000,
+        class: { name: 'Lớp A' },
+        makeupScheduleEvent: null,
+        teacher: { user: { first_name: 'A', last_name: 'Nguyễn' } },
+        attendance: [],
+      },
+    };
+    const accessOf = (overrides: Record<string, unknown>) => ({
+      mode: 'teacher',
+      isAdmin: false,
+      isClassTeacher: false,
+      isClassManager: false,
+      isTrainingHead: false,
+      ...overrides,
+    });
+
+    const allowanceSeenBy = async (
+      roles: string[],
+      access: Record<string, unknown>,
+    ) => {
+      mockPrisma.classTimelineItem.findMany.mockResolvedValue([sessionRow]);
+      staffAccess.resolveClassViewerActor.mockResolvedValue({
+        id: 'staff-1',
+        roles,
+      });
+      staffAccess.resolveClassAccess.mockResolvedValue(accessOf(access));
+      const rows = await service.listForStaff('cls-1', staffActor);
+      return rows[0].session?.trainingManagerAllowanceAmount;
+    };
+
+    it('gia sư dạy lớp không thấy', async () => {
+      expect(await allowanceSeenBy(['teacher'], { isClassTeacher: true })).toBe(
+        null,
+      );
+    });
+
+    it('CSKH và Kế toán thu không thấy', async () => {
+      expect(
+        await allowanceSeenBy(['customer_care'], { mode: 'customer_care' }),
+      ).toBe(null);
+      expect(
+        await allowanceSeenBy(['accountant_income'], { mode: 'admin' }),
+      ).toBe(null);
+    });
+
+    it('Trưởng ban trên lớp không quản lý không thấy', async () => {
+      expect(
+        await allowanceSeenBy(['training_head'], {
+          mode: 'training_head',
+          isTrainingHead: true,
+        }),
+      ).toBe(null);
+    });
+
+    it('chính QLL của lớp, Kế toán chi, Admin thấy', async () => {
+      expect(
+        await allowanceSeenBy(['training'], {
+          mode: 'training_manager',
+          isClassManager: true,
+        }),
+      ).toBe(30000);
+      expect(
+        await allowanceSeenBy(['accountant_expense'], { mode: 'admin' }),
+      ).toBe(30000);
+      expect(
+        await allowanceSeenBy(['admin'], { mode: 'admin', isAdmin: true }),
+      ).toBe(30000);
     });
   });
 

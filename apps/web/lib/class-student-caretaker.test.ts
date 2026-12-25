@@ -24,14 +24,13 @@ describe("resolveClassTeacherHref (card Gia sư phụ trách)", () => {
     }
   });
 
-  it("Kế toán chi đi theo shell đang mở", () => {
+  it("25/12/2026 (mục 28): Kế toán chi luôn sang staff shell (`/admin/*` chỉ Admin)", () => {
     const access = { ...none, isAccountantExpense: true };
-    expect(
-      resolveClassTeacherHref({ routeBase: "/admin", teacherId: "t1", access }),
-    ).toBe("/admin/staffs/t1");
-    expect(
-      resolveClassTeacherHref({ routeBase: "/staff", teacherId: "t1", access }),
-    ).toBe("/staff/staffs/t1");
+    for (const routeBase of ["/admin", "/staff"] as const) {
+      expect(
+        resolveClassTeacherHref({ routeBase, teacherId: "t1", access }),
+      ).toBe("/staff/staffs/t1");
+    }
   });
 
   it("Trưởng phòng Sale & CSKH, Kế toán thu, CSKH: card không bấm (không bị đẩy về /admin/students)", () => {
@@ -95,5 +94,25 @@ describe("resolveClassStudentCaretakerHref (CSKH phụ trách học sinh)", () =
         access: { ...none, isAdmin: true },
       }),
     ).toBe("/admin/customer_care_detail/cc-1");
+  });
+
+  it("25/12/2026 (mục 28): Kế toán chi và CSKH (chính mình) luôn sang staff shell", () => {
+    for (const routeBase of ["/admin", "/staff"] as const) {
+      expect(
+        resolveClassStudentCaretakerHref({
+          routeBase,
+          caretaker,
+          access: { ...none, isAccountantExpense: true },
+        }),
+      ).toBe("/staff/customer-care-detail/cc-1");
+      expect(
+        resolveClassStudentCaretakerHref({
+          routeBase,
+          caretaker,
+          access: { ...none, isCustomerCare: true },
+          viewerStaffId: "cc-1",
+        }),
+      ).toBe("/staff/customer-care-detail");
+    }
   });
 });

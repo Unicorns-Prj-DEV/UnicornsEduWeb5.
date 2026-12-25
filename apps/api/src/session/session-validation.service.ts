@@ -9,6 +9,7 @@ import {
   resolveSessionChargeTuitionFee,
 } from 'src/common/student-class-tuition.util';
 import { LmsProfileService } from '../lms-profile/lms-profile.service';
+import { SESSION_COEFFICIENT_INVALID_MESSAGE } from '../dtos/session.dto';
 
 const SESSION_REVIEW_FIELD_KEYS = [
   'progressStatus',
@@ -436,12 +437,35 @@ export class SessionValidationService {
     return this.isTuitionChargeableStatus(status) ? (shortfall ?? 0) : null;
   }
 
-  normalizeCoefficient(value: number | null | undefined) {
+  /**
+   * CONTEXT «Hệ số buổi» (24/12/2026): chỉ nhận 0 (Dạy thử) hoặc 1, với mọi
+   * role kể cả Admin — không còn kẹp về [0, 1] mà trả 400.
+   *
+   * `storedCoefficient` là hệ số đang lưu của buổi (lệnh sửa): buổi cũ còn hệ
+   * số lẻ (0,5 / 0,6 / 1,5 / 2) được giữ nguyên khi form gửi lại đúng giá trị
+   * đó (không đổi). Lệnh tạo buổi không truyền → chỉ 0/1.
+   */
+  normalizeCoefficient(
+    value: number | null | undefined,
+    storedCoefficient?: unknown,
+  ) {
     if (value === undefined || value === null || !Number.isFinite(value)) {
       return undefined;
     }
 
-    return Math.max(0, Math.min(1, Number(value)));
+    const coefficient = Number(value);
+    if (coefficient === 0 || coefficient === 1) {
+      return coefficient;
+    }
+    if (
+      storedCoefficient !== undefined &&
+      storedCoefficient !== null &&
+      coefficient === Number(storedCoefficient)
+    ) {
+      return coefficient;
+    }
+
+    throw new BadRequestException(SESSION_COEFFICIENT_INVALID_MESSAGE);
   }
 
   stripRichTextToPlainText(value: string | null | undefined): string {

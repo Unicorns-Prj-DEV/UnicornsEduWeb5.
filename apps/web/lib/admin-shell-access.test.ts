@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { UserInfoDto } from "@/dtos/Auth.dto";
+import type { FullProfileDto } from "@/dtos/profile.dto";
 import {
-  ASSISTANT_VISIBLE_HREFS,
-  canAccessAdminShellRoute,
+  canViewCustomerCareStudentData,
   canManageAdminExtraAllowance,
-  getAdminShellEntryHref,
+  resolveAdminRouteRedirectHref,
   resolveAdminShellAccess,
-  resolveAdminShellFallbackHref,
   resolveStudentAdminCapabilities,
   resolveUserAdminCapabilities,
 } from "./admin-shell-access";
@@ -20,112 +19,156 @@ function staffProfile(staffRoles: string[]): UserInfoDto {
   } as unknown as UserInfoDto;
 }
 
-const ADMIN_ONLY_REPORT_ROUTES = [
+const ADMIN_PAGES_WITHOUT_STAFF_MIRROR = [
   "/admin",
+  "/admin/",
   "/admin/dashboard",
   "/admin/dashboard/statistics",
-  "/admin/monthly-report",
-  "/admin/student-statistics",
+  "/admin/home",
+  "/admin/categories",
+  "/admin/lessons",
+  "/admin/some-future-page",
 ];
 
-describe("Dashboard / Báo cáo tháng / Thống kê học sinh chỉ Admin (#269)", () => {
-  it.each([
-    ["Trợ lí / TP Sale & CSKH", ["sale_customer_care_head"]],
-    ["Kế toán thu", ["accountant_income"]],
-    ["Kế toán chi", ["accountant_expense"]],
-    ["Trợ lí kiêm Kế toán thu", ["sale_customer_care_head", "accountant_income"]],
-  ])("từ chối %s", (_label, roles) => {
-    const access = resolveAdminShellAccess(staffProfile(roles));
-    for (const route of ADMIN_ONLY_REPORT_ROUTES) {
-      expect(canAccessAdminShellRoute(access, route)).toBe(false);
-    }
-  });
-
-  it("cho phép users.role_type admin và staff có role admin", () => {
-    const accesses = [
-      resolveAdminShellAccess({ roleType: "admin" } as unknown as UserInfoDto),
-      resolveAdminShellAccess(staffProfile(["admin"])),
+describe("25/12/2026 (mục 28): `/admin/*` chỉ dành cho Admin", () => {
+  it("Admin (roleType admin, tier full, role staff admin) ở lại mọi trang admin", () => {
+    const admins = [
+      { roleType: "admin" } as unknown as UserInfoDto,
+      {
+        roleType: "staff",
+        staffRoles: [],
+        hasStaffProfile: true,
+        staffProfileComplete: false,
+        access: { admin: { tier: "full" } },
+      } as unknown as UserInfoDto,
+      staffProfile(["admin"]),
+      staffProfile(["admin", "training"]),
     ];
-    for (const access of accesses) {
-      for (const route of ADMIN_ONLY_REPORT_ROUTES) {
-        expect(canAccessAdminShellRoute(access, route)).toBe(true);
+    for (const admin of admins) {
+      expect(resolveAdminShellAccess(admin).isAdmin).toBe(true);
+      for (const route of [
+        ...ADMIN_PAGES_WITHOUT_STAFF_MIRROR,
+        "/admin/classes/class-1",
+        "/admin/customer_care_detail/cc-1",
+        "/admin/wallet-direct-topup-requests",
+      ]) {
+        expect(resolveAdminRouteRedirectHref(admin, route, "?x=1"), route).toBe(
+          null,
+        );
       }
     }
   });
 
-  it("Trợ lí không bị đưa về dashboard admin", () => {
-    const profile = staffProfile(["sale_customer_care_head"]);
-    const access = resolveAdminShellAccess(profile);
-    expect(getAdminShellEntryHref(profile)).toBe("/admin/students");
-    expect(resolveAdminShellFallbackHref(access, "/admin/dashboard")).toBe(
-      "/admin/students",
-    );
+  it.each([
+    ["Trưởng phòng Sale & CSKH", ["sale_customer_care_head"]],
+    ["Kế toán thu", ["accountant_income"]],
+    ["Kế toán chi", ["accountant_expense"]],
+    ["Trưởng ban Chuyên môn", ["lesson_plan_head"]],
+    ["Ban Đào tạo", ["training"]],
+    ["gia sư", ["teacher"]],
+  ])("%s: trang admin không có bản nhân sự → `/staff` (bỏ query)", (_l, roles) => {
+    const profile = staffProfile(roles);
+    for (const route of ADMIN_PAGES_WITHOUT_STAFF_MIRROR) {
+      expect(
+        resolveAdminRouteRedirectHref(profile, route, "?month=2026-12"),
+        route,
+      ).toBe("/staff");
+    }
   });
 
-  it("Kế toán thu vẫn vào được lớp học / học sinh", () => {
-    const access = resolveAdminShellAccess(staffProfile(["accountant_income"]));
-    expect(canAccessAdminShellRoute(access, "/admin/classes")).toBe(true);
-    expect(canAccessAdminShellRoute(access, "/admin/students")).toBe(true);
+  it("đổi sang trang tương ứng trên `/staff/*`, giữ query string", () => {
+    expect(
+      resolveAdminRouteRedirectHref(
+        staffProfile(["accountant_income"]),
+        "/admin/classes/class-1",
+        "?tab=hoc-sinh",
+      ),
+    ).toBe("/staff/classes/class-1?tab=hoc-sinh");
+    expect(
+      resolveAdminRouteRedirectHref(
+        staffProfile(["sale_customer_care_head"]),
+        "/admin/students/student-1",
+        "",
+      ),
+    ).toBe("/staff/students/student-1");
+    expect(
+      resolveAdminRouteRedirectHref(
+        staffProfile(["accountant_expense"]),
+        "/admin/customer_care_detail/cc-1",
+        "?tab=hoa-hong",
+      ),
+    ).toBe("/staff/customer-care-detail/cc-1?tab=hoa-hong");
+    expect(
+      resolveAdminRouteRedirectHref(
+        staffProfile(["accountant_expense"]),
+        "/admin/accountant_detail",
+        "?staffId=s1&roleType=accountant_income",
+      ),
+    ).toBe("/staff/accountant-detail?staffId=s1&roleType=accountant_income");
+    expect(
+      resolveAdminRouteRedirectHref(
+        staffProfile(["accountant_expense"]),
+        "/admin/costs",
+        "",
+      ),
+    ).toBe("/staff/costs");
+    expect(
+      resolveAdminRouteRedirectHref(
+        staffProfile(["lesson_plan_head"]),
+        "/admin/lesson-plans",
+        "?tab=work",
+      ),
+    ).toBe("/staff/lesson-plans?tab=work");
+  });
+
+  it("không đủ quyền ở trang nhân sự tương ứng → điểm vào Trang nhân sự", () => {
+    // Kế toán thu không có Chi phí / Báo cáo tháng; Trưởng phòng không có User.
+    expect(
+      resolveAdminRouteRedirectHref(staffProfile(["accountant_income"]), "/admin/costs"),
+    ).toBe("/staff");
+    expect(
+      resolveAdminRouteRedirectHref(
+        staffProfile(["accountant_income"]),
+        "/admin/monthly-report",
+        "?month=2026-12",
+      ),
+    ).toBe("/staff");
+    expect(
+      resolveAdminRouteRedirectHref(
+        staffProfile(["accountant_expense"]),
+        "/admin/system-settings",
+      ),
+    ).toBe("/staff");
+  });
+
+  it("nhân sự ngừng hoạt động → trang Cá nhân; chưa hoàn thiện hồ sơ → hồ sơ; không phải nhân sự → `/`", () => {
+    const inactive = {
+      ...staffProfile(["accountant_income"]),
+      access: { staff: { canAccess: true, selfReadOnly: true } },
+    } as unknown as UserInfoDto;
+    expect(
+      resolveAdminRouteRedirectHref(inactive, "/admin/classes", "?x=1"),
+    ).toBe("/staff/profile");
+
+    const incomplete = {
+      ...staffProfile(["accountant_income"]),
+      staffProfileComplete: false,
+    } as unknown as UserInfoDto;
+    expect(resolveAdminRouteRedirectHref(incomplete, "/admin/classes")).toBe(
+      "/user-profile?profile_required=1&from=%2Fstaff%2Fclasses",
+    );
+
+    expect(
+      resolveAdminRouteRedirectHref(
+        { roleType: "student" } as unknown as UserInfoDto,
+        "/admin/classes",
+      ),
+    ).toBe("/");
+    expect(resolveAdminRouteRedirectHref(null, "/admin")).toBe("/");
   });
 });
 
-describe("Trang quản trị mặc định đóng (#267)", () => {
-  const ASSISTANT_ALLOWED_ROUTES = [
-    "/admin/students",
-    "/admin/students/student-1",
-    "/admin/notification",
-    // #272: Trưởng phòng xem lớp.
-    "/admin/classes",
-    "/admin/classes/class-1",
-  ];
-  const ASSISTANT_DENIED_ROUTES = [
-    "/admin/users",
-    "/admin/users/user-1",
-    "/admin/staffs",
-    "/admin/staffs/staff-1",
-    "/admin/classes/class-1/sessions",
-    "/admin/costs",
-    "/admin/extra-allowances",
-    "/admin/system-settings",
-    "/admin/deductions",
-    "/admin/notes-subject",
-    "/admin/courses",
-    "/admin/courses/course-1",
-    "/admin/lesson-plans",
-    "/admin/calendar",
-    "/admin/history",
-    "/admin/wallet-direct-topup-requests",
-    "/admin/some-future-page",
-  ];
-
-  it("Trợ lí chỉ vào được Học sinh, Lớp học (#272) và Thông báo", () => {
-    const access = resolveAdminShellAccess(staffProfile(["sale_customer_care_head"]));
-    for (const route of ASSISTANT_ALLOWED_ROUTES) {
-      expect(canAccessAdminShellRoute(access, route), route).toBe(true);
-    }
-    for (const route of ASSISTANT_DENIED_ROUTES) {
-      expect(canAccessAdminShellRoute(access, route), route).toBe(false);
-    }
-  });
-
-  it("Admin vẫn vào được mọi trang", () => {
-    const access = resolveAdminShellAccess(staffProfile(["admin"]));
-    for (const route of [
-      ...ASSISTANT_ALLOWED_ROUTES,
-      ...ASSISTANT_DENIED_ROUTES,
-    ]) {
-      expect(canAccessAdminShellRoute(access, route), route).toBe(true);
-    }
-  });
-
-  it("menu Trợ lí: Học sinh, Lớp học (#272), Thông báo", () => {
-    expect([...ASSISTANT_VISIBLE_HREFS].sort()).toEqual([
-      "/admin/classes",
-      "/admin/notification",
-      "/admin/students",
-    ]);
-  });
-
+describe("Quyền thao tác theo role trên trang dùng chung (#267)", () => {
   it("Trợ lí không quản lý tài khoản / trợ cấp thêm; sửa được học phí riêng HS (#272)", () => {
     const assistantProfile = staffProfile(["sale_customer_care_head"]);
     const assistantUsers = resolveUserAdminCapabilities(assistantProfile);
@@ -213,35 +256,182 @@ describe("Trang quản trị mặc định đóng (#267)", () => {
     ).toBe(false);
   });
 
-  it("Kế toán vẫn giữ phạm vi cũ", () => {
-    const income = resolveAdminShellAccess(staffProfile(["accountant_income"]));
-    expect(canAccessAdminShellRoute(income, "/admin/classes")).toBe(true);
-    const expense = resolveAdminShellAccess(
-      staffProfile(["accountant_expense"]),
-    );
-    expect(canAccessAdminShellRoute(expense, "/admin/costs")).toBe(true);
-    expect(canManageAdminExtraAllowance(expense)).toBe(true);
+  it("Kế toán chi giữ quyền trợ cấp thêm, Kế toán thu không", () => {
+    expect(
+      canManageAdminExtraAllowance(
+        resolveAdminShellAccess(staffProfile(["accountant_expense"])),
+      ),
+    ).toBe(true);
+    expect(
+      canManageAdminExtraAllowance(
+        resolveAdminShellAccess(staffProfile(["accountant_income"])),
+      ),
+    ).toBe(false);
+  });
+});
+
+function fullStaffProfile(staffId: string, roles: string[]): FullProfileDto {
+  return {
+    roleType: "staff",
+    staffInfo: { id: staffId, roles },
+  } as unknown as FullProfileDto;
+}
+
+describe("24/12/2026: quyền CSKH trên trang chi tiết học sinh / màn CSKH", () => {
+  it("CSKH thấy nút thiết bị, lịch sử ví, chip đối tác (backend giới hạn HS mình chăm sóc)", () => {
+    const cskh = resolveStudentAdminCapabilities(staffProfile(["customer_care"]), "/staff");
+    expect(cskh.canManageStudentDevices).toBe(true);
+    expect(cskh.canViewWalletHistory).toBe(true);
+    expect(cskh.canEditStudentProfile).toBe(true);
+    expect(cskh.canManageStudent).toBe(false);
+    expect(cskh.isCustomerCareReadOnlyView).toBe(true);
   });
 
-  it("Kế toán thu không vào trang trợ cấp kế toán / hồ sơ nhân sự (#270)", () => {
-    const income = resolveAdminShellAccess(staffProfile(["accountant_income"]));
-    expect(canAccessAdminShellRoute(income, "/admin/accountant_detail")).toBe(
-      false,
-    );
-    expect(canAccessAdminShellRoute(income, "/admin/staffs")).toBe(false);
-    expect(canAccessAdminShellRoute(income, "/admin/staffs/staff-1")).toBe(
-      false,
-    );
+  it("Admin / Trưởng phòng giữ quyền thiết bị; Kế toán / đào tạo không", () => {
+    for (const roles of [["admin"], ["sale_customer_care_head"]]) {
+      expect(
+        resolveStudentAdminCapabilities(staffProfile(roles), "/staff").canManageStudentDevices,
+      ).toBe(true);
+    }
+    for (const roles of [["accountant_income"], ["accountant_expense"], ["training_head"]]) {
+      expect(
+        resolveStudentAdminCapabilities(staffProfile(roles), "/staff").canManageStudentDevices,
+      ).toBe(false);
+    }
   });
 
-  it("Kế toán thu kiêm Kế toán chi nhận hợp quyền (#270)", () => {
-    const both = resolveAdminShellAccess(
-      staffProfile(["accountant_income", "accountant_expense"]),
+  it("staff kiêm Admin + CSKH không bị coi là view CSKH", () => {
+    const caps = resolveStudentAdminCapabilities(
+      staffProfile(["admin", "customer_care"]),
+      "/staff",
     );
-    expect(canAccessAdminShellRoute(both, "/admin/accountant_detail")).toBe(
-      true,
+    expect(caps.isCustomerCareReadOnlyView).toBe(false);
+    expect(caps.canDirectlyAdjustWallet).toBe(true);
+  });
+
+  it("màn CSKH: Kế toán chi chỉ được tab Hoa hồng", () => {
+    expect(
+      canViewCustomerCareStudentData(fullStaffProfile("s-exp", ["accountant_expense"]), "s-cskh"),
+    ).toBe(false);
+  });
+
+  it("màn CSKH: Admin / Trưởng phòng xem mọi CSKH, CSKH chỉ chính mình", () => {
+    expect(
+      canViewCustomerCareStudentData({ roleType: "admin" } as unknown as FullProfileDto, "s-cskh"),
+    ).toBe(true);
+    for (const roles of [
+      ["admin"],
+      ["sale_customer_care_head"],
+      ["sale_customer_care_head", "accountant_income"],
+    ]) {
+      expect(canViewCustomerCareStudentData(fullStaffProfile("s-x", roles), "s-cskh")).toBe(true);
+    }
+    expect(
+      canViewCustomerCareStudentData(fullStaffProfile("s-cskh", ["customer_care"]), "s-cskh"),
+    ).toBe(true);
+    expect(
+      canViewCustomerCareStudentData(fullStaffProfile("s-other", ["customer_care"]), "s-cskh"),
+    ).toBe(false);
+    expect(
+      canViewCustomerCareStudentData(
+        fullStaffProfile("s-cskh", ["customer_care", "accountant_expense"]),
+        "s-cskh",
+      ),
+    ).toBe(true);
+    expect(canViewCustomerCareStudentData(undefined, "s-cskh")).toBe(false);
+  });
+
+  it("24/12: CSKH kiêm Kế toán thu chỉ có nút sửa trên học sinh mình đang chăm sóc", () => {
+    const profile = fullStaffProfile("s-cskh", ["customer_care", "accountant_income"]);
+    const own = resolveStudentAdminCapabilities(profile, "/staff", {
+      customerCareStaffId: "s-cskh",
+    });
+    expect(own.canEditStudentProfile).toBe(true);
+    expect(own.canEditStudentExamsAchievementsAndGallery).toBe(true);
+    expect(own.canManageStudentDevices).toBe(true);
+    expect(own.canCreateWalletQr).toBe(true);
+    expect(own.canRequestDirectTopUp).toBe(true);
+    expect(own.isCustomerCareReadOnlyView).toBe(true);
+    expect(own.canViewStudentGradebook).toBe(true);
+
+    for (const customerCareStaffId of ["s-other", null]) {
+      const other = resolveStudentAdminCapabilities(profile, "/staff", {
+        customerCareStaffId,
+      });
+      expect(other.canEditStudentProfile).toBe(false);
+      expect(other.canEditStudentExamsAchievementsAndGallery).toBe(false);
+      expect(other.canManageStudentDevices).toBe(false);
+      expect(other.canCreateWalletQr).toBe(false);
+      expect(other.canRequestDirectTopUp).toBe(false);
+      expect(other.isCustomerCareReadOnlyView).toBe(false);
+      expect(other.canViewStudentGradebook).toBe(false);
+      // Phạm vi xem qua Kế toán thu giữ nguyên.
+      expect(other.canViewWalletHistory).toBe(true);
+      expect(other.canEditStudentClassTuition).toBe(true);
+    }
+  });
+
+  it("24/12: không truyền ngữ cảnh học sinh (trang danh sách) → giữ quyền theo role", () => {
+    const caps = resolveStudentAdminCapabilities(
+      fullStaffProfile("s-cskh", ["customer_care"]),
+      "/staff",
     );
-    expect(canAccessAdminShellRoute(both, "/admin/students")).toBe(true);
-    expect(canAccessAdminShellRoute(both, "/admin/staffs/staff-1")).toBe(true);
+    expect(caps.canEditStudentProfile).toBe(true);
+    expect(caps.canCreateStudent).toBe(true);
+    const otherStudent = resolveStudentAdminCapabilities(
+      fullStaffProfile("s-cskh", ["customer_care"]),
+      "/staff",
+      { customerCareStaffId: "s-other" },
+    );
+    // Tạo học sinh không phụ thuộc học sinh đang xem.
+    expect(otherStudent.canCreateStudent).toBe(true);
+  });
+
+  it("Bảng điểm học sinh: Admin, Trưởng phòng mọi học sinh; CSKH đang chăm sóc; Kế toán thu không", () => {
+    const ctx = { customerCareStaffId: "s-cskh" };
+    expect(
+      resolveStudentAdminCapabilities({ roleType: "admin" } as unknown as FullProfileDto, "/admin", ctx)
+        .canViewStudentGradebook,
+    ).toBe(true);
+    expect(
+      resolveStudentAdminCapabilities(fullStaffProfile("s-x", ["sale_customer_care_head"]), "/staff", ctx)
+        .canViewStudentGradebook,
+    ).toBe(true);
+    expect(
+      resolveStudentAdminCapabilities(fullStaffProfile("s-cskh", ["customer_care"]), "/staff", ctx)
+        .canViewStudentGradebook,
+    ).toBe(true);
+    expect(
+      resolveStudentAdminCapabilities(fullStaffProfile("s-old", ["customer_care"]), "/staff", ctx)
+        .canViewStudentGradebook,
+    ).toBe(false);
+    for (const roles of [["accountant_income"], ["accountant_expense"], ["teacher"]]) {
+      expect(
+        resolveStudentAdminCapabilities(fullStaffProfile("s-x", roles), "/staff", ctx)
+          .canViewStudentGradebook,
+      ).toBe(false);
+    }
+  });
+
+  it("24/12: Kế toán thu không xem màn CSKH của nhân sự (kể cả kiêm Kế toán chi / CSKH)", () => {
+    for (const roles of [
+      ["accountant_income"],
+      ["accountant_income", "accountant_expense"],
+    ]) {
+      expect(canViewCustomerCareStudentData(fullStaffProfile("s-x", roles), "s-cskh")).toBe(false);
+    }
+    // CSKH kiêm Kế toán thu: vẫn xem màn CSKH của chính mình, không xem CSKH khác.
+    expect(
+      canViewCustomerCareStudentData(
+        fullStaffProfile("s-cskh", ["customer_care", "accountant_income"]),
+        "s-cskh",
+      ),
+    ).toBe(true);
+    expect(
+      canViewCustomerCareStudentData(
+        fullStaffProfile("s-other", ["customer_care", "accountant_income"]),
+        "s-cskh",
+      ),
+    ).toBe(false);
   });
 });

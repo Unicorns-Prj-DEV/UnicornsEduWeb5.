@@ -55,7 +55,7 @@ Prompt dựng sẵn có mục **CẤU TRÚC BẮT BUỘC** với ví dụ ĐÚNG
 | Trường | Bắt buộc | Áp dụng cho | Ràng buộc |
 |---|---|---|---|
 | `type` | có | mọi câu | loại câu được hồ sơ môn cho phép (`GET /public/app-config` → `questionTypes`): JP `"single_choice"` \| `"essay"` \| `"true_false"` \| `"fill_blank"` \| `"ordering"`; ENG (từ 24/12/2026) đủ 5 loại như JP; IT `"single_choice"` \| `"true_false_group"` (không có tự luận) |
-| `content` | có | mọi câu | chuỗi không rỗng. `fill_blank`: mỗi ô trống viết đúng `[[___]]` (1–10 ô); `true_false`: chính là nhận định |
+| `content` | có | mọi câu | chuỗi không rỗng. `fill_blank`: mỗi ô trống viết đúng `[[___]]` (1–50 ô); `true_false`: chính là nhận định |
 | `options` | có | chỉ `single_choice` | mảng 2–6 **chuỗi** (không phải object `{text}`). API `POST/PATCH /questions` và `POST /questions/bulk` validate `@IsString({ each: true })`. Không tự đánh A/B/C/D. |
 | `correctIndex` | có | chỉ `single_choice` | số nguyên, đếm từ 0, `< options.length` |
 | `options` (Đúng/Sai) | có | chỉ `true_false_group` | đúng 4 chuỗi khác rỗng = 4 nhận định a–d |
@@ -145,3 +145,5 @@ Không có bảng draft: toàn bộ bước soát diễn ra ở client, chỉ m�
 
 - Đội chuyên môn được gán vào khoá (`course_lesson_plan_members`, kể cả `lesson_plan_head`): chỉ nhập vào khoá mình được gán.
 - Gia sư: nhập vào ngân hàng của khoá mà lớp mình đang dạy thuộc về. Backend chặn `create`/`bulkCreate`/`update` nếu không phải manager/đội chuyên môn của khoá và không có `class_teachers` active trên lớp thuộc khoá đó.
+- Trưởng ban Đào tạo (24/12/2026): như gia sư, với khoá đã có lớp.
+- Tác giả câu hỏi (24/12/2026): mỗi câu của lô ghi `created_by_staff_id` = người bấm Lưu (và một bản ghi lịch sử `create` / câu). Gia sư / TB sau đó chỉ sửa / xoá câu mình nhập; đội chuyên môn của khoá và Admin sửa / xoá mọi câu.

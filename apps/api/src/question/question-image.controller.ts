@@ -41,8 +41,10 @@ const imageUploadInterceptor = FileInterceptor('file', {
 @ApiCookieAuth('access_token')
 @Controller('question-images')
 @Roles(UserRole.admin)
+// Trưởng ban Đào tạo (24/12/2026): như gia sư trên khoá có lớp (service kiểm tra phạm vi khoá).
 @AllowStaffRolesOnAdminRoutes(
   StaffRole.teacher,
+  StaffRole.training_head,
   StaffRole.lesson_plan,
   StaffRole.lesson_plan_head,
 )

@@ -52,6 +52,7 @@ import { PaginationQueryDto } from 'src/dtos/pagination.dto';
 import { CalendarService } from 'src/calendar/calendar.service';
 import {
   StaffOperationsAccessService,
+  assertNotFormerTeacherView,
   canWorkOnAllClassSessions,
 } from 'src/staff-ops/staff-operations-access.service';
 import { ClassService } from './class.service';
@@ -131,7 +132,9 @@ export class StaffOpsClassController {
     required: false,
     enum: ['managed'],
     description:
-      'Ban Đào Tạo: `managed` chỉ trả lớp mình quản lý (mặc định: lớp mình dạy hoặc quản lý; Trưởng ban Đào tạo mặc định mọi lớp — #277). Role khác bỏ qua.',
+      'Ban Đào Tạo: `managed` chỉ trả lớp mình quản lý (mặc định: lớp mình dạy hoặc quản lý; Trưởng ban Đào tạo mặc định mọi lớp — #277). ' +
+      'Áp cho **mọi** ai giữ `training`/`training_head`, kể cả khi kiêm role xem mọi lớp (Kế toán thu/chi, role staff `admin`) — 25/12/2026. ' +
+      'Người không giữ role Ban Đào Tạo (gồm Admin roleType) bỏ qua tham số này.',
   })
   @ApiResponse({ status: 200, description: 'Paginated class list.' })
   async getClasses(
@@ -158,7 +161,11 @@ export class StaffOpsClassController {
       '#277: Trưởng ban Đào tạo xem mọi lớp: thông tin lớp, gia sư + lương gia sư theo lớp, lịch; không có học phí lớp / học phí từng học sinh / số dư ví. Quyết định 13/11: Trưởng ban Đào tạo, Quản lý lớp, gia sư nhận `students[]` chỉ gồm `id`, `fullName`, `status`, `customerCareStaff`, `totalAttendedSession` (không email / SĐT / phụ huynh / hồ sơ học sinh); CSKH, Admin, Kế toán giữ.',
   })
   @ApiParam({ name: 'id', description: 'Class id' })
-  @ApiResponse({ status: 200, description: 'Class detail.' })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Class detail. Gia sư đã nghỉ dạy lớp (không kiêm role khác): chỉ xem — `students: []`, không học phí / lương gia sư khác, `viewerIsFormerTeacher: true`.',
+  })
   @ApiResponse({
     status: 403,
     description: 'Role không được mở màn chi tiết lớp.',
@@ -182,6 +189,12 @@ export class StaffOpsClassController {
     status: 200,
     description: 'Class survey reports in selected month.',
   })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Gia sư đã nghỉ dạy lớp: «Bạn đã nghỉ dạy lớp này nên chỉ xem được thông tin lớp và các buổi mình đã dạy.»',
+  })
+  @ApiResponse({ status: 404, description: 'Lớp ngoài phạm vi xem.' })
   async getClassSurveys(
     @CurrentUser() user: JwtPayload,
     @Param('id', new ParseClassIdPipe()) id: string,
@@ -218,6 +231,12 @@ export class StaffOpsClassController {
       },
     },
   })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Gia sư đã nghỉ dạy lớp: «Bạn đã nghỉ dạy lớp này nên chỉ xem được thông tin lớp và các buổi mình đã dạy.»',
+  })
+  @ApiResponse({ status: 404, description: 'Ngoài phạm vi xem lớp.' })
   async listMakeupEventsByClassId(
     @CurrentUser() user: JwtPayload,
     @Param('id', new ParseClassIdPipe()) id: string,
@@ -231,7 +250,10 @@ export class StaffOpsClassController {
       user.id,
       user.roleType,
     );
-    await this.staffOperationsAccess.resolveClassViewAccessMode(actor, id);
+    // Gia sư đã nghỉ dạy lớp: lịch bù là việc của gia sư đang dạy → 403.
+    assertNotFormerTeacherView(
+      await this.staffOperationsAccess.resolveClassViewAccessMode(actor, id),
+    );
     return this.calendarService.listMakeupScheduleEventsForClass(id, filters);
   }
 

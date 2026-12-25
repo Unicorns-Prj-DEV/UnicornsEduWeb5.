@@ -284,6 +284,13 @@ function normalizeLessonOutputItem(
     task: normalizeLessonOutputTaskSummary(value?.task ?? undefined),
     createdAt: value?.createdAt ?? "",
     updatedAt: value?.updatedAt ?? "",
+    viewerEditMode:
+      value?.viewerEditMode === "manage" ||
+      value?.viewerEditMode === "participant" ||
+      value?.viewerEditMode === "account" ||
+      value?.viewerEditMode === "view"
+        ? value.viewerEditMode
+        : null,
   };
 }
 

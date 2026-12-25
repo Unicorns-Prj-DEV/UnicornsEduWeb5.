@@ -170,7 +170,8 @@ export interface ClassScheduleItem {
     dayOfWeek: number;
     from: string;
     to: string;
-    teacherId?: string;
+    /** `null` = slot «Chưa có gia sư» (24/12/2026). */
+    teacherId?: string | null;
     googleCalendarEventId?: string | null;
     meetLink?: string | null;
     createdAt?: string | null;
@@ -287,6 +288,12 @@ export interface ClassDetail extends ClassListItem {
      * Mỗi lớp gắn khoá riêng; rỗng = lớp không cấp quyền Moodle.
      */
     moodleCourseUrls?: string[];
+    /**
+     * Chỉ có trên `GET /staff-ops/classes/:id`: `true` khi người xem là gia sư đã
+     * nghỉ dạy lớp (không kiêm Quản lý lớp / Trưởng ban / Admin / CSKH của lớp).
+     * Trang lớp read-only: chỉ thông tin lớp + các buổi mình đã dạy.
+     */
+    viewerIsFormerTeacher?: boolean;
 }
 
 export interface CreateClassPayload {
@@ -301,6 +308,8 @@ export interface CreateClassPayload {
     student_tuition_per_session?: number;
     student_tuition_per_block?: number | null;
     pricing_mode?: ClassPricingMode;
+    /** «Không cần điểm danh» — Admin + hai role trưởng (24/12/2026). */
+    no_attendance?: boolean;
     tuition_package_total?: number;
     tuition_package_session?: number;
     teacher_ids?: string[];
@@ -309,7 +318,7 @@ export interface CreateClassPayload {
     student_ids?: string[];
     /** #274: Quản lý lớp giao ngay khi tạo lớp (Admin / Trưởng ban Đào tạo). */
     training_manager_staff_id?: string;
-    /** #276: % trợ cấp quản lý lớp (0–100) đặt khi tạo lớp — chỉ Admin. */
+    /** #276: % trợ cấp quản lý lớp (0–100) đặt khi tạo lớp — Admin + hai role trưởng (19/12). */
     training_manager_rate_percent?: number;
 }
 

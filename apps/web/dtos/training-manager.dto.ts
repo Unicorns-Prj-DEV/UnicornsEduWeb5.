@@ -1,8 +1,7 @@
+/** `GET /training-manager/options` (Admin, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH). */
 export interface TrainingManagerStaffOption {
   id: string;
   fullName: string;
-  status: string;
-  roles: string[];
 }
 
 export interface ClassTrainingManager {
@@ -53,7 +52,8 @@ export interface TrainingManagerBulkPaymentStatusResult {
 export interface TrainingManagerSessionAllowanceItem {
   sessionId: string;
   date: string;
-  sessionTuitionTotal: number;
+  /** Học phí cơ sở của buổi — chỉ Admin thấy; role khác nhận `null` (24/12/2026). */
+  sessionTuitionTotal: number | null;
   trainingManagerRatePercent: number;
   allowanceAmount: number;
   paymentStatus: TrainingManagerPaymentStatus;

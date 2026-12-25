@@ -144,6 +144,47 @@ describe('RegulationService', () => {
     expect(hasSome).toHaveLength(2);
   });
 
+  it('lesson_plan_head thấy cả quy định gửi staff_lesson_plan', async () => {
+    mockPrisma.staffInfo.findFirst.mockResolvedValue({
+      roles: [StaffRole.lesson_plan_head],
+    });
+    mockPrisma.regulation.findMany.mockResolvedValue([]);
+
+    await service.getRegulations({
+      id: 'user-lesson-head',
+      email: 'lp-head@example.com',
+      accountHandle: 'lp-head',
+      roleType: UserRole.staff,
+    });
+
+    const call = mockPrisma.regulation.findMany.mock.calls[0][0];
+    const hasSome = call.where.OR[1].audiences.hasSome;
+    expect(hasSome).toEqual(
+      expect.arrayContaining([
+        RegulationAudience.staff_lesson_plan_head,
+        RegulationAudience.staff_lesson_plan,
+      ]),
+    );
+    expect(hasSome).toHaveLength(2);
+  });
+
+  it('lesson_plan_head kiêm lesson_plan không bị trùng audience', async () => {
+    mockPrisma.staffInfo.findFirst.mockResolvedValue({
+      roles: [StaffRole.lesson_plan, StaffRole.lesson_plan_head],
+    });
+    mockPrisma.regulation.findMany.mockResolvedValue([]);
+
+    await service.getRegulations({
+      id: 'user-lesson-both',
+      email: 'lp-both@example.com',
+      accountHandle: 'lp-both',
+      roleType: UserRole.staff,
+    });
+
+    const call = mockPrisma.regulation.findMany.mock.calls[0][0];
+    expect(call.where.OR[1].audiences.hasSome).toHaveLength(2);
+  });
+
   it('creates a regulation and records action history', async () => {
     const row = makeRegulationRow({
       title: 'Quy định mới',

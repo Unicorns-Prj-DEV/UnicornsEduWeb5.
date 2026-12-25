@@ -68,8 +68,10 @@ export class StaffOpsSessionController {
   @ApiQuery({ name: 'year', required: true, description: 'Năm (YYYY)' })
   @ApiResponse({
     status: 200,
-    description: 'Class sessions in selected month.',
+    description:
+      'Class sessions in selected month. Gia sư đã nghỉ dạy lớp chỉ nhận các buổi mình đã dạy (redact như gia sư).',
   })
+  @ApiResponse({ status: 404, description: 'Lớp ngoài phạm vi xem.' })
   async getSessionsByClassId(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,
@@ -94,6 +96,12 @@ export class StaffOpsSessionController {
   @ApiQuery({ name: 'startTime', required: false, description: 'HH:mm' })
   @ApiResponse({ status: 200, description: '{ ordinal: number }' })
   @ApiResponse({ status: 400, description: 'date/startTime không hợp lệ.' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Gia sư đã nghỉ dạy lớp: «Bạn đã nghỉ dạy lớp này nên chỉ xem được thông tin lớp và các buổi mình đã dạy.»',
+  })
+  @ApiResponse({ status: 404, description: 'Lớp ngoài phạm vi xem.' })
   async getNextSessionOrdinal(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,
@@ -160,10 +168,17 @@ export class StaffOpsSessionController {
   })
   @ApiResponse({
     status: 200,
-    description: 'Missed teaching alerts for the selected class.',
+    description:
+      'Cảnh báo chưa dạy của lớp theo hợp quyền: Admin / Kế toán chi / Trưởng ban Đào tạo / Trưởng phòng Sale & CSKH thấy mọi cảnh báo (kể cả Slot chưa có gia sư); Quản lý lớp thấy mọi gia sư của lớp; gia sư thấy buổi của mình.',
     type: MissedTeachingAlertDto,
     isArray: true,
   })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Xem được lớp nhưng không có quyền xem cảnh báo (Kế toán thu, CSKH, gia sư đã nghỉ dạy lớp).',
+  })
+  @ApiResponse({ status: 404, description: 'Lớp ngoài phạm vi xem.' })
   async getMissedTeachingAlertsByClassId(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,

@@ -20,6 +20,40 @@ export const HEAD_ASSIGNABLE_STAFF_ROLE_OPTIONS: ReadonlyArray<{
   { value: "sale", label: "Sale" },
 ];
 
+/**
+ * 12/2026: mỗi role trưởng chỉ tạo nhân sự với tập role của mình — khớp
+ * `HEAD_CREATABLE_STAFF_ROLES` ở `apps/api/src/common/staff-role-policy.ts`.
+ * Kiêm nhiều role trưởng → hợp các tập.
+ */
+export const HEAD_CREATABLE_STAFF_ROLES: ReadonlyArray<
+  readonly [head: string, creatable: readonly string[]]
+> = [
+  ["sale_customer_care_head", ["sale", "customer_care"]],
+  ["training_head", ["teacher", "lesson_plan", "training"]],
+  ["lesson_plan_head", ["lesson_plan"]],
+];
+
+/**
+ * Role được chọn trong form «Tạo nhân sự»: Admin → cả 9 role thường; role
+ * trưởng → hợp tập role của các role trưởng đang giữ; người khác → rỗng.
+ * Giữ thứ tự hiển thị của `HEAD_ASSIGNABLE_STAFF_ROLE_OPTIONS`.
+ */
+export function resolveCreatableStaffRoleOptions(
+  creatorRoles: readonly string[] | null | undefined,
+  isAdmin: boolean,
+): ReadonlyArray<{ value: string; label: string }> {
+  if (isAdmin) return HEAD_ASSIGNABLE_STAFF_ROLE_OPTIONS;
+  const allowed = new Set<string>();
+  for (const [head, creatable] of HEAD_CREATABLE_STAFF_ROLES) {
+    if (creatorRoles?.includes(head)) {
+      creatable.forEach((role) => allowed.add(role));
+    }
+  }
+  return HEAD_ASSIGNABLE_STAFF_ROLE_OPTIONS.filter((option) =>
+    allowed.has(option.value),
+  );
+}
+
 export type StaffAccountFormState = {
   fullName: string;
   cccdNumber: string;

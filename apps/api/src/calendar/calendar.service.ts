@@ -29,6 +29,10 @@ import { GoogleCalendarApiError } from '../google-calendar/errors/google-calenda
 import { v4 as uuidv4 } from 'uuid';
 import { getUserFullNameFromParts } from '../common/user-name.util';
 import { MissedTeachingExplanationService } from '../session/missed-teaching-explanation.service';
+import {
+  ACTIVE_CLASS_TEACHER_ASSIGNMENT,
+  isActiveClassTeacherAssignmentStatus,
+} from '../class/standing-teacher-filter';
 
 export interface PaginatedResponse<T> {
   data: T[];
@@ -56,9 +60,21 @@ type DiscoveredRecurringGoogleEvent = {
   scheduleEntryId?: string;
 };
 
-type CalendarScope = {
+/**
+ * Phạm vi **Trang Lịch** (24/12/2026, hợp quyền). Scope rỗng = Admin: mọi lớp,
+ * mọi slot, thấy học sinh.
+ */
+export type CalendarScope = {
+  /** Lớp mình đang dạy — lớp chỉ dạy (không quản lý) chỉ hiện slot / buổi bù của mình. */
   teacherId?: string;
+  /** Lớp mình là Quản lý lớp — mọi slot / buổi bù của lớp. */
   trainingManagerStaffId?: string;
+  /** Trưởng ban Đào tạo: mọi lớp đang chạy, mọi slot. */
+  allClasses?: boolean;
+  /**
+   * Ẩn học sinh (id, tên, tiêu đề lịch thi) trừ lịch thi của học sinh thuộc
+   * lớp `teacherId` đang dạy — Ban Đào tạo (kể cả Trưởng ban) không thấy học sinh.
+   */
   redactStudentFields?: boolean;
 };
 
@@ -555,26 +571,109 @@ export class CalendarService {
     return occurrences;
   }
 
+  /**
+   * Hợp quyền trang Lịch: lớp mình đang dạy ∪ lớp mình quản lý. `null` = không
+   * giới hạn (Admin, Trưởng ban Đào tạo).
+   */
+  private buildCalendarScopeClassWhere(
+    scope: CalendarScope,
+  ): Prisma.ClassWhereInput | null {
+    if (scope.allClasses) {
+      return null;
+    }
+
+    const branches: Prisma.ClassWhereInput[] = [];
+    if (scope.teacherId) {
+      branches.push({
+        teachers: {
+          some: {
+            teacherId: scope.teacherId,
+            ...ACTIVE_CLASS_TEACHER_ASSIGNMENT,
+          },
+        },
+      });
+    }
+    if (scope.trainingManagerStaffId) {
+      branches.push({ trainingManagerStaffId: scope.trainingManagerStaffId });
+    }
+
+    if (branches.length === 0) {
+      return null;
+    }
+    return branches.length === 1 ? branches[0] : { OR: branches };
+  }
+
+  /** Giới hạn lớp = phạm vi actor ∩ filter `teacherId` (nếu có). */
+  private buildCalendarClassRestrictions(
+    filters: ClassScheduleFilterDto,
+    scope: CalendarScope,
+  ): Prisma.ClassWhereInput[] {
+    const restrictions: Prisma.ClassWhereInput[] = [];
+    const scopeWhere = this.buildCalendarScopeClassWhere(scope);
+    if (scopeWhere) {
+      restrictions.push(scopeWhere);
+    }
+    if (filters.teacherId) {
+      restrictions.push({
+        teachers: { some: { teacherId: filters.teacherId } },
+      });
+    }
+    return restrictions;
+  }
+
+  /**
+   * Lớp chỉ dạy (không quản lý, không phải Trưởng ban) → chỉ slot / buổi của
+   * chính mình. `undefined` = mọi slot của lớp.
+   */
+  private resolveScopeSlotTeacherId(
+    classTrainingManagerStaffId: string | null | undefined,
+    scope: CalendarScope,
+  ): string | undefined {
+    if (!scope.teacherId || scope.allClasses) {
+      return undefined;
+    }
+    if (
+      scope.trainingManagerStaffId &&
+      classTrainingManagerStaffId === scope.trainingManagerStaffId
+    ) {
+      return undefined;
+    }
+    return scope.teacherId;
+  }
+
+  private buildCalendarMakeupScopeWhere(
+    scope: CalendarScope,
+  ): Prisma.MakeupScheduleEventWhereInput | null {
+    if (scope.allClasses) {
+      return null;
+    }
+
+    const branches: Prisma.MakeupScheduleEventWhereInput[] = [];
+    if (scope.teacherId) {
+      branches.push({ teacherId: scope.teacherId });
+    }
+    if (scope.trainingManagerStaffId) {
+      branches.push({
+        class: { trainingManagerStaffId: scope.trainingManagerStaffId },
+      });
+    }
+
+    if (branches.length === 0) {
+      return null;
+    }
+    return branches.length === 1 ? branches[0] : { OR: branches };
+  }
+
   private buildCalendarClassWhere(
     filters: ClassScheduleFilterDto,
     scope: CalendarScope = {},
   ): Prisma.ClassWhereInput {
-    const teacherId = scope.teacherId ?? filters.teacherId;
-    const trainingManagerStaffId = scope.trainingManagerStaffId;
+    const restrictions = this.buildCalendarClassRestrictions(filters, scope);
 
     return {
       status: 'running',
       ...(filters.classId ? { id: filters.classId } : {}),
-      ...(trainingManagerStaffId ? { trainingManagerStaffId } : {}),
-      ...(teacherId
-        ? {
-            teachers: {
-              some: {
-                teacherId,
-              },
-            },
-          }
-        : {}),
+      ...(restrictions.length > 0 ? { AND: restrictions } : {}),
       ...(filters.studentId
         ? {
             students: {
@@ -591,7 +690,8 @@ export class CalendarService {
     filters: ClassScheduleFilterDto,
     scope: CalendarScope = {},
   ): Prisma.StudentExamScheduleWhereInput {
-    const teacherId = scope.teacherId ?? filters.teacherId;
+    const restrictions = this.buildCalendarClassRestrictions(filters, scope);
+    const hasRestriction = restrictions.length > 0;
     const parsedStartDate = this.parseDateOnly(filters.startDate);
     const parsedEndDate = this.parseDateOnly(filters.endDate);
 
@@ -609,35 +709,19 @@ export class CalendarService {
                   class: {
                     status: 'running',
                     ...(filters.classId ? { id: filters.classId } : {}),
-                    ...(teacherId
-                      ? {
-                          teachers: {
-                            some: {
-                              teacherId,
-                            },
-                          },
-                        }
-                      : {}),
+                    ...(hasRestriction ? { AND: restrictions } : {}),
                   },
                 },
               },
             }
           : {}),
-        ...(filters.studentId && (filters.classId || teacherId)
+        ...(filters.studentId && (filters.classId || hasRestriction)
           ? {
               studentClasses: {
                 some: {
                   ...(filters.classId ? { classId: filters.classId } : {}),
                   class: {
-                    ...(teacherId
-                      ? {
-                          teachers: {
-                            some: {
-                              teacherId,
-                            },
-                          },
-                        }
-                      : {}),
+                    ...(hasRestriction ? { AND: restrictions } : {}),
                   },
                 },
               },
@@ -673,10 +757,23 @@ export class CalendarService {
     startDt.setHours(0, 0, 0, 0);
     const endDt = this.parseDateOnly(filters.endDate);
     endDt.setHours(23, 59, 59, 999);
-    const effectiveTeacherId = scope.teacherId ?? filters.teacherId;
     const events: ClassScheduleEventDto[] = [];
 
     for (const cls of classes) {
+      // 24/12/2026: lớp mình quản lý / Trưởng ban → mọi slot; lớp chỉ dạy →
+      // slot của mình (và slot chưa có gia sư như trước).
+      const scopeSlotTeacherId = this.resolveScopeSlotTeacherId(
+        cls.trainingManagerStaffId,
+        scope,
+      );
+      if (
+        scopeSlotTeacherId &&
+        filters.teacherId &&
+        filters.teacherId !== scopeSlotTeacherId
+      ) {
+        continue;
+      }
+      const effectiveTeacherId = scopeSlotTeacherId ?? filters.teacherId;
       const rawSchedule = cls.scheduleEntries.map((row) =>
         this.toStoredScheduleEntry(row),
       );
@@ -899,10 +996,24 @@ export class CalendarService {
     });
   }
 
+  /**
+   * Ẩn học sinh trừ lịch thi của học sinh thuộc lớp actor đang dạy
+   * (`visibleStudentClassIds`) — hợp quyền gia sư kiêm Ban Đào tạo.
+   */
   private redactCalendarStudentFields(
     events: ClassScheduleEventDto[],
+    visibleStudentClassIds: ReadonlySet<string> = new Set(),
   ): ClassScheduleEventDto[] {
     return events.map((event) => {
+      if (
+        event.type === 'exam' &&
+        (event.classIds ?? []).some((classId) =>
+          visibleStudentClassIds.has(classId),
+        )
+      ) {
+        return event;
+      }
+
       const redacted = { ...event };
       delete redacted.studentId;
       delete redacted.studentName;
@@ -919,7 +1030,11 @@ export class CalendarService {
     scope: CalendarScope = {},
   ): Promise<ClassScheduleEventDto[]> {
     const classWhere = this.buildCalendarClassWhere(filters, scope);
-    const effectiveTeacherId = scope.teacherId ?? filters.teacherId;
+    const classRestrictions = this.buildCalendarClassRestrictions(
+      filters,
+      scope,
+    );
+    const makeupScopeWhere = this.buildCalendarMakeupScopeWhere(scope);
 
     const [classes, makeupEvents, examEvents] = await Promise.all([
       this.prisma.class.findMany({
@@ -946,7 +1061,7 @@ export class CalendarService {
             lte: this.parseDateOnly(filters.endDate),
           },
           ...(filters.classId ? { classId: filters.classId } : {}),
-          ...(effectiveTeacherId ? { teacherId: effectiveTeacherId } : {}),
+          ...(filters.teacherId ? { teacherId: filters.teacherId } : {}),
           ...(filters.studentId
             ? {
                 class: {
@@ -958,6 +1073,7 @@ export class CalendarService {
                 },
               }
             : {}),
+          ...(makeupScopeWhere ? { AND: [makeupScopeWhere] } : {}),
         },
         include: {
           class: true,
@@ -980,14 +1096,8 @@ export class CalendarService {
                   ...(filters.classId ? { classId: filters.classId } : {}),
                   class: {
                     status: 'running',
-                    ...(effectiveTeacherId
-                      ? {
-                          teachers: {
-                            some: {
-                              teacherId: effectiveTeacherId,
-                            },
-                          },
-                        }
+                    ...(classRestrictions.length > 0
+                      ? { AND: classRestrictions }
                       : {}),
                   },
                 },
@@ -1015,32 +1125,38 @@ export class CalendarService {
       ...calendarExamEvents,
     ]);
 
-    return scope.redactStudentFields
-      ? this.redactCalendarStudentFields(events)
-      : events;
+    if (!scope.redactStudentFields) {
+      return events;
+    }
+
+    const taughtClassIds = new Set(
+      scope.teacherId
+        ? classes
+            .filter((cls) =>
+              cls.teachers.some(
+                (teacherRecord) =>
+                  teacherRecord.teacherId === scope.teacherId &&
+                  isActiveClassTeacherAssignmentStatus(teacherRecord.status),
+              ),
+            )
+            .map((cls) => cls.id)
+        : [],
+    );
+    return this.redactCalendarStudentFields(events, taughtClassIds);
   }
 
   async getClasses(
     page = 1,
     limit = 50,
     search?: string,
-    teacherId?: string,
-    trainingManagerStaffId?: string,
+    scope: CalendarScope = {},
   ): Promise<PaginatedResponse<{ id: string; name: string }>> {
     const trimmedSearch = search?.trim();
     const skip = (page - 1) * limit;
+    const scopeWhere = this.buildCalendarScopeClassWhere(scope);
     const where: Prisma.ClassWhereInput = {
       status: 'running',
-      ...(trainingManagerStaffId ? { trainingManagerStaffId } : {}),
-      ...(teacherId
-        ? {
-            teachers: {
-              some: {
-                teacherId,
-              },
-            },
-          }
-        : {}),
+      ...(scopeWhere ? { AND: [scopeWhere] } : {}),
       ...(trimmedSearch
         ? {
             name: {
@@ -1069,15 +1185,18 @@ export class CalendarService {
     page = 1,
     limit = 50,
     search?: string,
+    scope: CalendarScope = {},
   ): Promise<PaginatedResponse<{ id: string; name: string }>> {
     const trimmedSearch = search?.trim();
     const skip = (page - 1) * limit;
+    const scopeWhere = this.buildCalendarScopeClassWhere(scope);
     const where: Prisma.StaffInfoWhereInput = {
       status: 'active',
       classTeachers: {
         some: {
           class: {
             status: 'running',
+            ...(scopeWhere ? { AND: [scopeWhere] } : {}),
           },
         },
       },
@@ -1175,6 +1294,7 @@ export class CalendarService {
                   teachers: {
                     some: {
                       teacherId,
+                      ...ACTIVE_CLASS_TEACHER_ASSIGNMENT,
                     },
                   },
                 }

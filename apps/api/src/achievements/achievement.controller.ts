@@ -30,6 +30,7 @@ import {
   type JwtPayload,
 } from '../auth/decorators/current-user.decorator';
 import { AllowStaffRolesOnAdminRoutes } from '../auth/decorators/allow-staff-roles-on-admin.decorator';
+import { InactiveStaffAccess } from '../auth/decorators/inactive-staff-access.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { VerifiedEmailGuard } from '../auth/guards/verified-email.guard';
 import {
@@ -294,7 +295,16 @@ export class StudentAchievementController {
     status: 200,
     description: 'Achievements ordered by sortOrder.',
   })
-  list(@Param('studentId', new ParseStudentIdPipe()) studentId: string) {
+  @ApiResponse({ status: 404, description: 'Student out of CSKH scope.' })
+  async list(
+    @CurrentUser() user: JwtPayload,
+    @Param('studentId', new ParseStudentIdPipe()) studentId: string,
+  ) {
+    // Cùng phạm vi với GET /student/:id: CSKH chỉ học sinh mình chăm sóc.
+    await this.achievementService.assertCanViewStudentAchievements(studentId, {
+      userId: user.id,
+      roleType: user.roleType,
+    });
     return this.achievementService.listStudentAchievements(studentId);
   }
 
@@ -440,6 +450,8 @@ export class MyAchievementController {
   }
 
   @Get()
+  // Nhân sự ngừng hoạt động vẫn xem được thành tích trong hồ sơ của mình.
+  @InactiveStaffAccess('self-read')
   @ApiOperation({ summary: 'List my staff achievements' })
   @ApiResponse({ status: 200, description: 'Achievements for linked staff.' })
   @ApiResponse({ status: 404, description: 'No linked staff profile.' })

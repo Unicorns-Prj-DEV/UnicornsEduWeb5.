@@ -1,6 +1,7 @@
 import { hasSaleCsHeadAccess } from "@/lib/sale-cs-head-access";
 import { Role, type UserInfoDto } from "@/dtos/Auth.dto";
 import type { FullProfileDto } from "@/dtos/profile.dto";
+import type { LessonOutputViewerEditMode } from "@/dtos/lesson.dto";
 
 export type StaffLessonWorkspacePolicy =
   | "admin"
@@ -32,6 +33,22 @@ export type StaffLessonWorkspaceAccess = {
    * (`lib/lesson-output-pricing-access.ts`).
    */
   canSetLessonOutputPricing: boolean;
+  /**
+   * Sửa trạng thái thanh toán output — Admin + Kế toán chi, kể cả khi kiêm
+   * Ban / Trưởng ban Chuyên môn (khớp `canEditLessonOutputPaymentStatus` BE).
+   * Luật 1 (không tự sửa thù lao của mình) vẫn chặn ở backend.
+   */
+  canEditOutputPaymentStatus: boolean;
+  /**
+   * Chế độ mặc định «chỉ sửa trạng thái thanh toán» của trang (Kế toán chi, kể
+   * cả khi kiêm Ban Chuyên môn thường). Kế toán chi kiêm Trưởng ban vào mode
+   * `manage` nên KHÔNG bị khoá nội dung. Từ 24/12/2026 backend chọn mode theo
+   * TỪNG output: popup sửa output ghi đè bằng `viewerEditMode` của output qua
+   * `resolveOutputPopupEditMode` (output mình là nhân sự nhận thanh toán →
+   * sửa nội dung như Ban Chuyên môn; output người khác → chỉ trạng thái
+   * thanh toán — 25/12/2026).
+   */
+  accountantMode: boolean;
   isAssistant: boolean;
   isAccountant: boolean;
   isAccountantExpense: boolean;
@@ -111,10 +128,46 @@ export function resolveStaffLessonWorkspace(
       workspacePolicy === "admin" || workspacePolicy === "lesson_plan_head",
     canSetLessonOutputPricing:
       workspacePolicy === "admin" || workspacePolicy === "lesson_plan_head",
+    canEditOutputPaymentStatus: isAdmin || isAccountantExpense,
+    accountantMode: workAccessMode === "account",
     isAssistant,
     isAccountant,
     isAccountantExpense,
     isLessonPlan,
     isLessonPlanHead,
   };
+}
+
+export type OutputPopupEditMode = {
+  paymentStatusOnly: boolean;
+  hideStaffFields: boolean;
+  /** Chỉ xem: form disabled, không có nút lưu (`viewerEditMode = view`). */
+  readOnly: boolean;
+};
+
+/**
+ * Kiêm nhiệm role (24/12/2026): backend chọn chế độ sửa theo TỪNG output và
+ * trả `viewerEditMode` ở `GET /lesson-outputs/:id`. Popup sửa output dùng giá
+ * trị đó khi đã có; `manage` hoặc chưa có thì giữ chế độ theo role của trang.
+ * - `participant`: output mình là nhân sự nhận thanh toán → form nội dung.
+ * - `account`: Kế toán chi trên output người khác → chỉ trạng thái thanh toán
+ *   (kể cả khi kiêm Ban Chuyên môn và output thuộc task mình tham gia).
+ * - `view` (25/12/2026): Ban Chuyên môn trên output người khác trong cùng task
+ *   hoặc chưa có người nhận → chỉ xem.
+ */
+export function resolveOutputPopupEditMode(
+  pageDefaults: { paymentStatusOnly: boolean; hideStaffFields: boolean },
+  viewerEditMode: LessonOutputViewerEditMode | null | undefined,
+): OutputPopupEditMode {
+  if (viewerEditMode === "account") {
+    return { paymentStatusOnly: true, hideStaffFields: true, readOnly: false };
+  }
+  if (viewerEditMode === "participant") {
+    // Backend chặn đổi người nhận thanh toán ở chế độ participant.
+    return { paymentStatusOnly: false, hideStaffFields: true, readOnly: false };
+  }
+  if (viewerEditMode === "view") {
+    return { paymentStatusOnly: false, hideStaffFields: true, readOnly: true };
+  }
+  return { ...pageDefaults, readOnly: false };
 }

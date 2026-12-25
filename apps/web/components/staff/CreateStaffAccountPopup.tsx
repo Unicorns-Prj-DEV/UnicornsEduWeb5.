@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type HTMLInputTypeAttribute } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   ResponsiveActionFooter,
@@ -12,13 +12,15 @@ import { confirmUnsavedClose, useConfirmDialog } from "@/components/ui/ConfirmDi
 import { DateInput } from "@/components/ui/DateInput";
 import UpgradedSelect from "@/components/ui/UpgradedSelect";
 import type { CreateStaffUserResponse, StudentGender } from "@/dtos/user.dto";
+import { resolveAdminShellAccess } from "@/lib/admin-shell-access";
+import { getFullProfile } from "@/lib/apis/auth.api";
 import * as userApi from "@/lib/apis/user.api";
 import { getMutationErrorMessage } from "@/lib/mutation-feedback";
 import {
   EMPTY_STAFF_ACCOUNT_FORM,
-  HEAD_ASSIGNABLE_STAFF_ROLE_OPTIONS,
   STAFF_ACCOUNT_FIELD_ORDER,
   buildStaffAccountPayload,
+  resolveCreatableStaffRoleOptions,
   staffAccountFieldId,
   validateStaffAccountForm,
   type StaffAccountErrorField,
@@ -26,6 +28,7 @@ import {
   type StaffAccountFormState,
   type StaffAccountTextField as TextFieldKey,
 } from "@/lib/staff-account-form";
+import { AUTH_FULL_PROFILE_QUERY_KEY } from "@/lib/profile-full-query";
 import { cn } from "@/lib/utils";
 
 const INPUT_CLASS =
@@ -111,6 +114,18 @@ export default function CreateStaffAccountPopup({ onClose, onCreated }: Props) {
   const [form, setForm] = useState<StaffAccountFormState>(EMPTY_STAFF_ACCOUNT_FORM);
   const [errors, setErrors] = useState<StaffAccountFormErrors>({});
   const isDirty = JSON.stringify(form) !== JSON.stringify(EMPTY_STAFF_ACCOUNT_FORM);
+  // 12/2026: mỗi role trưởng chỉ gán tập role của mình (backend cũng chặn).
+  const { data: fullProfile } = useQuery({
+    queryKey: AUTH_FULL_PROFILE_QUERY_KEY,
+    queryFn: getFullProfile,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const creatorAccess = resolveAdminShellAccess(fullProfile);
+  const roleOptions = resolveCreatableStaffRoleOptions(
+    creatorAccess.staffRoles,
+    creatorAccess.isAdmin,
+  );
 
   const createMutation = useMutation({
     mutationFn: () => userApi.createStaffUser(buildStaffAccountPayload(form)),
@@ -210,7 +225,7 @@ export default function CreateStaffAccountPopup({ onClose, onCreated }: Props) {
                   aria-describedby={errors.roles ? "staff-account-roles-error" : undefined}
                   className="grid grid-cols-2 gap-2 rounded-xl border border-border-default bg-bg-secondary/40 p-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus/40 sm:grid-cols-3"
                 >
-                  {HEAD_ASSIGNABLE_STAFF_ROLE_OPTIONS.map((option) => {
+                  {roleOptions.map((option) => {
                     const isSelected = form.roles.includes(option.value);
                     return (
                       <button

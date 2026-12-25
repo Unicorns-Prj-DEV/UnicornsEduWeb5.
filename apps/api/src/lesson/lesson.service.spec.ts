@@ -5,7 +5,11 @@ jest.mock('../../generated/client', () => ({
   Prisma: {},
 }));
 
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   LessonOutputDifficultyBand,
   LessonOutputStatus,
@@ -859,6 +863,10 @@ describe('LessonService', () => {
 
   it('returns lesson output stats for one staff in the recent window', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-03-23T10:00:00.000Z'));
+    // Cửa sổ 30 ngày tính theo nửa đêm giờ máy (service dùng setHours), nên mốc
+    // mong đợi cũng dựng theo giờ máy — chạy đúng cả local (UTC+7) lẫn CI (UTC).
+    const windowEnd = new Date(2026, 2, 24);
+    const windowStart = new Date(2026, 1, 22);
 
     try {
       mockPrisma.staffInfo.findUnique.mockResolvedValue({
@@ -963,8 +971,8 @@ describe('LessonService', () => {
         where: {
           staffId: 'staff-owner',
           date: {
-            gte: new Date('2026-02-21T17:00:00.000Z'),
-            lt: new Date('2026-03-23T17:00:00.000Z'),
+            gte: windowStart,
+            lt: windowEnd,
           },
         },
       });
@@ -972,8 +980,8 @@ describe('LessonService', () => {
         where: {
           staffId: 'staff-owner',
           date: {
-            gte: new Date('2026-02-21T17:00:00.000Z'),
-            lt: new Date('2026-03-23T17:00:00.000Z'),
+            gte: windowStart,
+            lt: windowEnd,
           },
         },
         orderBy: [
@@ -999,8 +1007,8 @@ describe('LessonService', () => {
         where: {
           staffId: 'staff-owner',
           date: {
-            gte: new Date('2026-02-21T17:00:00.000Z'),
-            lt: new Date('2026-03-23T17:00:00.000Z'),
+            gte: windowStart,
+            lt: windowEnd,
           },
           paymentStatus: PaymentStatus.pending,
         },
@@ -2192,6 +2200,9 @@ describe('LessonService', () => {
       },
       createdAt: '2026-03-31T08:00:00.000Z',
       updatedAt: '2026-03-31T09:30:00.000Z',
+      // 25/12/2026: output người khác nhận thanh toán trong cùng task — Ban
+      // Chuyên môn chỉ xem (không sửa nội dung).
+      viewerEditMode: 'view',
     });
   });
 
@@ -2237,7 +2248,18 @@ describe('LessonService', () => {
       roleType: UserRole.staff,
     } as never);
 
-    expect(mockPrisma.lessonOutput.findFirst).not.toHaveBeenCalled();
+    // Kiêm nhiệm role (24/12/2026): dò phạm vi tham gia trước (output không
+    // thuộc task mình tham gia → rơi về quyền Kế toán chi trên mọi output).
+    expect(mockPrisma.lessonOutput.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'output-mixed-1',
+          lessonTask: {
+            staffLessonTasks: { some: { staffId: 'staff-mixed-role' } },
+          },
+        },
+      }),
+    );
     expect(mockPrisma.lessonOutput.findUnique).toHaveBeenCalledWith({
       where: { id: 'output-mixed-1' },
       include: {
@@ -2258,7 +2280,7 @@ describe('LessonService', () => {
     expect(result.paymentStatus).toBe(PaymentStatus.pending);
   });
 
-  it('allows participant to update non-financial lesson output fields inside an assigned task', async () => {
+  it('allows participant to update non-financial fields of their own-payee output inside an assigned task', async () => {
     mockPrisma.staffInfo.findUnique.mockResolvedValue({
       id: 'staff-participant',
       roles: ['lesson_plan'],
@@ -2276,13 +2298,13 @@ describe('LessonService', () => {
       date: new Date('2026-03-30T00:00:00.000Z'),
       contestUploaded: 'ABC 111',
       link: 'https://example.com/old-output',
-      staffId: 'staff-output-55',
+      staffId: 'staff-participant',
       status: LessonOutputStatus.pending,
       paymentStatus: PaymentStatus.pending,
       createdAt: new Date('2026-03-30T08:00:00.000Z'),
       updatedAt: new Date('2026-03-30T09:00:00.000Z'),
       staff: {
-        id: 'staff-output-55',
+        id: 'staff-participant',
         fullName: 'Tran Thi C',
         roles: ['lesson_plan'],
         status: 'active',
@@ -2310,13 +2332,13 @@ describe('LessonService', () => {
       date: new Date('2026-03-30T00:00:00.000Z'),
       contestUploaded: 'ABC 222',
       link: 'https://example.com/new-output',
-      staffId: 'staff-output-55',
+      staffId: 'staff-participant',
       status: LessonOutputStatus.completed,
       paymentStatus: PaymentStatus.pending,
       createdAt: new Date('2026-03-30T08:00:00.000Z'),
       updatedAt: new Date('2026-03-30T10:15:00.000Z'),
       staff: {
-        id: 'staff-output-55',
+        id: 'staff-participant',
         fullName: 'Tran Thi C',
         roles: ['lesson_plan'],
         status: 'active',
@@ -2455,7 +2477,18 @@ describe('LessonService', () => {
       } as never,
     );
 
-    expect(mockPrisma.lessonOutput.findFirst).not.toHaveBeenCalled();
+    // Kiêm nhiệm role (24/12/2026): dò phạm vi tham gia trước (output không
+    // thuộc task mình tham gia → rơi về quyền Kế toán chi trên mọi output).
+    expect(mockPrisma.lessonOutput.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'output-mixed-update',
+          lessonTask: {
+            staffLessonTasks: { some: { staffId: 'staff-mixed-role' } },
+          },
+        },
+      }),
+    );
     expect(mockPrisma.lessonOutput.findUnique).toHaveBeenCalledWith({
       where: { id: 'output-mixed-update' },
       include: {
@@ -2497,7 +2530,7 @@ describe('LessonService', () => {
     expect(result.paymentStatus).toBe(PaymentStatus.paid);
   });
 
-  it('rejects participant cost updates even when the output belongs to an assigned task', async () => {
+  it('rejects participant cost updates even on their own-payee output inside an assigned task', async () => {
     mockPrisma.staffInfo.findUnique.mockResolvedValue({
       id: 'staff-participant',
       roles: ['lesson_plan'],
@@ -2515,13 +2548,13 @@ describe('LessonService', () => {
       date: new Date('2026-03-30T00:00:00.000Z'),
       contestUploaded: null,
       link: null,
-      staffId: 'staff-output-56',
+      staffId: 'staff-participant',
       status: LessonOutputStatus.pending,
       paymentStatus: PaymentStatus.pending,
       createdAt: new Date('2026-03-30T08:00:00.000Z'),
       updatedAt: new Date('2026-03-30T09:00:00.000Z'),
       staff: {
-        id: 'staff-output-56',
+        id: 'staff-participant',
         fullName: 'Le Thi D',
         roles: ['lesson_plan'],
         status: 'active',
@@ -2546,13 +2579,13 @@ describe('LessonService', () => {
       date: new Date('2026-03-30T00:00:00.000Z'),
       contestUploaded: null,
       link: null,
-      staffId: 'staff-output-56',
+      staffId: 'staff-participant',
       status: LessonOutputStatus.pending,
       paymentStatus: PaymentStatus.pending,
       createdAt: new Date('2026-03-30T08:00:00.000Z'),
       updatedAt: new Date('2026-03-30T09:00:00.000Z'),
       staff: {
-        id: 'staff-output-56',
+        id: 'staff-participant',
         fullName: 'Le Thi D',
         roles: ['lesson_plan'],
         status: 'active',
@@ -3936,6 +3969,42 @@ describe('LessonService', () => {
       expect(result.cost).toBe(20000);
     });
 
+    it('Trưởng ban sửa nội dung, form gửi kèm paymentStatus KHÔNG đổi → không bị 403', async () => {
+      mockActor({ id: 'staff-head', roles: [StaffRole.lesson_plan_head] });
+      mockPrisma.lessonOutput.findUnique.mockResolvedValue(outputRecord());
+      mockPrisma.lessonOutput.update.mockResolvedValue(
+        outputRecord({ lessonName: 'Tên mới' }),
+      );
+
+      const result = await service.updateOutput(
+        'output-279',
+        { lessonName: 'Tên mới', paymentStatus: PaymentStatus.pending },
+        undefined,
+        headUser,
+      );
+
+      expect(result.lessonName).toBe('Tên mới');
+      const updateArgs = mockPrisma.lessonOutput.update.mock.calls[0]?.[0] as {
+        data: Record<string, unknown>;
+      };
+      expect(updateArgs.data).not.toHaveProperty('paymentStatus');
+    });
+
+    it('Trưởng ban gửi paymentStatus khác giá trị cũ → vẫn 403', async () => {
+      mockActor({ id: 'staff-head', roles: [StaffRole.lesson_plan_head] });
+      mockPrisma.lessonOutput.findUnique.mockResolvedValue(outputRecord());
+
+      await expect(
+        service.updateOutput(
+          'output-279',
+          { lessonName: 'Tên mới', paymentStatus: PaymentStatus.paid },
+          undefined,
+          headUser,
+        ),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(mockPrisma.lessonOutput.update).not.toHaveBeenCalled();
+    });
+
     it('bảng Công việc: mọi nhân sự giáo án thấy chi phí từng output (follow-up grill 13/11)', async () => {
       const outputs = [
         outputRecord({ id: 'output-own', staffId: 'staff-planner' }),
@@ -4099,6 +4168,387 @@ describe('LessonService', () => {
       });
     });
 
+    describe('Kiêm nhiệm role: chế độ sửa output chọn theo từng output (24/12/2026)', () => {
+      const comboUser = {
+        id: 'user-acc',
+        email: 'acc@example.com',
+        accountHandle: 'acc',
+        roleType: UserRole.staff,
+      } as never;
+      const accountantPlanner = [
+        StaffRole.lesson_plan,
+        StaffRole.accountant_expense,
+      ];
+      const participantWhere = {
+        id: 'output-279',
+        lessonTask: {
+          staffLessonTasks: { some: { staffId: 'staff-acc' } },
+        },
+      };
+
+      function setRoles(roles: StaffRole[]) {
+        mockActor({ id: 'staff-acc', roles });
+        mockPrisma.user.findUnique.mockResolvedValue({
+          roleType: UserRole.staff,
+          staffInfo: { id: 'staff-acc', roles },
+        });
+      }
+
+      describe('Kế toán chi kiêm Ban Chuyên môn', () => {
+        beforeEach(() => setRoles(accountantPlanner));
+
+        it('output của task mình tham gia: sửa nội dung như Ban Chuyên môn', async () => {
+          mockPrisma.lessonOutput.findFirst.mockResolvedValue(
+            outputRecord({ staffId: 'staff-acc' }),
+          );
+          mockPrisma.lessonOutput.update.mockResolvedValue(
+            outputRecord({ staffId: 'staff-acc', lessonName: 'Tên mới' }),
+          );
+
+          const result = await service.updateOutput(
+            'output-279',
+            { lessonName: 'Tên mới', link: 'https://example.com/o' },
+            undefined,
+            comboUser,
+          );
+
+          expect(result.lessonName).toBe('Tên mới');
+          expect(mockPrisma.lessonOutput.findFirst).toHaveBeenCalledWith(
+            expect.objectContaining({ where: participantWhere }),
+          );
+          expect(mockPrisma.lessonOutput.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+              data: expect.objectContaining({
+                lessonName: 'Tên mới',
+                link: 'https://example.com/o',
+              }),
+            }),
+          );
+        });
+
+        it('output của mình: tự khai bậc độ khó / hạng mục khi chưa thanh toán', async () => {
+          mockPrisma.lessonOutput.findFirst.mockResolvedValue(
+            outputRecord({ staffId: 'staff-acc' }),
+          );
+          mockPrisma.lessonOutput.update.mockResolvedValue(
+            outputRecord({ staffId: 'staff-acc' }),
+          );
+
+          await service.updateOutput(
+            'output-279',
+            {
+              difficultyBand: LessonOutputDifficultyBand.hard,
+              includesTest: true,
+            },
+            undefined,
+            comboUser,
+          );
+
+          expect(mockPrisma.lessonOutput.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+              data: expect.objectContaining({
+                difficultyBand: LessonOutputDifficultyBand.hard,
+                includesTest: true,
+              }),
+            }),
+          );
+        });
+
+        it('output của mình: vẫn không tự đổi trạng thái thanh toán (#265)', async () => {
+          mockPrisma.lessonOutput.findFirst.mockResolvedValue(
+            outputRecord({ staffId: 'staff-acc' }),
+          );
+
+          await expect(
+            service.updateOutput(
+              'output-279',
+              { paymentStatus: PaymentStatus.paid },
+              undefined,
+              comboUser,
+            ),
+          ).rejects.toBeInstanceOf(ForbiddenException);
+          expect(mockPrisma.lessonOutput.update).not.toHaveBeenCalled();
+        });
+
+        it('output của task mình tham gia nhưng người khác nhận: đổi được trạng thái thanh toán (hợp quyền Kế toán chi)', async () => {
+          mockPrisma.lessonOutput.findFirst.mockResolvedValue(outputRecord());
+          mockPrisma.lessonOutput.update.mockResolvedValue(
+            outputRecord({ paymentStatus: PaymentStatus.paid }),
+          );
+
+          const result = await service.updateOutput(
+            'output-279',
+            { paymentStatus: PaymentStatus.paid },
+            undefined,
+            comboUser,
+          );
+
+          expect(result.paymentStatus).toBe(PaymentStatus.paid);
+        });
+
+        it('output người khác (ngoài task mình tham gia): sửa nội dung → 403', async () => {
+          mockPrisma.lessonOutput.findFirst.mockResolvedValue(null);
+          mockPrisma.lessonOutput.findUnique.mockResolvedValue(outputRecord());
+
+          await expect(
+            service.updateOutput(
+              'output-279',
+              { lessonName: 'Tên mới' },
+              undefined,
+              comboUser,
+            ),
+          ).rejects.toThrow(
+            'Kế toán chi chỉ được cập nhật trạng thái thanh toán output.',
+          );
+          expect(mockPrisma.lessonOutput.update).not.toHaveBeenCalled();
+        });
+
+        it('output người khác: đổi trạng thái thanh toán được', async () => {
+          mockPrisma.lessonOutput.findFirst.mockResolvedValue(null);
+          mockPrisma.lessonOutput.findUnique.mockResolvedValue(outputRecord());
+          mockPrisma.lessonOutput.update.mockResolvedValue(
+            outputRecord({ paymentStatus: PaymentStatus.paid }),
+          );
+
+          const result = await service.updateOutput(
+            'output-279',
+            { paymentStatus: PaymentStatus.paid },
+            undefined,
+            comboUser,
+          );
+
+          expect(result.paymentStatus).toBe(PaymentStatus.paid);
+        });
+
+        it('GET output trả viewerEditMode theo từng output', async () => {
+          mockPrisma.lessonOutput.findFirst.mockResolvedValueOnce(
+            outputRecord({ staffId: 'staff-acc' }),
+          );
+          await expect(
+            service.getOutputById('output-279', comboUser),
+          ).resolves.toMatchObject({ viewerEditMode: 'participant' });
+
+          mockPrisma.lessonOutput.findFirst.mockResolvedValueOnce(null);
+          mockPrisma.lessonOutput.findUnique.mockResolvedValueOnce(
+            outputRecord(),
+          );
+          await expect(
+            service.getOutputById('output-279', comboUser),
+          ).resolves.toMatchObject({ viewerEditMode: 'account' });
+        });
+
+        it.each([
+          ['người khác nhận thanh toán trong cùng task', 'staff-other'],
+          ['chưa có người nhận thanh toán', null],
+        ])(
+          'output %s → `account`: chỉ trạng thái thanh toán, không sửa nội dung (25/12/2026)',
+          async (_label, staffId) => {
+            mockPrisma.lessonOutput.findFirst.mockResolvedValue(
+              outputRecord({
+                staffId,
+                ...(staffId ? {} : { staff: null }),
+              }),
+            );
+
+            await expect(
+              service.getOutputById('output-279', comboUser),
+            ).resolves.toMatchObject({ viewerEditMode: 'account' });
+            await expect(
+              service.updateOutput(
+                'output-279',
+                { lessonName: 'Tên mới' },
+                undefined,
+                comboUser,
+              ),
+            ).rejects.toThrow(
+              'Kế toán chi chỉ được cập nhật trạng thái thanh toán output.',
+            );
+            expect(mockPrisma.lessonOutput.update).not.toHaveBeenCalled();
+            // Đã có output trong phạm vi tham gia — không cần dò lại toàn cục.
+            expect(mockPrisma.lessonOutput.findUnique).not.toHaveBeenCalled();
+          },
+        );
+      });
+
+      describe('Ban Chuyên môn chỉ sửa output mình là nhân sự nhận thanh toán (25/12/2026)', () => {
+        beforeEach(() => setRoles([StaffRole.lesson_plan]));
+
+        it('output mình nhận thanh toán: sửa nội dung được, viewerEditMode `participant`', async () => {
+          mockPrisma.lessonOutput.findFirst.mockResolvedValue(
+            outputRecord({ staffId: 'staff-acc' }),
+          );
+          mockPrisma.lessonOutput.update.mockResolvedValue(
+            outputRecord({ staffId: 'staff-acc', lessonName: 'Tên mới' }),
+          );
+
+          await expect(
+            service.getOutputById('output-279', comboUser),
+          ).resolves.toMatchObject({ viewerEditMode: 'participant' });
+          const result = await service.updateOutput(
+            'output-279',
+            { lessonName: 'Tên mới' },
+            undefined,
+            comboUser,
+          );
+
+          expect(result.lessonName).toBe('Tên mới');
+          expect(mockPrisma.lessonOutput.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+              data: expect.objectContaining({
+                lessonName: 'Tên mới',
+              }) as unknown,
+            }),
+          );
+        });
+
+        it.each([
+          ['người khác nhận thanh toán trong cùng task', 'staff-other'],
+          ['chưa có người nhận thanh toán', null],
+        ])(
+          'output %s: chỉ xem (viewerEditMode `view`), PATCH → 403',
+          async (_label, staffId) => {
+            mockPrisma.lessonOutput.findFirst.mockResolvedValue(
+              outputRecord({
+                staffId,
+                ...(staffId ? {} : { staff: null }),
+              }),
+            );
+
+            await expect(
+              service.getOutputById('output-279', comboUser),
+            ).resolves.toMatchObject({ viewerEditMode: 'view' });
+            await expect(
+              service.updateOutput(
+                'output-279',
+                { lessonName: 'Tên mới', link: 'https://example.com/o' },
+                undefined,
+                comboUser,
+              ),
+            ).rejects.toThrow(
+              new ForbiddenException(
+                'Ban Chuyên môn chỉ sửa output mình là nhân sự nhận thanh toán.',
+              ),
+            );
+            expect(mockPrisma.lessonOutput.update).not.toHaveBeenCalled();
+          },
+        );
+
+        it('output người khác: không tự gán mình làm người nhận để sửa (403 trước khi đổi payee)', async () => {
+          mockPrisma.lessonOutput.findFirst.mockResolvedValue(
+            outputRecord({ staffId: null, staff: null }),
+          );
+
+          await expect(
+            service.updateOutput(
+              'output-279',
+              { staffId: 'staff-acc' },
+              undefined,
+              comboUser,
+            ),
+          ).rejects.toThrow(
+            'Ban Chuyên môn chỉ sửa output mình là nhân sự nhận thanh toán.',
+          );
+          expect(mockPrisma.lessonOutput.update).not.toHaveBeenCalled();
+        });
+
+        it('Trưởng ban Chuyên môn: sửa output chưa có người nhận (manage)', async () => {
+          setRoles([StaffRole.lesson_plan_head]);
+          mockPrisma.lessonOutput.findUnique.mockResolvedValue(
+            outputRecord({ staffId: null, staff: null }),
+          );
+          mockPrisma.lessonOutput.update.mockResolvedValue(
+            outputRecord({ staffId: null, staff: null, lessonName: 'Tên mới' }),
+          );
+
+          await expect(
+            service.getOutputById('output-279', comboUser),
+          ).resolves.toMatchObject({ viewerEditMode: 'manage' });
+          await service.updateOutput(
+            'output-279',
+            { lessonName: 'Tên mới' },
+            undefined,
+            comboUser,
+          );
+
+          expect(mockPrisma.lessonOutput.findFirst).not.toHaveBeenCalled();
+          expect(mockPrisma.lessonOutput.update).toHaveBeenCalledWith(
+            expect.objectContaining({
+              data: expect.objectContaining({
+                lessonName: 'Tên mới',
+              }) as unknown,
+            }),
+          );
+        });
+      });
+
+      it('Kế toán chi thuần: không dò phạm vi tham gia, chỉ sửa trạng thái thanh toán', async () => {
+        setRoles([StaffRole.accountant_expense]);
+        mockPrisma.lessonOutput.findUnique.mockResolvedValue(outputRecord());
+
+        await expect(
+          service.updateOutput(
+            'output-279',
+            { lessonName: 'Tên mới' },
+            undefined,
+            comboUser,
+          ),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(mockPrisma.lessonOutput.findFirst).not.toHaveBeenCalled();
+        await expect(
+          service.getOutputById('output-279', comboUser),
+        ).resolves.toMatchObject({ viewerEditMode: 'account' });
+      });
+
+      it('Ban Chuyên môn thuần: output ngoài task mình tham gia → 404', async () => {
+        setRoles([StaffRole.lesson_plan]);
+        mockPrisma.lessonOutput.findFirst.mockResolvedValue(null);
+
+        await expect(
+          service.updateOutput(
+            'output-279',
+            { lessonName: 'Tên mới' },
+            undefined,
+            comboUser,
+          ),
+        ).rejects.toBeInstanceOf(NotFoundException);
+        expect(mockPrisma.lessonOutput.findUnique).not.toHaveBeenCalled();
+      });
+
+      it('Kế toán chi kiêm Trưởng ban Chuyên môn: sửa nội dung mọi output (manage)', async () => {
+        setRoles([StaffRole.lesson_plan_head, StaffRole.accountant_expense]);
+        mockPrisma.lessonOutput.findUnique.mockResolvedValue(outputRecord());
+        mockPrisma.lessonOutput.update.mockResolvedValue(
+          outputRecord({ lessonName: 'Tên mới' }),
+        );
+
+        await service.updateOutput(
+          'output-279',
+          { lessonName: 'Tên mới' },
+          undefined,
+          comboUser,
+        );
+
+        expect(mockPrisma.lessonOutput.findFirst).not.toHaveBeenCalled();
+        expect(mockPrisma.lessonOutput.update).toHaveBeenCalled();
+        await expect(
+          service.getOutputById('output-279', comboUser),
+        ).resolves.toMatchObject({ viewerEditMode: 'manage' });
+      });
+
+      it('role không thuộc khu giáo án → 403', async () => {
+        setRoles([StaffRole.training_head]);
+
+        await expect(
+          service.updateOutput(
+            'output-279',
+            { lessonName: 'Tên mới' },
+            undefined,
+            comboUser,
+          ),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      });
+    });
+
     describe('tổng chi phí giáo án của một người = thu nhập cá nhân (#270)', () => {
       beforeEach(() => {
         mockPrisma.lessonOutput.count.mockResolvedValue(1);
@@ -4119,6 +4569,20 @@ describe('LessonService', () => {
         );
 
         expect(result.summary.unpaidCostTotal).toBeNull();
+      });
+
+      it('Ban Chuyên môn thường tự xem thống kê output của chính mình, không xem được người khác', async () => {
+        mockActor({ id: 'staff-planner', roles: [StaffRole.lesson_plan] });
+        const own = await service.getOutputStatsByStaff(
+          'staff-planner',
+          {},
+          plannerUser,
+        );
+        expect(own.summary.unpaidCostTotal).toBe(30000);
+
+        await expect(
+          service.getOutputStatsByStaff('staff-other', {}, plannerUser),
+        ).rejects.toBeInstanceOf(ForbiddenException);
       });
 
       it('Trưởng ban xem của chính mình và Kế toán chi xem người khác: thấy tổng', async () => {
@@ -4142,6 +4606,149 @@ describe('LessonService', () => {
           } as never,
         );
         expect(accountantView.summary.unpaidCostTotal).toBe(30000);
+      });
+    });
+
+    describe('TBCM xem thống kê Sản phẩm: chỉ cấp dưới (26 — 12/2026)', () => {
+      beforeEach(() => {
+        mockPrisma.lessonOutput.count.mockResolvedValue(1);
+        mockPrisma.lessonOutput.groupBy.mockResolvedValue([]);
+        mockPrisma.lessonOutput.aggregate.mockResolvedValue({
+          _sum: { cost: 30000 },
+        });
+        mockPrisma.lessonOutput.findMany.mockResolvedValue([]);
+      });
+
+      function mockActorAndTarget(
+        actor: { id: string; roles: StaffRole[] },
+        target: {
+          roles: StaffRole[];
+          roleType?: UserRole;
+        } | null,
+      ) {
+        mockPrisma.staffInfo.findUnique.mockImplementation(
+          (args: { where: { userId?: string; id?: string } }) => {
+            if (args.where.userId) {
+              return Promise.resolve(actor);
+            }
+            if (!target) return Promise.resolve(null);
+            return Promise.resolve({
+              id: args.where.id,
+              status: StaffStatus.active,
+              roles: target.roles,
+              user: {
+                roleType: target.roleType ?? UserRole.staff,
+                first_name: 'A',
+                last_name: 'B',
+              },
+            });
+          },
+        );
+      }
+
+      it.each([
+        ['Ban Chuyên môn', [StaffRole.lesson_plan]],
+        [
+          'Ban Chuyên môn kiêm Gia sư',
+          [StaffRole.lesson_plan, StaffRole.teacher],
+        ],
+      ])('TBCM xem cấp dưới %s → được', async (_label, roles) => {
+        mockActorAndTarget(
+          { id: 'staff-head', roles: [StaffRole.lesson_plan_head] },
+          { roles },
+        );
+        const result = await service.getOutputStatsByStaff(
+          'staff-other',
+          {},
+          headUser,
+        );
+        expect(result.summary.unpaidCostTotal).toBeNull();
+      });
+
+      it.each([
+        ['không có role Ban Chuyên môn', [StaffRole.teacher], UserRole.staff],
+        [
+          'TBCM khác',
+          [StaffRole.lesson_plan, StaffRole.lesson_plan_head],
+          UserRole.staff,
+        ],
+        [
+          'Trưởng ban Đào tạo',
+          [StaffRole.lesson_plan, StaffRole.training_head],
+          UserRole.staff,
+        ],
+        [
+          'Trưởng phòng Sale & CSKH',
+          [StaffRole.lesson_plan, StaffRole.sale_customer_care_head],
+          UserRole.staff,
+        ],
+        [
+          'role Admin',
+          [StaffRole.lesson_plan, StaffRole.admin],
+          UserRole.staff,
+        ],
+        ['tài khoản Admin', [StaffRole.lesson_plan], UserRole.admin],
+      ])(
+        'TBCM xem %s → 404 (ngoài phạm vi)',
+        async (_label, roles, roleType) => {
+          mockActorAndTarget(
+            { id: 'staff-head', roles: [StaffRole.lesson_plan_head] },
+            { roles, roleType },
+          );
+          await expect(
+            service.getOutputStatsByStaff('staff-other', {}, headUser),
+          ).rejects.toBeInstanceOf(NotFoundException);
+          expect(mockPrisma.lessonOutput.count).not.toHaveBeenCalled();
+        },
+      );
+
+      it('TBCM xem nhân sự không tồn tại → 404', async () => {
+        mockActorAndTarget(
+          { id: 'staff-head', roles: [StaffRole.lesson_plan_head] },
+          null,
+        );
+        await expect(
+          service.getOutputStatsByStaff('staff-missing', {}, headUser),
+        ).rejects.toBeInstanceOf(NotFoundException);
+      });
+
+      it('TBCM kiêm Kế toán chi xem người ngoài cấp dưới → được (union theo chức năng)', async () => {
+        mockActorAndTarget(
+          {
+            id: 'staff-head',
+            roles: [StaffRole.lesson_plan_head, StaffRole.accountant_expense],
+          },
+          { roles: [StaffRole.training_head] },
+        );
+        const result = await service.getOutputStatsByStaff(
+          'staff-other',
+          {},
+          headUser,
+        );
+        expect(result.summary.unpaidCostTotal).toBe(30000);
+      });
+
+      it('Admin xem mọi nhân sự (kể cả trưởng) → được', async () => {
+        mockActorAndTarget(
+          { id: 'staff-admin', roles: [StaffRole.admin] },
+          { roles: [StaffRole.lesson_plan_head] },
+        );
+        await expect(
+          service.getOutputStatsByStaff('staff-other', {}, headUser),
+        ).resolves.toBeDefined();
+      });
+
+      it('TBCM xem chính mình → không cần là cấp dưới', async () => {
+        mockActorAndTarget(
+          { id: 'staff-head', roles: [StaffRole.lesson_plan_head] },
+          { roles: [StaffRole.lesson_plan_head] },
+        );
+        const own = await service.getOutputStatsByStaff(
+          'staff-head',
+          {},
+          headUser,
+        );
+        expect(own.summary.unpaidCostTotal).toBe(30000);
       });
     });
   });

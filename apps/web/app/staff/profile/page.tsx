@@ -55,6 +55,7 @@ import { pickAvatarUrl } from "@/lib/avatar";
 import PreviewableUserAvatar from "@/components/ui/PreviewableUserAvatar";
 import { useAuth } from "@/context/AuthContext";
 import { formatVnDate } from "@/lib/formatters";
+import { isStaffSelfReadOnly } from "@/lib/staff-self-read-only";
 
 function formatDate(iso?: string | null): string {
   if (!iso) return "—";
@@ -264,7 +265,9 @@ function getOtherRoleDetailHref(role: string) {
     role === "accountant_income" ||
     role === "accountant_expense"
   ) {
-    return "/staff/accountant-detail";
+    // Ghi rõ roleType: người kiêm cả Kế toán thu + chi, không có tham số thì
+    // trang luôn mở Kế toán chi (mặc định theo role người xem).
+    return `/staff/accountant-detail?roleType=${role}`;
   }
 
   if (role === "communication") {
@@ -353,16 +356,22 @@ export default function StaffSelfDetailPage() {
   });
 
   const linkedStaffId = profile?.staffInfo?.id ?? "";
+  // Nhân sự ngừng hoạt động: mất mọi quyền theo role, trang chỉ còn để xem
+  // phần của chính mình — ẩn mọi nút sửa/thêm/xoá và lối vào màn của role.
+  const isSelfReadOnly =
+    isStaffSelfReadOnly(authUser) || isStaffSelfReadOnly(profile);
   const canAccessClassWorkspace =
-    profile?.roleType === "admin" ||
-    (profile?.roleType === "staff" &&
-      ((profile.staffInfo?.roles ?? []).includes("teacher") ||
-        (profile.staffInfo?.roles ?? []).includes("accountant_income") ||
-        (profile.staffInfo?.roles ?? []).includes("accountant_expense")));
+    !isSelfReadOnly &&
+    (profile?.roleType === "admin" ||
+      (profile?.roleType === "staff" &&
+        ((profile.staffInfo?.roles ?? []).includes("teacher") ||
+          (profile.staffInfo?.roles ?? []).includes("accountant_income") ||
+          (profile.staffInfo?.roles ?? []).includes("accountant_expense"))));
   const canViewBeforeDeduction =
-    profile?.roleType === "admin" ||
-    (profile?.roleType === "staff" &&
-      (profile.staffInfo?.roles ?? []).includes("accountant_expense"));
+    !isSelfReadOnly &&
+    (profile?.roleType === "admin" ||
+      (profile?.roleType === "staff" &&
+        (profile.staffInfo?.roles ?? []).includes("accountant_expense")));
 
   const {
     data: staff,
@@ -1002,6 +1011,7 @@ export default function StaffSelfDetailPage() {
           googleMeetLink={staff.googleMeetLink}
           qrLink={resolvedQrLink}
           onQrEdit={() => setEditPopupOpen(true)}
+          allowQrEdit={!isSelfReadOnly}
         />
 
         <section
@@ -1122,8 +1132,8 @@ export default function StaffSelfDetailPage() {
                   {classMonthlySummaries.map((item) => {
                     const isRetiredTeaching =
                       item.isCurrentTeacherAssignment === false;
-                    const isInteractive =
-                      canAccessClassWorkspace && !isRetiredTeaching;
+                    // 24/12/2026: lớp đã nghỉ dạy vẫn mở được trang lớp ở chế độ chỉ xem.
+                    const isInteractive = canAccessClassWorkspace;
                     return (
                       <div
                         key={item.classId}
@@ -1150,7 +1160,7 @@ export default function StaffSelfDetailPage() {
                             : undefined
                         }
                         className={`rounded-lg border border-border-default bg-bg-secondary px-4 py-3 ${
-                          isRetiredTeaching ? "opacity-60 cursor-not-allowed" : ""
+                          isRetiredTeaching ? "opacity-80" : ""
                         } ${
                           isInteractive
                             ? "cursor-pointer transition-colors hover:bg-bg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
@@ -1219,8 +1229,8 @@ export default function StaffSelfDetailPage() {
                       {classMonthlySummaries.map((item) => {
                         const isRetiredTeaching =
                           item.isCurrentTeacherAssignment === false;
-                        const isInteractive =
-                          canAccessClassWorkspace && !isRetiredTeaching;
+                        // 24/12/2026: lớp đã nghỉ dạy mở trang lớp chỉ xem.
+                        const isInteractive = canAccessClassWorkspace;
                         return (
                           <tr
                             key={item.classId}
@@ -1247,7 +1257,7 @@ export default function StaffSelfDetailPage() {
                                 : undefined
                             }
                             className={`border-b border-border-default bg-bg-surface transition-colors duration-200 ${
-                              isRetiredTeaching ? "opacity-60 cursor-not-allowed" : ""
+                              isRetiredTeaching ? "opacity-80" : ""
                             } ${
                               isInteractive
                                 ? "cursor-pointer hover:bg-bg-secondary"
@@ -1290,9 +1300,19 @@ export default function StaffSelfDetailPage() {
                 paid={bonusTotals.paid}
                 unpaid={bonusTotals.unpaid}
                 onAddBonus={openAddBonusPopup}
-                onEditBonus={(bonus) => openEditBonusPopup(bonus.id)}
+                onEditBonus={(bonus) => {
+                  // BE trả 403 khi tự sửa khoản đã thanh toán (Luật 1) — chặn sớm ở UI.
+                  if (bonus.status === "paid") {
+                    toast.info(
+                      "Khoản thưởng đã thanh toán — liên hệ Admin hoặc Kế toán chi nếu cần điều chỉnh.",
+                    );
+                    return;
+                  }
+                  openEditBonusPopup(bonus.id);
+                }}
                 onDeleteBonus={(bonusId) => deleteBonusMutation.mutate(bonusId)}
-                canManage
+                isRowDeletable={(bonus) => bonus.status !== "paid"}
+                canManage={!isSelfReadOnly}
               />
             )}
             {isBonusError ? (
@@ -1332,7 +1352,9 @@ export default function StaffSelfDetailPage() {
               <>
                 <div className="space-y-3 md:hidden">
                   {otherRoleSummaries.map((item) => {
-                    const detailHref = getOtherRoleDetailHref(item.role);
+                    const detailHref = isSelfReadOnly
+                      ? null
+                      : getOtherRoleDetailHref(item.role);
                     const isInteractive = detailHref !== null;
                     const cardClassName = `block rounded-lg border border-border-default bg-bg-secondary px-4 py-3 transition-colors ${
                       isInteractive
@@ -1421,7 +1443,9 @@ export default function StaffSelfDetailPage() {
                     </thead>
                     <tbody>
                       {otherRoleSummaries.map((item) => {
-                        const detailHref = getOtherRoleDetailHref(item.role);
+                        const detailHref = isSelfReadOnly
+                          ? null
+                          : getOtherRoleDetailHref(item.role);
                         const isInteractive = detailHref !== null;
                         const cellLinkClass =
                           "block -mx-4 -my-3 px-4 py-3 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus";
@@ -1524,7 +1548,7 @@ export default function StaffSelfDetailPage() {
                 rows={5}
                 entityMode="class"
                 variant="classDetail"
-                showActionsColumn
+                showActionsColumn={!isSelfReadOnly}
               />
             ) : (
               <SessionHistoryTable
@@ -1533,7 +1557,7 @@ export default function StaffSelfDetailPage() {
                 variant="classDetail"
                 emptyText="Không có buổi học trong tháng này."
                 editorLayout="wide"
-                showActionsColumn
+                showActionsColumn={!isSelfReadOnly}
                 getClassStudents={getClassStudentsForSessionEditor}
                 getClassDetailForEdit={getClassDetailForSessionEditor}
                 allowTeacherSelection={false}

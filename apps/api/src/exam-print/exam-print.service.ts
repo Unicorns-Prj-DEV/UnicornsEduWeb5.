@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -67,7 +66,11 @@ export class ExamPrintService {
     return this.print(lesson, lesson.durationMinutes, withAnswers);
   }
 
-  /** Lần giao trên lớp, phía dạy: admin/trợ lí hoặc gia sư phụ trách lớp. */
+  /**
+   * Lần giao trên lớp, phía dạy: phạm vi xem nội dung lớp — Admin, gia sư active
+   * của lớp, Quản lý lớp, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH (mọi lớp,
+   * cả bản có đáp án; CONTEXT «Đề in», 24/12/2026).
+   */
   async printClassAssignment(
     user: { id: string; roleType: UserRole },
     classId: string,
@@ -75,19 +78,12 @@ export class ExamPrintService {
     withAnswers: boolean,
   ): Promise<ExamPrintFile> {
     this.assertEnabled();
-    const actor = await this.staffOperationsAccess.resolveClassViewerActor(
+    // Ngoài phạm vi xem (Kế toán, CSKH, gia sư lớp khác) → 404 như không có lớp.
+    await this.staffOperationsAccess.assertClassContentView(
       user.id,
       user.roleType,
-    );
-    const mode = await this.staffOperationsAccess.resolveClassViewAccessMode(
-      actor,
       classId,
     );
-    if (mode !== 'admin' && mode !== 'teacher' && mode !== 'training_manager') {
-      throw new ForbiddenException(
-        'Chỉ gia sư phụ trách lớp, Quản lý lớp hoặc admin mới in đề lần giao.',
-      );
-    }
     const item = await this.prisma.classContentItem.findFirst({
       where: { id: assignmentId, classId },
       include: { lesson: { select: { id: true, durationMinutes: true } } },

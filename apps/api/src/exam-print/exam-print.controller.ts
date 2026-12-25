@@ -126,7 +126,7 @@ export class StaffAssignmentExamPrintController {
   @Get()
   @ApiOperation({
     summary: 'Xuất PDF Đề in của lần giao (phía dạy)',
-    description: `${PDF_DESCRIPTION} Admin hoặc gia sư phụ trách lớp. Thời gian làm bài là thời gian hiệu lực của lần giao.`,
+    description: `${PDF_DESCRIPTION} Phạm vi xem nội dung lớp: Admin, gia sư active của lớp, Quản lý lớp, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH (cả bản có đáp án). Thời gian làm bài là thời gian hiệu lực của lần giao.`,
   })
   @ApiParam({ name: 'classId', description: 'Class ID' })
   @ApiParam({ name: 'assignmentId', description: 'class_content_items.id' })
@@ -137,10 +137,10 @@ export class StaffAssignmentExamPrintController {
     status: 400,
     description: 'Không phải tiết thực hành hoặc tiết chưa có câu.',
   })
-  @ApiResponse({ status: 403, description: 'Không phụ trách lớp này.' })
   @ApiResponse({
     status: 404,
-    description: 'Không có lần giao, hoặc instance không bật Đề in.',
+    description:
+      'Không có lần giao, instance không bật Đề in, hoặc ngoài phạm vi xem nội dung lớp (Kế toán, CSKH, gia sư lớp khác).',
   })
   async print(
     @CurrentUser() user: JwtPayload,

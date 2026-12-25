@@ -222,6 +222,8 @@ export function TheoryLessonEditor({
         <ProtectedVideoSyncStatus
           savedUrl={lesson.videoUrl}
           currentUrl={videoUrl}
+          source={{ lessonId: lesson.id }}
+          canSync={canEdit}
         />
       </div>
 
@@ -349,6 +351,7 @@ export function TheoryLessonEditor({
       {appConfig?.compoundQuestions && linkedReady ? (
         <div className="shrink-0">
           <QuizCompoundPanel
+            courseId={courseId}
             lessonId={lesson.id}
             quizzes={linkedQuizzes}
             canEdit={canEdit}

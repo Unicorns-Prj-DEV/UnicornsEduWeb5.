@@ -1,10 +1,8 @@
 "use client";
 
-import { hasSaleCsHeadAccess } from "@/lib/sale-cs-head-access";
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import AdminNotesSubjectPage from "@/app/admin/notes-subject/page";
 import RegulationAudienceBadges from "@/components/admin/notes-subject/RegulationAudienceBadges";
 import RegulationResourceLink from "@/components/admin/notes-subject/RegulationResourceLink";
 import {
@@ -15,7 +13,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { getFullProfile } from "@/lib/apis/auth.api";
 import { getRegulations } from "@/lib/apis/regulation.api";
 import { sanitizeRichTextContent } from "@/lib/sanitize";
 
@@ -37,12 +34,6 @@ export default function StaffNotesSubjectPage() {
   const [searchInput, setSearchInput] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const { data: profile } = useQuery({
-    queryKey: ["auth", "full-profile"],
-    queryFn: getFullProfile,
-    retry: false,
-    staleTime: 60_000,
-  });
   const {
     data: regulations = [],
     isLoading: regulationsLoading,
@@ -53,9 +44,6 @@ export default function StaffNotesSubjectPage() {
     queryFn: getRegulations,
     staleTime: 60_000,
   });
-  const isAssistant =
-    profile?.roleType === "staff" &&
-    hasSaleCsHeadAccess(profile.staffInfo?.roles);
   const filteredRegulations = useMemo(() => {
     const needle = normalizeSearchText(submittedSearch);
     if (!needle) return regulations;
@@ -90,10 +78,9 @@ export default function StaffNotesSubjectPage() {
     document.head.appendChild(link);
   }, []);
 
-  if (isAssistant) {
-    return <AdminNotesSubjectPage />;
-  }
-
+  // 24/12/2026: Trưởng phòng Sale & CSKH (#267) cũng xem bản chỉ-đọc — ghi /
+  // sửa / xoá quy định chỉ Admin (`RegulationController`), trước đây TP thấy UI
+  // quản trị nhưng mọi thao tác đều 403.
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-bg-primary p-3 pb-8 sm:p-6">
       <div className="flex min-w-0 flex-1 flex-col rounded-xl border border-border-default bg-bg-surface p-3 shadow-sm sm:rounded-lg sm:p-5">

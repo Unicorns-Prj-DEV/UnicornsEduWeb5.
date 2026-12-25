@@ -42,6 +42,7 @@ import { SessionTrialCatchUpService } from './session-trial-catch-up.service';
 import {
   AttendanceReviewData,
   AttendanceReviewInput,
+  isSessionPaymentLocked,
   pickAttendanceReviewInput,
   pickSessionReviewInput,
   ReviewValidationOptions,
@@ -87,6 +88,11 @@ import {
 } from 'src/common/staff-role-policy';
 import { redactSessionForTrainingHeadView } from 'src/common/accountant-finance-redaction.util';
 import { resolveTrainingHeadAttendanceChanges } from './training-head-session-policy';
+import {
+  assertAdminRouteSessionChangesAllowed,
+  resolveAdminRouteSessionChanges,
+  SESSION_DETAIL_CHANGES,
+} from './accountant-expense-session-policy';
 
 const SESSION_UPDATE_TRANSACTION_MAX_WAIT_MS = 10_000;
 const SESSION_UPDATE_TRANSACTION_TIMEOUT_MS = 20_000;
@@ -460,36 +466,164 @@ export class SessionUpdateService {
   }
 
   /**
-   * `PUT /sessions/:id` (Admin + Kế toán chi, #275): luật #265 — không ai trừ
-   * Admin tự sửa trợ cấp / hệ số / trạng thái thanh toán của buổi do chính mình
-   * dạy (hoặc gán buổi sang chính mình).
+   * `PUT /sessions/:id` (Admin + Kế toán chi, #275). Admin: payload đi nguyên.
+   *
+   * Người không phải Admin (CONTEXT «Kế toán chi», 24/12/2026) — so theo giá
+   * trị đổi, field gửi lại nguyên giá trị không tính:
+   * - Kế toán chi chỉ đổi trạng thái thanh toán gia sư và Dạy thử, trừ buổi do
+   *   chính mình dạy (#265).
+   * - Hợp quyền: gia sư buổi / Quản lý lớp sửa thêm giờ, nội dung, nhận xét,
+   *   điểm danh như staff-ops; gia sư bật / tắt Dạy thử buổi của mình (#241).
+   * - Lớp, gia sư, trợ cấp buổi, khấu trừ vận hành, học phí điểm danh: chỉ Admin.
+   * Đổi field khác → 403 kèm lý do. Trả payload chỉ gồm phần thật sự đổi, để
+   * `updateSession` không chạy lại các nhánh tính tiền không liên quan.
    */
-  async assertAdminRouteUpdateAllowed(
+  async prepareAdminRouteUpdate(
     data: SessionUpdateDto,
     actor?: ActionHistoryActor,
-  ): Promise<void> {
-    const touchesCompensation =
-      data.allowanceAmount !== undefined ||
-      data.coefficient !== undefined ||
-      data.teacherPaymentStatus !== undefined ||
-      data.includeTeacherOperatingDeduction !== undefined ||
-      data.teacherId !== undefined;
-    if (!touchesCompensation || !data.id) {
-      return;
+  ): Promise<{ payload: SessionUpdateDto; isAdmin: boolean }> {
+    const policyActor = await resolveStaffPolicyActor(this.prisma, actor);
+    if (policyActor.isAdmin || !data.id) {
+      return { payload: data, isAdmin: policyActor.isAdmin };
     }
 
     const session = await this.prisma.session.findUnique({
       where: { id: data.id },
-      select: { teacherId: true },
+      select: {
+        classId: true,
+        teacherId: true,
+        allowanceAmount: true,
+        teacherOperatingDeductionRatePercent: true,
+        teacherPaymentStatus: true,
+        coefficient: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+        notes: true,
+        lessonContent: true,
+        homework: true,
+        tutorial: true,
+        recordingUrl: true,
+        progressStatus: true,
+        progressDone: true,
+        progressRemaining: true,
+        hasInClassTest: true,
+        inClassTestContent: true,
+        inClassTestTotal: true,
+        homeworkDueAt: true,
+        nextSessionPlan: true,
+        hasRetest: true,
+        retestContent: true,
+        attendance: {
+          select: {
+            studentId: true,
+            status: true,
+            notes: true,
+            tuitionFee: true,
+            testCorrectCount: true,
+            testComment: true,
+            strengths: true,
+            improvements: true,
+            homeworkQuality: true,
+            homeworkComment: true,
+          },
+        },
+      },
     });
     if (!session) {
-      return;
+      throw new NotFoundException('Session not found');
     }
 
-    await assertActorNotEditingOwnCompensation(this.prisma, actor, [
-      session.teacherId,
-      ...(data.teacherId ? [data.teacherId] : []),
-    ]);
+    const changes = resolveAdminRouteSessionChanges(data, session);
+    const isOwnSession =
+      !!policyActor.staffId && policyActor.staffId === session.teacherId;
+    const isAccountantExpense = policyActor.roles.includes(
+      StaffRole.accountant_expense,
+    );
+    const hasDetailChange = SESSION_DETAIL_CHANGES.some((change) =>
+      changes.has(change),
+    );
+
+    // Hợp quyền gia sư / Quản lý lớp: chỉ tra khi cần (không phải người lớp → không có quyền).
+    let access: Awaited<
+      ReturnType<StaffOperationsAccessService['resolveClassWorkAccess']>
+    > | null = null;
+    if (
+      actor?.userId &&
+      (hasDetailChange || (changes.has('coefficient') && isOwnSession))
+    ) {
+      try {
+        access = await this.staffOperationsAccess.resolveClassWorkAccess(
+          actor.userId,
+          (actor.roleType ?? UserRole.staff) as UserRole,
+          session.classId,
+        );
+      } catch (error) {
+        if (!(error instanceof ForbiddenException)) {
+          throw error;
+        }
+      }
+    }
+
+    const canAccountantEdit = isAccountantExpense && !isOwnSession;
+    assertAdminRouteSessionChangesAllowed(
+      changes,
+      {
+        canEditPaymentStatus: canAccountantEdit,
+        canToggleTrialTeaching:
+          canAccountantEdit ||
+          (!!access &&
+            canEditClassSessionCoefficient(access, session.teacherId)),
+        canEditSessionDetails:
+          !!access && canWorkOnClassSession(access, session.teacherId),
+      },
+      { isOwnSession },
+    );
+
+    // Mọi người không đổi Dạy thử của buổi đã thanh toán / ghi cọc (CONTEXT «Dạy thử»).
+    if (
+      changes.has('coefficient') &&
+      isSessionPaymentLocked(session.teacherPaymentStatus)
+    ) {
+      throw new BadRequestException(
+        'Không thể đổi Dạy thử của buổi đã thanh toán hoặc ghi cọc.',
+      );
+    }
+
+    const payload: SessionUpdateDto = { id: data.id };
+    if (changes.has('teacherPaymentStatus')) {
+      payload.teacherPaymentStatus = data.teacherPaymentStatus;
+    }
+    if (changes.has('coefficient')) {
+      payload.coefficient = data.coefficient;
+    }
+    if (hasDetailChange) {
+      Object.assign(payload, {
+        date: data.date,
+        startTime: data.startTime,
+        endTime: data.endTime,
+        notes: data.notes,
+        lessonContent: data.lessonContent,
+        homework: data.homework,
+        tutorial: data.tutorial,
+        recordingUrl: data.recordingUrl,
+        ...pickSessionReviewInput(data),
+      });
+    }
+    if (changes.has('attendance') && data.attendance) {
+      // Học phí điểm danh là phần thu (chỉ Admin): giữ số đã ghi như staff-ops.
+      const storedTuitionByStudentId = new Map(
+        session.attendance.map((item) => [item.studentId, item.tuitionFee]),
+      );
+      payload.attendance = data.attendance.map((item) => ({
+        ...item,
+        tuitionFee: storedTuitionByStudentId.has(item.studentId)
+          ? (storedTuitionByStudentId.get(item.studentId) ?? null)
+          : undefined,
+      }));
+    }
+
+    return { payload, isAdmin: false };
   }
 
   async updateSession(
@@ -551,6 +685,7 @@ export class SessionUpdateService {
             endTime: true,
             recordingUrl: true,
             teacherPaymentStatus: true,
+            coefficient: true,
             snapshotPerStudentAllowance: true,
             snapshotScaleAmount: true,
             snapshotNoAttendance: true,
@@ -647,6 +782,12 @@ export class SessionUpdateService {
         const hasDateChange = data.date !== undefined;
         const currentTeacherPaymentStatus = normalizeSessionPaymentStatus(
           existingSession.teacherPaymentStatus,
+        );
+        // Buổi đã thanh toán hoặc ghi cọc: không tự tính lại trợ cấp / % khấu trừ
+        // (24/12/2026; trước đó chỉ chặn `paid` nên buổi ghi cọc bị tính lại trợ
+        // cấp khi sửa điểm danh / Học thử — kể cả qua `updateSessionAsTrainingHead`).
+        const isCurrentPaymentLocked = isSessionPaymentLocked(
+          currentTeacherPaymentStatus,
         );
         const nextTeacherPaymentStatus =
           data.teacherPaymentStatus !== undefined
@@ -764,8 +905,25 @@ export class SessionUpdateService {
           });
         }
 
+        // Hệ số lẻ cũ (0,5 / 1,5 …) giữ được khi form gửi lại nguyên giá trị.
         const coefficientUpdate =
-          this.sessionValidationService.normalizeCoefficient(data.coefficient);
+          this.sessionValidationService.normalizeCoefficient(
+            data.coefficient,
+            existingSession.coefficient,
+          );
+        // Mọi người, kể cả Admin, không đổi Dạy thử của buổi đã thanh toán /
+        // ghi cọc (CONTEXT «Dạy thử», 25/12/2026): trợ cấp = allowance ×
+        // coefficient nên đổi sau khi chốt làm lệch số đã chi. Xét trạng thái
+        // hiện tại của buổi, giống đường staff-ops và Kế toán chi.
+        if (
+          coefficientUpdate !== undefined &&
+          coefficientUpdate !== Number(existingSession.coefficient ?? 1) &&
+          isCurrentPaymentLocked
+        ) {
+          throw new BadRequestException(
+            'Không thể đổi Dạy thử của buổi đã thanh toán hoặc ghi cọc.',
+          );
+        }
 
         let allowanceAmountUpdate: number | null | undefined;
         let snapshotPerStudentAllowanceUpdate: number | undefined;
@@ -824,10 +982,7 @@ export class SessionUpdateService {
 
           nextClassName = classTeacher.class.name;
           classTeacherForAllowance = classTeacher;
-          if (
-            !hasTeacherPaymentStatusChange &&
-            currentTeacherPaymentStatus !== SessionPaymentStatus.paid
-          ) {
+          if (!hasTeacherPaymentStatusChange && !isCurrentPaymentLocked) {
             const currentTeacherOperatingDeductionRatePercent = Number(
               includeTeacherOperatingDeduction
                 ? (classTeacher.operatingDeductionRatePercent ?? 0)
@@ -852,7 +1007,7 @@ export class SessionUpdateService {
         if (
           hasTeacherOperatingDeductionPreference &&
           !hasTeacherPaymentStatusChange &&
-          currentTeacherPaymentStatus !== SessionPaymentStatus.paid
+          !isCurrentPaymentLocked
         ) {
           if (!includeTeacherOperatingDeduction) {
             teacherOperatingDeductionRatePercentUpdate = 0;
@@ -992,7 +1147,7 @@ export class SessionUpdateService {
               : sessionEndTime,
           );
         const shouldRecomputeLiveAllowance =
-          currentTeacherPaymentStatus !== SessionPaymentStatus.paid &&
+          !isCurrentPaymentLocked &&
           (hasClassOrTeacherChange || snapshotBlockCountUpdate !== undefined);
 
         if (
@@ -1002,7 +1157,7 @@ export class SessionUpdateService {
           allowanceAmountUpdate = Math.floor(Number(data.allowanceAmount));
         } else if (
           hasAttendancePayload &&
-          currentTeacherPaymentStatus !== SessionPaymentStatus.paid &&
+          !isCurrentPaymentLocked &&
           !shouldRecomputeLiveAllowance &&
           hasSessionAllowanceSnapshots({
             snapshotPerStudentAllowance:
@@ -1018,7 +1173,7 @@ export class SessionUpdateService {
           });
         } else if (
           (hasAttendancePayload || shouldRecomputeLiveAllowance) &&
-          currentTeacherPaymentStatus !== SessionPaymentStatus.paid
+          !isCurrentPaymentLocked
         ) {
           if (!classTeacherForAllowance) {
             const classTeacher = await tx.classTeacher.findUnique({
@@ -1965,6 +2120,7 @@ export class SessionUpdateService {
 
     const nextCoefficient = this.sessionValidationService.normalizeCoefficient(
       data.coefficient,
+      existingSession.coefficient,
     );
     const hasCoefficientChange =
       nextCoefficient !== undefined &&
@@ -2110,6 +2266,7 @@ export class SessionUpdateService {
 
     const nextCoefficient = this.sessionValidationService.normalizeCoefficient(
       data.coefficient,
+      existingSession.coefficient,
     );
     const hasCoefficientChange =
       nextCoefficient !== undefined &&

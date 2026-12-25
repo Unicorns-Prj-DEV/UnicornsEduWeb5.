@@ -3,6 +3,8 @@
 import { StaffAccessGate, StaffSidebar } from "@/components/staff";
 import SurveyReminderGate from "@/components/staff/SurveyReminderGate";
 import DropOutReasonReminder from "@/components/staff/DropOutReasonReminder";
+import { useAuth } from "@/context/AuthContext";
+import { isStaffSelfReadOnly } from "@/lib/staff-self-read-only";
 
 const STAFF_LAYOUT_BACKGROUND_STYLE = {
   background:
@@ -14,10 +16,19 @@ export default function StaffLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const { user } = useAuth();
+  // Nhân sự ngừng hoạt động chỉ xem phần của mình — không nhắc khảo sát / báo
+  // cáo / lý do nghỉ (việc vận hành họ không còn làm).
+  const selfReadOnly = isStaffSelfReadOnly(user);
+
   return (
     <StaffAccessGate>
-      <SurveyReminderGate />
-      <DropOutReasonReminder />
+      {selfReadOnly ? null : (
+        <>
+          <SurveyReminderGate />
+          <DropOutReasonReminder />
+        </>
+      )}
       <div className="min-h-screen bg-bg-primary">
         <a
           href="#staff-main-content"

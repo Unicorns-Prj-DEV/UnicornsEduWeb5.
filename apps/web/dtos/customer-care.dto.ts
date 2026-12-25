@@ -91,7 +91,11 @@ export interface CustomerCareSessionCommissionItem {
   sessionId: string;
   date: string;
   className: string | null;
-  tuitionFee: number;
+  /**
+   * Học phí tính hoa hồng. `null` khi người xem không phải Admin, Trưởng phòng
+   * Sale & CSKH hay chính CSKH đó (vd. Kế toán chi — 24/12/2026).
+   */
+  tuitionFee: number | null;
   customerCareCoef: number;
   /** #270: `null` khi người xem không được xem thu nhập cá nhân. */
   commission: number | null;

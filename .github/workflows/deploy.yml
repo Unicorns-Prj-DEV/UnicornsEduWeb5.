@@ -1,5 +1,6 @@
 # .github/workflows/deploy.yml
 # Build Docker images → push GHCR → deploy all enabled VPS instances (push main only).
+# Deploy chỉ chạy khi RBAC nhanh (rbac.yml) xanh — xem docs/ops/CI.md.
 #
 # Multi-instance: see deploy/instances.json and docs/ops/vps-multi-instance-runbook.md
 #
@@ -114,10 +115,18 @@ jobs:
           DST="${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/nginx:1.27-alpine"
           docker buildx imagetools create --tag "$DST" "$SRC"
 
+  # RBAC nhanh (rbac.yml) chạy song song với build; đỏ → không deploy.
+  # Xem docs/ops/CI.md.
+  rbac:
+    name: RBAC
+    permissions:
+      contents: read
+    uses: ./.github/workflows/rbac.yml
+
   deploy:
     name: Deploy to VPS
     runs-on: ubuntu-latest
-    needs: [build-api, build-web, mirror-nginx]
+    needs: [build-api, build-web, mirror-nginx, rbac]
     env:
       GHCR_USERNAME: ${{ secrets.GHCR_USERNAME || vars.GHCR_USERNAME }}
       GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}

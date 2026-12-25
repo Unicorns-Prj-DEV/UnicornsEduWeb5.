@@ -308,9 +308,27 @@ export function redactStudentClassRowsWalletBalance<T>(
   });
 }
 
+export interface ClassFinanceRedactionOptions {
+  /**
+   * Giữ `trainingManagerRatePercent` (% trợ cấp quản lý **mức lớp**) dù góc
+   * nhìn là `income`. Đọc phải phủ ghi: Trưởng phòng Sale & CSKH giao / gỡ
+   * Quản lý lớp và nhập % mức lớp (`canAssignClassManager`) nên phải thấy số
+   * đó (24/12/2026). Kế toán thu thuần vẫn bị che.
+   */
+  keepTrainingManagerRate?: boolean;
+}
+
+/** Tuỳ chọn che dữ liệu lớp ở route admin theo role người xem. */
+export function resolveAdminClassRedactionOptions(
+  staffRoles: readonly StaffRole[],
+): ClassFinanceRedactionOptions {
+  return { keepTrainingManagerRate: staffRoles.includes(SALE_CS_HEAD_ROLE) };
+}
+
 export function redactClassForAccountantView<T>(
   classRecord: T,
   financeView: AccountantFinanceView,
+  options: ClassFinanceRedactionOptions = {},
 ): T {
   if (
     financeView === 'full' ||
@@ -323,7 +341,14 @@ export function redactClassForAccountantView<T>(
   let next = classRecord as Record<string, unknown>;
 
   if (financeView === 'income') {
-    next = omitFields(next, CLASS_INCOME_HIDDEN_FIELDS);
+    next = omitFields(
+      next,
+      options.keepTrainingManagerRate
+        ? CLASS_INCOME_HIDDEN_FIELDS.filter(
+            (field) => field !== 'trainingManagerRatePercent',
+          )
+        : CLASS_INCOME_HIDDEN_FIELDS,
+    );
     if (Array.isArray(next.teachers)) {
       next.teachers = next.teachers.map((teacher) =>
         teacher && typeof teacher === 'object'
@@ -355,7 +380,11 @@ export function redactClassForAccountantView<T>(
 
 export function redactClassListForAccountantView<
   T extends { data?: unknown[] },
->(response: T, financeView: AccountantFinanceView): T {
+>(
+  response: T,
+  financeView: AccountantFinanceView,
+  options: ClassFinanceRedactionOptions = {},
+): T {
   if (financeView === 'full' || !Array.isArray(response.data)) {
     return response;
   }
@@ -363,7 +392,7 @@ export function redactClassListForAccountantView<
   return {
     ...response,
     data: response.data.map((item) =>
-      redactClassForAccountantView(item, financeView),
+      redactClassForAccountantView(item, financeView, options),
     ),
   };
 }
@@ -555,6 +584,19 @@ const CLASS_CUSTOMER_CARE_HIDDEN_FIELDS = [
   'trainingManagerRatePercent',
 ] as const;
 
+/**
+ * 25/12/2026: gia sư (không quản lý lớp, không phải Trưởng ban Đào tạo) không
+ * thấy tỷ lệ trợ cấp của Quản lý lớp — đó là tiền của người khác.
+ */
+export function redactClassTrainingManagerRate<T>(classRecord: T): T {
+  if (!classRecord || typeof classRecord !== 'object') {
+    return classRecord;
+  }
+  return omitFields(classRecord as Record<string, unknown>, [
+    'trainingManagerRatePercent',
+  ]) as T;
+}
+
 /** Một dòng danh sách lớp cho CSKH: ẩn học phí lớp, tỷ lệ trợ cấp QLL. */
 export function redactClassListItemForCustomerCareView<T>(classRecord: T): T {
   if (!classRecord || typeof classRecord !== 'object') {
@@ -705,6 +747,32 @@ export function redactSessionForTrainingHeadView<T>(session: T): T {
     redacted as Record<string, unknown>,
     SESSION_TRAINING_HEAD_EXTRA_HIDDEN_FIELDS,
   ) as T;
+}
+
+/**
+ * 25/12/2026: tiền Quản lý lớp từng buổi (%, số tiền, trạng thái thanh toán,
+ * thuế) chỉ cho Admin, Kế toán chi và chính QLL của lớp. Gia sư không thấy,
+ * kể cả trên buổi chính mình dạy.
+ */
+export function redactSessionTrainingManagerAllowance<T>(session: T): T {
+  if (!session || typeof session !== 'object') {
+    return session;
+  }
+  return omitFields(
+    session as Record<string, unknown>,
+    SESSION_TRAINING_HEAD_EXTRA_HIDDEN_FIELDS,
+  ) as T;
+}
+
+/** Role xem được tiền QLL từng buổi trên mọi lớp (ngoài chính QLL của lớp). */
+export function seesAllTrainingManagerAllowance(
+  roleType: UserRole,
+  staffRoles: readonly StaffRole[],
+): boolean {
+  return (
+    roleType === UserRole.admin ||
+    hasAnyStaffRole(staffRoles, [StaffRole.admin, StaffRole.accountant_expense])
+  );
 }
 
 /**

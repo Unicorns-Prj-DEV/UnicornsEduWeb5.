@@ -58,6 +58,11 @@ export interface UserInfoDto {
     staff?: {
       canAccess: boolean;
       profileComplete: boolean;
+      /**
+       * Nhân sự ngừng hoạt động (tài khoản chưa khoá): chỉ xem phần của mình ở
+       * `/staff/profile` — mất mọi quyền theo role, không sửa gì.
+       */
+      selfReadOnly?: boolean;
     };
     student?: {
       canAccess: boolean;
@@ -94,7 +99,7 @@ export function createGuestUser(): UserInfoDto {
     preferredRedirect: "/",
     access: {
       admin: { canAccess: false, tier: null },
-      staff: { canAccess: false, profileComplete: false },
+      staff: { canAccess: false, profileComplete: false, selfReadOnly: false },
       student: { canAccess: false },
     },
   };

@@ -7,6 +7,11 @@ import { Reflector } from '@nestjs/core';
 
 import { StaffRole, UserRole } from '../../../generated/enums';
 import { ALLOW_STAFF_ROLES_ON_ADMIN_KEY } from '../decorators/allow-staff-roles-on-admin.decorator';
+import {
+  INACTIVE_STAFF_ACCESS_KEY,
+  INACTIVE_STAFF_SELF_READ_ONLY_MESSAGE,
+  type InactiveStaffAccessPolicy,
+} from '../decorators/inactive-staff-access.decorator';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { RolesGuard } from './roles.guard';
 
@@ -444,4 +449,186 @@ describe('RolesGuard deny-by-default for every non-admin staff role (#267)', () 
       await expect(guard.canActivate(ctx())).resolves.toBe(true);
     },
   );
+});
+
+describe('RolesGuard — nhân sự ngừng hoạt động (chỉ xem phần của mình)', () => {
+  const reflector = { getAllAndOverride: jest.fn() };
+  const identity = { getStaffRoles: jest.fn() };
+  const authAccessService = { resolveForUserId: jest.fn() };
+  const guard = new RolesGuard(
+    reflector as unknown as Reflector,
+    identity as never,
+    authAccessService as never,
+  );
+
+  const inactiveMessage = new ForbiddenException(
+    INACTIVE_STAFF_SELF_READ_ONLY_MESSAGE,
+  );
+
+  function access(options: {
+    selfReadOnly: boolean;
+    studentAccess?: boolean;
+    effectiveRoleTypes?: UserRole[];
+  }) {
+    return {
+      effectiveRoleTypes: options.effectiveRoleTypes ?? [UserRole.staff],
+      staffRoles: [],
+      access: {
+        admin: { canAccess: false, tier: null },
+        staff: {
+          canAccess: true,
+          profileComplete: !options.selfReadOnly,
+          selfReadOnly: options.selfReadOnly,
+        },
+        student: { canAccess: options.studentAccess ?? false },
+      },
+    };
+  }
+
+  function ctx(
+    metadata: {
+      requiredRoles?: UserRole[];
+      allowStaffRolesOnAdminRoutes?: StaffRole[];
+      inactiveStaffPolicy?: InactiveStaffAccessPolicy;
+    },
+    resolvedAuthAccess: ReturnType<typeof access>,
+    method = 'GET',
+  ): ExecutionContext {
+    reflector.getAllAndOverride.mockImplementation((key: string) => {
+      if (key === ROLES_KEY) return metadata.requiredRoles;
+      if (key === ALLOW_STAFF_ROLES_ON_ADMIN_KEY)
+        return metadata.allowStaffRolesOnAdminRoutes;
+      if (key === INACTIVE_STAFF_ACCESS_KEY)
+        return metadata.inactiveStaffPolicy;
+      return undefined;
+    });
+    return {
+      getHandler: () => 'handler',
+      getClass: () => 'controller',
+      switchToHttp: () => ({
+        getRequest: () => ({
+          method,
+          user: {
+            id: 'staff-inactive',
+            email: 'inactive@example.com',
+            accountHandle: 'inactive',
+            roleType: UserRole.staff,
+          },
+          resolvedAuthAccess,
+        }),
+      }),
+    } as unknown as ExecutionContext;
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('mất role staff: route @Roles(staff) → 403 kèm lý do', async () => {
+    await expect(
+      guard.canActivate(
+        ctx(
+          { requiredRoles: [UserRole.staff] },
+          access({ selfReadOnly: true }),
+        ),
+      ),
+    ).rejects.toThrow(inactiveMessage);
+  });
+
+  it('route admin có liệt kê staff role vẫn 403 (staffRoles rỗng)', async () => {
+    await expect(
+      guard.canActivate(
+        ctx(
+          {
+            requiredRoles: [UserRole.admin],
+            allowStaffRolesOnAdminRoutes: [StaffRole.customer_care],
+          },
+          access({ selfReadOnly: true }),
+        ),
+      ),
+    ).rejects.toThrow(inactiveMessage);
+    expect(identity.getStaffRoles).not.toHaveBeenCalled();
+  });
+
+  it("'deny' (mặc định users/me) → 403 kể cả GET", async () => {
+    await expect(
+      guard.canActivate(
+        ctx({ inactiveStaffPolicy: 'deny' }, access({ selfReadOnly: true })),
+      ),
+    ).rejects.toThrow(inactiveMessage);
+  });
+
+  it("'self-read' cho GET/HEAD, chặn POST/PATCH/DELETE", async () => {
+    const meta = { inactiveStaffPolicy: 'self-read' as const };
+    await expect(
+      guard.canActivate(ctx(meta, access({ selfReadOnly: true }), 'GET')),
+    ).resolves.toBe(true);
+    await expect(
+      guard.canActivate(ctx(meta, access({ selfReadOnly: true }), 'HEAD')),
+    ).resolves.toBe(true);
+    for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+      await expect(
+        guard.canActivate(ctx(meta, access({ selfReadOnly: true }), method)),
+      ).rejects.toThrow(inactiveMessage);
+    }
+  });
+
+  it("'self-read' GET trên route @Roles(admin, staff) giữ role staff để đọc", async () => {
+    const meta = {
+      requiredRoles: [UserRole.admin, UserRole.staff],
+      inactiveStaffPolicy: 'self-read' as const,
+    };
+    await expect(
+      guard.canActivate(ctx(meta, access({ selfReadOnly: true }), 'GET')),
+    ).resolves.toBe(true);
+    await expect(
+      guard.canActivate(ctx(meta, access({ selfReadOnly: true }), 'POST')),
+    ).rejects.toThrow(inactiveMessage);
+  });
+
+  it("'student' chỉ mở khi còn hồ sơ học sinh đang hoạt động", async () => {
+    const meta = { inactiveStaffPolicy: 'student' as const };
+    await expect(
+      guard.canActivate(
+        ctx(meta, access({ selfReadOnly: true, studentAccess: true }), 'PATCH'),
+      ),
+    ).resolves.toBe(true);
+    await expect(
+      guard.canActivate(
+        ctx(meta, access({ selfReadOnly: true, studentAccess: false }), 'GET'),
+      ),
+    ).rejects.toThrow(inactiveMessage);
+  });
+
+  it('kiêm học sinh: route @Roles(student) vẫn vào được', async () => {
+    await expect(
+      guard.canActivate(
+        ctx(
+          { requiredRoles: [UserRole.student] },
+          access({
+            selfReadOnly: true,
+            studentAccess: true,
+            effectiveRoleTypes: [UserRole.staff, UserRole.student],
+          }),
+        ),
+      ),
+    ).resolves.toBe(true);
+  });
+
+  it('nhân sự đang hoạt động không bị ảnh hưởng bởi policy', async () => {
+    await expect(
+      guard.canActivate(
+        ctx(
+          { requiredRoles: [UserRole.staff], inactiveStaffPolicy: 'deny' },
+          access({ selfReadOnly: false }),
+          'POST',
+        ),
+      ),
+    ).resolves.toBe(true);
+    await expect(
+      guard.canActivate(
+        ctx({ inactiveStaffPolicy: 'deny' }, access({ selfReadOnly: false })),
+      ),
+    ).resolves.toBe(true);
+  });
 });

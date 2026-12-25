@@ -712,4 +712,147 @@ describe('SessionScheduleRulesService', () => {
       ]),
     );
   });
+
+  describe('Slot chưa có gia sư (24/12/2026)', () => {
+    // Today = 2026-06-10 (Thứ 3); Thứ 2 trong range 7 ngày: 2026-06-08.
+    const classWithSlots = () => ({
+      id: 'class-1',
+      name: 'IELTS Foundation',
+      status: 'running',
+      createdAt: new Date('2026-05-01T00:00:00.000Z'),
+      scheduleEntries: [
+        {
+          id: 'slot-unassigned',
+          dayOfWeek: 1,
+          from: '09:00:00',
+          to: '10:30:00',
+          teacherId: null,
+          effectiveFrom: new Date('2026-05-01T00:00:00.000Z'),
+          effectiveTo: null,
+        },
+        {
+          id: 'slot-teacher',
+          dayOfWeek: 1,
+          from: '15:00:00',
+          to: '16:30:00',
+          teacherId: 'teacher-1',
+          effectiveFrom: new Date('2026-05-01T00:00:00.000Z'),
+          effectiveTo: null,
+        },
+      ],
+      teachers: [
+        {
+          teacherId: 'teacher-1',
+          status: 'active',
+          teacher: {
+            id: 'teacher-1',
+            user: { first_name: 'An', last_name: 'Nguyen', email: 'an@x.vn' },
+          },
+        },
+      ],
+    });
+
+    beforeEach(() => {
+      jest.setSystemTime(new Date('2026-06-10T12:00:00'));
+      prisma.class.findUnique.mockResolvedValue(classWithSlots());
+      prisma.session.findMany.mockResolvedValue([]);
+      prisma.makeupScheduleEvent.findMany.mockResolvedValue([]);
+    });
+
+    it('mặc định không sinh cảnh báo cho slot chưa có gia sư', async () => {
+      const alerts = await service.getMissedTeachingAlertsByClass('class-1', 7);
+
+      expect(alerts.map((alert) => alert.scheduleEntryId)).toEqual([
+        'slot-teacher',
+      ]);
+    });
+
+    it('người xem mọi lớp (includeUnassignedSlots) thấy cảnh báo slot chưa có gia sư', async () => {
+      const alerts = await service.getMissedTeachingAlertsByClass(
+        'class-1',
+        7,
+        undefined,
+        { includeUnassignedSlots: true },
+      );
+
+      expect(alerts).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 'class-1:unassigned:slot-unassigned:2026-06-08',
+            scheduleEntryId: 'slot-unassigned',
+            teacherId: null,
+            teacherName: null,
+            unassignedSlot: true,
+            originalDate: '2026-06-08',
+            status: 'pending_explanation',
+          }),
+          expect.objectContaining({
+            scheduleEntryId: 'slot-teacher',
+            teacherId: 'teacher-1',
+          }),
+        ]),
+      );
+      expect(alerts).toHaveLength(2);
+      expect(
+        alerts.find((alert) => alert.scheduleEntryId === 'slot-teacher'),
+      ).not.toHaveProperty('unassignedSlot');
+    });
+
+    it('lọc theo gia sư thì bỏ qua slot chưa có gia sư kể cả khi bật cờ', async () => {
+      const alerts = await service.getMissedTeachingAlertsByClass(
+        'class-1',
+        7,
+        'teacher-1',
+        { includeUnassignedSlots: true },
+      );
+
+      expect(alerts.map((alert) => alert.scheduleEntryId)).toEqual([
+        'slot-teacher',
+      ]);
+    });
+
+    it('lịch bù gắn slot chưa có gia sư (gia sư bất kỳ) tắt cảnh báo của buổi gốc', async () => {
+      prisma.makeupScheduleEvent.findMany.mockResolvedValue([
+        {
+          classId: 'class-1',
+          teacherId: 'teacher-sub',
+          baselineScheduleEntryId: 'slot-unassigned',
+          originalDate: new Date(Date.UTC(2026, 5, 8)),
+        },
+      ]);
+
+      const alerts = await service.getMissedTeachingAlertsByClass(
+        'class-1',
+        7,
+        undefined,
+        { includeUnassignedSlots: true },
+      );
+
+      expect(alerts.map((alert) => alert.scheduleEntryId)).toEqual([
+        'slot-teacher',
+      ]);
+    });
+
+    it('buổi đã dạy đúng giờ slot chưa có gia sư → không cảnh báo', async () => {
+      prisma.session.findMany.mockResolvedValue([
+        {
+          classId: 'class-1',
+          teacherId: 'teacher-1',
+          date: new Date(Date.UTC(2026, 5, 8)),
+          startTime: new Date(Date.UTC(1970, 0, 1, 9, 0, 0)),
+        },
+      ]);
+
+      const alerts = await service.getMissedTeachingAlertsByClass(
+        'class-1',
+        7,
+        undefined,
+        { includeUnassignedSlots: true },
+      );
+
+      expect(alerts.map((alert) => alert.scheduleEntryId)).toEqual([
+        'slot-teacher',
+      ]);
+    });
+  });
 });

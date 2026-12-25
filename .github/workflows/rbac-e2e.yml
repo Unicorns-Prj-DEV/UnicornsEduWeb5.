@@ -1,0 +1,120 @@
+# .github/workflows/rbac-e2e.yml
+# E2E RBAC trên Postgres thật: boot AppModule, seed nhân sự kiêm nhiều role, gọi HTTP
+# thật, so status / trường / phạm vi với hợp quyền từng role.
+#   - PR vào main: profile it, seed cố định, 40 bộ ngẫu nhiên.
+#   - Nightly: profile it + eng + jp, seed = run id, 120 bộ ngẫu nhiên; kèm RBAC nhanh
+#     với seed ngẫu nhiên.
+# Đỏ → tải artifact rbac-e2e-report-* (vi phạm + status + cờ từng actor).
+# Xem docs/ops/CI.md.
+name: RBAC E2E
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    # 02:00 giờ Việt Nam.
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Seed bộ role ngẫu nhiên (rỗng = seed cố định)
+        type: string
+        required: false
+        default: ''
+      sample_count:
+        description: Số bộ role ngẫu nhiên (≥3 role)
+        type: string
+        required: false
+        default: '40'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fast-random-seed:
+    name: RBAC nhanh (seed ngẫu nhiên)
+    if: ${{ github.event_name == 'schedule' }}
+    uses: ./.github/workflows/rbac.yml
+    with:
+      seed: ${{ github.run_id }}
+
+  e2e:
+    name: RBAC E2E (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ github.event_name == 'schedule' && fromJSON('["it","eng","jp"]') || fromJSON('["it"]') }}
+    services:
+      postgres:
+        # Khớp bản Postgres production (deploy/data-stack).
+        image: postgres:17.6-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: rbac_e2e
+          POSTGRES_DB: rbac_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # DB dùng một lần; spec từ chối URL có «prod» hoặc cổng 54322 và DB có user thật.
+      E2E_DATABASE_URL: postgresql://postgres:rbac_e2e@localhost:5432/rbac_e2e
+      RBAC_E2E_LMS_PROFILE: ${{ matrix.profile }}
+      RBAC_MATRIX_SEED: ${{ inputs.seed || (github.event_name == 'schedule' && github.run_id || '') }}
+      RBAC_E2E_SAMPLE_COUNT: ${{ inputs.sample_count || (github.event_name == 'schedule' && '120' || '40') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm --filter api db:generate
+
+      # Migration dùng uuid_generate_v4() — DB mới phải bật extension trước.
+      - name: Enable Postgres extensions
+        run: >-
+          psql "$E2E_DATABASE_URL" -v ON_ERROR_STOP=1
+          -c 'create extension if not exists "uuid-ossp";'
+          -c 'create extension if not exists pgcrypto;'
+
+      - name: Apply migrations
+        env:
+          DATABASE_URL: ${{ env.E2E_DATABASE_URL }}
+        run: pnpm --filter api db:deploy
+
+      - name: RBAC E2E
+        env:
+          RBAC_E2E_DATABASE_URL: ${{ env.E2E_DATABASE_URL }}
+          RBAC_E2E_REPORT: ${{ runner.temp }}/rbac-e2e-report.json
+        run: |
+          echo "profile=$RBAC_E2E_LMS_PROFILE seed=${RBAC_MATRIX_SEED:-mặc định} samples=$RBAC_E2E_SAMPLE_COUNT"
+          pnpm --filter api test:rbac:e2e
+
+      - name: Upload report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rbac-e2e-report-${{ matrix.profile }}
+          path: ${{ runner.temp }}/rbac-e2e-report.json
+          if-no-files-found: ignore
+          retention-days: 14

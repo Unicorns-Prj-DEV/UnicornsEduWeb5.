@@ -277,7 +277,9 @@ export default function StudentAttemptView({
 
   const detail =
     detailQuery.data?.id === selected?.id ? detailQuery.data : undefined;
-  const gradable = Boolean(selected?.gradable && detail?.gradable);
+  /** Trưởng phòng Sale & CSKH chỉ xem bài làm (BE trả `canGrade: false`). */
+  const canGrade = info?.canGrade !== false;
+  const gradable = Boolean(canGrade && selected?.gradable && detail?.gradable);
   const grading = gradingRequested && gradable;
 
   const layout = useMemo(
@@ -388,7 +390,8 @@ export default function StudentAttemptView({
   }
 
   const hasEssay = detail?.questions.some((q) => q.type === "essay") ?? false;
-  const lockReason = selected ? gradingLockReason(info, selected) : null;
+  const lockReason =
+    selected && canGrade ? gradingLockReason(info, selected) : null;
   const remainingEssays = detail?.questions.filter(isUngradedEssay).length ?? 0;
   const materials = detail
     ? materialHeaders(
@@ -437,7 +440,7 @@ export default function StudentAttemptView({
               ariaLabel="Chọn lượt làm bài"
               buttonClassName="w-full sm:w-64"
             />
-            {hasEssay ? (
+            {hasEssay && canGrade ? (
               <Tabs
                 value={grading ? "cham" : "xem"}
                 onValueChange={(v) =>
@@ -463,6 +466,12 @@ export default function StudentAttemptView({
         ) : null}
         {hasEssay && lockReason ? (
           <p className="mt-1.5 text-xs text-text-muted">{lockReason}</p>
+        ) : null}
+        {hasEssay && !canGrade ? (
+          <p className="mt-1.5 text-xs text-text-muted">
+            Chế độ xem — chấm tự luận cần Admin, gia sư của lớp, Quản lý lớp
+            hoặc Trưởng ban Đào tạo.
+          </p>
         ) : null}
       </div>
 

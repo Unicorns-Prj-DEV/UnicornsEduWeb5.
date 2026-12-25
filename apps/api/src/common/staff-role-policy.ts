@@ -36,6 +36,43 @@ export const STAFF_CREATOR_HEAD_ROLES: readonly StaffRole[] = [
 ];
 
 /**
+ * 12/2026 (CONTEXT «Tạo nhân sự (role trưởng)»): mỗi role trưởng chỉ tạo người
+ * mới với role thuộc đội mình. Giữ nhiều role trưởng → hợp các tập. Kế toán,
+ * Truyền thông, Kỹ thuật, Admin và role trưởng chỉ Admin tạo.
+ */
+export const HEAD_CREATABLE_STAFF_ROLES: ReadonlyArray<
+  readonly [head: StaffRole, creatable: readonly StaffRole[]]
+> = [
+  [SALE_CS_HEAD_ROLE, [StaffRole.sale, StaffRole.customer_care]],
+  [
+    StaffRole.training_head,
+    [StaffRole.teacher, StaffRole.lesson_plan, StaffRole.training],
+  ],
+  [StaffRole.lesson_plan_head, [StaffRole.lesson_plan]],
+];
+
+/** Hợp các role người giữ `roles` được gán khi tạo nhân sự (không tính Admin). */
+export function resolveHeadCreatableStaffRoles(
+  roles: readonly StaffRole[] | null | undefined,
+): StaffRole[] {
+  const allowed = new Set<StaffRole>();
+  for (const [head, creatable] of HEAD_CREATABLE_STAFF_ROLES) {
+    if (roles?.includes(head)) {
+      creatable.forEach((role) => allowed.add(role));
+    }
+  }
+  return [...allowed];
+}
+
+const STAFF_ROLE_CREATE_LABELS: Partial<Record<StaffRole, string>> = {
+  [StaffRole.teacher]: 'Gia sư',
+  [StaffRole.lesson_plan]: 'Ban Chuyên môn',
+  [StaffRole.training]: 'Ban Đào Tạo',
+  [StaffRole.sale]: 'Sale',
+  [StaffRole.customer_care]: 'CSKH',
+};
+
+/**
  * 15/11: role trưởng được xoá buổi học (`DELETE /sessions/:id`) — trừ buổi đã
  * thanh toán / ghi cọc (`assertSessionDeleteAllowed`). Admin xoá được mọi buổi.
  */
@@ -146,13 +183,16 @@ export function assertStaffRoleChangeAllowed(
 }
 
 /**
- * Tạo hồ sơ nhân sự (`POST /staff`): ngoài Admin chỉ 3 role trưởng; trưởng
- * không đặt mức thu nhập theo % của người mới (% chia doanh thu, % CSKH mặc
- * định) — các mức này chỉ Admin sửa ở màn quản trị nhân sự.
+ * Tạo hồ sơ nhân sự (`POST /staff`, `POST /users/staff`): ngoài Admin chỉ 3
+ * role trưởng; mỗi trưởng chỉ gán role trong `HEAD_CREATABLE_STAFF_ROLES` của
+ * mình (12/2026); trưởng không đặt mức thu nhập theo % của người mới (% chia
+ * doanh thu, % CSKH mặc định) — các mức này chỉ Admin sửa ở màn quản trị nhân sự.
  */
 export function assertStaffCreateAllowed(
   actor: StaffPolicyActor,
   payload: {
+    /** Role gán cho người mới; bỏ trống = không kiểm tập role. */
+    roles?: readonly StaffRole[] | null;
     revenueSharePercent?: number | null;
     customerCareDefaultProfitPercent?: number | null;
   },
@@ -163,6 +203,18 @@ export function assertStaffCreateAllowed(
   if (!hasAnyStaffRole(actor.roles, STAFF_CREATOR_HEAD_ROLES)) {
     throw new ForbiddenException(
       'Chỉ Admin hoặc role trưởng được tạo hồ sơ nhân sự.',
+    );
+  }
+  const creatable = resolveHeadCreatableStaffRoles(actor.roles);
+  const outside = (payload.roles ?? []).filter(
+    (role) => !creatable.includes(role),
+  );
+  if (outside.length > 0) {
+    const allowedLabel = creatable
+      .map((role) => STAFF_ROLE_CREATE_LABELS[role] ?? role)
+      .join(', ');
+    throw new ForbiddenException(
+      `Bạn chỉ được tạo nhân sự với role: ${allowedLabel}. Role khác do Admin tạo.`,
     );
   }
   if (

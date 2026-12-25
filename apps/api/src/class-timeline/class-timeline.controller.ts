@@ -43,6 +43,12 @@ export class ClassTimelineController {
   @ApiOperation({ summary: 'Danh sách timeline lớp (admin/staff, đủ thứ tự)' })
   @ApiParam({ name: 'classId' })
   @ApiResponse({ status: 200, description: 'Timeline đầy đủ.' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Gia sư đã nghỉ dạy lớp: «Bạn đã nghỉ dạy lớp này nên chỉ xem được thông tin lớp và các buổi mình đã dạy.»',
+  })
+  @ApiResponse({ status: 404, description: 'Lớp ngoài phạm vi xem.' })
   async list(
     @CurrentUser() user: JwtPayload,
     @Param('classId', new ParseClassIdPipe()) classId: string,

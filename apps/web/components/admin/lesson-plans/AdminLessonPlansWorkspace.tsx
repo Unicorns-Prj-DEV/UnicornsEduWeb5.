@@ -298,6 +298,7 @@ export default function AdminLessonPlansWorkspace({
   workspacePolicy = "admin",
   workAccessMode,
   createOutputAccessMode,
+  canEditOutputPaymentStatus: canEditOutputPaymentStatusProp,
   currentUserId,
 }: {
   basePath?: string;
@@ -307,6 +308,8 @@ export default function AdminLessonPlansWorkspace({
   workspacePolicy?: WorkspacePolicy;
   workAccessMode?: StaffLessonEndpointAccessMode;
   createOutputAccessMode?: Exclude<StaffLessonEndpointAccessMode, "account"> | null;
+  /** Theo role thật (`resolveStaffLessonWorkspace`): Admin + Kế toán chi, kể cả kiêm Ban CM. */
+  canEditOutputPaymentStatus?: boolean;
   currentUserId?: string | null;
 }) {
   const pathname = usePathname();
@@ -335,8 +338,11 @@ export default function AdminLessonPlansWorkspace({
   // #279: Trưởng ban Chuyên môn được xoá đầu việc / sản phẩm / tài liệu.
   const canDelete =
     workspacePolicy === "admin" || workspacePolicy === "lesson_plan_head";
+  // 24/12/2026: theo role thật — Kế toán chi kiêm Ban / Trưởng ban Chuyên môn
+  // (policy không phải "accountant") vẫn sửa được trạng thái thanh toán như BE.
   const canEditOutputPaymentStatus =
-    workspacePolicy === "admin" || workspacePolicy === "accountant";
+    canEditOutputPaymentStatusProp ??
+    (workspacePolicy === "admin" || workspacePolicy === "accountant");
   const visibleTabs = POLICY_VISIBLE_TABS[workspacePolicy];
   const resolvedActiveTab = visibleTabs.includes(activeTab) ? activeTab : visibleTabs[0];
   const [activeTabState, setActiveTabState] = useState<LessonTabId>(resolvedActiveTab);

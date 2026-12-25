@@ -87,8 +87,15 @@ export interface MissedTeachingAlert {
   id: string;
   classId: string;
   className: string;
-  teacherId: string;
+  /** `null` khi khung giờ «Chưa có gia sư» (`unassignedSlot`). */
+  teacherId: string | null;
   teacherName?: string | null;
+  /**
+   * Cảnh báo của khung giờ chưa gán gia sư — chỉ người xem mọi lớp (Admin, Kế
+   * toán chi, hai trưởng) nhận. Chỉ để biết: chưa giải trình / xếp bù được
+   * cho tới khi gán gia sư cho khung giờ.
+   */
+  unassignedSlot?: boolean;
   scheduleEntryId: string;
   originalDate: string;
   scheduledStartTime: string;

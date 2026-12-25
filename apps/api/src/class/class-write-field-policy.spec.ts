@@ -8,6 +8,9 @@ import type { StaffPolicyActor } from 'src/common/staff-role-policy';
 import {
   assertCreateClassAllowed,
   assertUpdateClassBasicInfoAllowed,
+  assertUpdateClassPricingModeAllowed,
+  canAssignScheduleSlotTeachers,
+  hasScheduleSlotTeacherChange,
 } from './class-write-field-policy';
 
 const SELF_STAFF_ID = 'UNISTAFF-self000001';
@@ -68,12 +71,20 @@ const FIELD_GROUPS: Record<string, Partial<CreateClassDto>> = {
   'trạng thái kết thúc': { status: ClassStatus.ended },
 };
 
+// 24/12/2026: lịch học, cách thu học phí, «Không cần điểm danh» mở cho cả hai
+// role trưởng lúc tạo lớp.
+const HEAD_SETUP_GROUPS = [
+  'lịch học',
+  'cách thu học phí',
+  'không cần điểm danh',
+];
 const TRAINING_HEAD_GROUPS = new Set([
   'gia sư (teacher_ids)',
   'gia sư + lương riêng + % vận hành',
   'lương gia sư mặc định',
   'Quản lý lớp',
   '% trợ cấp quản lý lớp',
+  ...HEAD_SETUP_GROUPS,
 ]);
 const SALE_HEAD_GROUPS = new Set([
   // 12/2026: Trưởng phòng Sale & CSKH giao được Quản lý lớp lúc tạo lớp.
@@ -83,6 +94,7 @@ const SALE_HEAD_GROUPS = new Set([
   'học phí theo block',
   'học phí trọn gói',
   'học sinh',
+  ...HEAD_SETUP_GROUPS,
 ]);
 
 type Case = [string, string, StaffPolicyActor, boolean];
@@ -154,6 +166,57 @@ describe('#274 assertCreateClassAllowed', () => {
         student_ids: ['UNIST-a1b2c3d4e5'],
       }),
     ).toThrow('Bạn không có quyền tạo lớp với các trường: Học phí, Học sinh.');
+  });
+
+  describe('24/12/2026: khung giờ gắn gia sư lúc tạo lớp', () => {
+    const slot = (teacherId?: string) =>
+      ({
+        schedule: [
+          { dayOfWeek: 1, from: '18:00:00', to: '19:30:00', teacherId },
+        ],
+      }) as unknown as Partial<CreateClassDto>;
+    const msg =
+      'Bạn không có quyền gán gia sư cho khung giờ — để «Chưa có gia sư», Trưởng ban Đào tạo gắn sau.';
+
+    it('Trưởng phòng gắn gia sư vào khung giờ (không có quyền gia sư) → 403', () => {
+      expect(() =>
+        assertCreateClassAllowed(saleHead, {
+          ...base,
+          ...slot(OTHER_STAFF_ID),
+        }),
+      ).toThrow(new ForbiddenException(msg));
+    });
+
+    it('Trưởng phòng để khung giờ «Chưa có gia sư» được', () => {
+      expect(() =>
+        assertCreateClassAllowed(saleHead, { ...base, ...slot(undefined) }),
+      ).not.toThrow();
+    });
+
+    it('25/12/2026: Trưởng ban gắn gia sư ngoài danh sách của form không bị 403 ở policy (service trả 400 như Admin)', () => {
+      expect(() =>
+        assertCreateClassAllowed(trainingHead, {
+          ...base,
+          ...slot(OTHER_STAFF_ID),
+        }),
+      ).not.toThrow();
+    });
+
+    it('Trưởng ban gắn gia sư có trong teachers[] được', () => {
+      expect(() =>
+        assertCreateClassAllowed(trainingHead, {
+          ...base,
+          ...slot(OTHER_STAFF_ID),
+          teachers: [{ teacher_id: OTHER_STAFF_ID }],
+        }),
+      ).not.toThrow();
+    });
+
+    it('Admin gắn gia sư tuỳ ý được (giữ hành vi cũ)', () => {
+      expect(() =>
+        assertCreateClassAllowed(admin, { ...base, ...slot(OTHER_STAFF_ID) }),
+      ).not.toThrow();
+    });
   });
 
   it('mảng rỗng / null / no_attendance=false coi như không gửi', () => {
@@ -240,7 +303,6 @@ describe('#274 assertUpdateClassBasicInfoAllowed', () => {
   });
 
   const adminOnlyFields: [string, UpdateClassBasicInfoDto][] = [
-    ['no_attendance', { no_attendance: true }],
     [
       'allowance_per_session_per_student',
       { allowance_per_session_per_student: 1 },
@@ -271,6 +333,18 @@ describe('#274 assertUpdateClassBasicInfoAllowed', () => {
         }),
       ).not.toThrow();
     });
+
+    it.each([true, false])(
+      '24/12/2026: bật/tắt «Không cần điểm danh» (%s) được',
+      (noAttendance) => {
+        expect(() =>
+          assertUpdateClassBasicInfoAllowed(actor, {
+            ...headFields,
+            no_attendance: noAttendance,
+          }),
+        ).not.toThrow();
+      },
+    );
   });
 
   it.each(adminOnlyFields)('Admin gửi %s được', (_field, dto) => {
@@ -286,5 +360,87 @@ describe('#274 assertUpdateClassBasicInfoAllowed', () => {
     expect(() =>
       assertUpdateClassBasicInfoAllowed(actorWith(roles), headFields),
     ).toThrow(ForbiddenException);
+  });
+});
+
+describe('24/12/2026 assertUpdateClassPricingModeAllowed', () => {
+  it.each([
+    ['Admin', admin],
+    ['Trưởng ban Đào tạo', trainingHead],
+    ['Trưởng phòng', saleHead],
+    ['kiêm hai role trưởng', bothHeads],
+  ])('%s đổi được cách thu học phí', (_label, actor) => {
+    expect(() => assertUpdateClassPricingModeAllowed(actor)).not.toThrow();
+  });
+
+  it.each([
+    ['Quản lý lớp / Đào tạo', [StaffRole.training]],
+    ['Kế toán thu', [StaffRole.accountant_income]],
+    ['Kế toán chi', [StaffRole.accountant_expense]],
+    ['CSKH', [StaffRole.customer_care]],
+  ])('%s → 403', (_label, roles) => {
+    expect(() => assertUpdateClassPricingModeAllowed(actorWith(roles))).toThrow(
+      ForbiddenException,
+    );
+  });
+});
+
+describe('25/12/2026 quyền gán gia sư cho khung giờ khi sửa lịch', () => {
+  it.each([
+    ['Admin', admin, null, true],
+    ['Trưởng ban Đào tạo', trainingHead, null, true],
+    ['kiêm hai role trưởng', bothHeads, null, true],
+    ['Trưởng phòng là Quản lý lớp của lớp', saleHead, SELF_STAFF_ID, true],
+    ['Trưởng phòng không quản lý lớp', saleHead, OTHER_STAFF_ID, false],
+    ['Trưởng phòng, lớp chưa có Quản lý lớp', saleHead, null, false],
+  ])(
+    '%s → canAssignScheduleSlotTeachers = %#',
+    (_label, actor, managerId, expected) => {
+      expect(canAssignScheduleSlotTeachers(actor, managerId)).toBe(expected);
+    },
+  );
+
+  it('actor không có staffId không khớp Quản lý lớp null', () => {
+    expect(
+      canAssignScheduleSlotTeachers(
+        { isAdmin: false, staffId: null, roles: [] },
+        null,
+      ),
+    ).toBe(false);
+  });
+
+  const previous = new Map<string, string | null>([
+    ['slot-a', 'teacher-1'],
+    ['slot-b', null],
+  ]);
+
+  it.each([
+    [
+      'giữ nguyên gia sư (đổi giờ)',
+      [{ id: 'slot-a', teacherId: 'teacher-1' }],
+      false,
+    ],
+    ['slot cũ vẫn chưa có gia sư', [{ id: 'slot-b', teacherId: null }], false],
+    [
+      'slot cũ gửi chuỗi rỗng = chưa có gia sư',
+      [{ id: 'slot-b', teacherId: '' }],
+      false,
+    ],
+    ['slot mới chưa có gia sư', [{ teacherId: undefined }], false],
+    ['đổi gia sư', [{ id: 'slot-a', teacherId: 'teacher-2' }], true],
+    ['gỡ gia sư', [{ id: 'slot-a', teacherId: null }], true],
+    [
+      'gắn gia sư vào slot chưa có',
+      [{ id: 'slot-b', teacherId: 'teacher-1' }],
+      true,
+    ],
+    ['slot mới có gia sư', [{ teacherId: 'teacher-1' }], true],
+    [
+      'id lạ (không còn active) có gia sư',
+      [{ id: 'slot-x', teacherId: 'teacher-1' }],
+      true,
+    ],
+  ])('%s → hasScheduleSlotTeacherChange = %s', (_label, slots, expected) => {
+    expect(hasScheduleSlotTeacherChange(slots, previous)).toBe(expected);
   });
 });

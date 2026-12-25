@@ -13,6 +13,7 @@ import {
   StaffOperationsAccessService,
 } from 'src/staff-ops/staff-operations-access.service';
 import { CLASS_COVER_STORAGE_BUCKET } from 'src/storage/media-buckets';
+import { ACTIVE_CLASS_TEACHER_ASSIGNMENT } from './standing-teacher-filter';
 import {
   buildClassCoverPath,
   CLASS_COVER_FIELD_LABEL,
@@ -70,7 +71,12 @@ export class ClassCoverService {
         id: classId,
         OR: [
           { trainingManagerStaffId: staff.id },
-          { teachers: { some: { teacherId: staff.id, status: 'active' } } },
+          // Gia sư đứng lớp còn phân công (null/active); đã nghỉ dạy → không.
+          {
+            teachers: {
+              some: { teacherId: staff.id, ...ACTIVE_CLASS_TEACHER_ASSIGNMENT },
+            },
+          },
         ],
       },
       select: { id: true },

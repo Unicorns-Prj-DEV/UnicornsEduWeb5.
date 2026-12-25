@@ -397,7 +397,6 @@ describe('CustomerCareService', () => {
 
     it.each([
       ['Trưởng phòng Sale & CSKH', [StaffRole.sale_customer_care_head]],
-      ['Kế toán thu', [StaffRole.accountant_income]],
       [
         'Sale head kiêm Kế toán thu',
         [StaffRole.sale_customer_care_head, StaffRole.accountant_income],
@@ -462,6 +461,87 @@ describe('CustomerCareService', () => {
       );
     });
 
+    describe('24/12: Kế toán thu không xem màn CSKH của nhân sự', () => {
+      const screens: Array<
+        [string, (svc: CustomerCareService) => Promise<unknown>]
+      > = [
+        [
+          'học sinh',
+          (svc) =>
+            svc.getStudentsByStaffId(
+              'viewer-user',
+              UserRole.staff,
+              'staff-1',
+              {},
+            ),
+        ],
+        [
+          'tổng hợp',
+          (svc) =>
+            svc.getStudentSummaryByStaffId(
+              'viewer-user',
+              UserRole.staff,
+              'staff-1',
+            ),
+        ],
+        [
+          'lịch sử nạp',
+          (svc) =>
+            svc.getTopUpHistoryByStaffId(
+              'viewer-user',
+              UserRole.staff,
+              'staff-1',
+            ),
+        ],
+        [
+          'hoa hồng',
+          (svc) =>
+            svc.getCommissionsByStaffId(
+              'viewer-user',
+              UserRole.staff,
+              'staff-1',
+              { month: '2026-05' },
+            ),
+        ],
+        [
+          'hoa hồng từng buổi',
+          (svc) =>
+            svc.getSessionCommissionsByStudent(
+              'viewer-user',
+              UserRole.staff,
+              'staff-1',
+              'student-1',
+              { month: '2026-12' },
+            ),
+        ],
+      ];
+
+      it.each(screens)(
+        'Kế toán thu thuần bị 403 ở màn %s',
+        async (_label, call) => {
+          mockViewer('viewer-staff', [StaffRole.accountant_income]);
+
+          await expect(call(service)).rejects.toThrow(
+            'Kế toán thu đối soát theo học sinh/ví, không xem màn CSKH của nhân sự.',
+          );
+        },
+      );
+
+      it.each(screens)(
+        'CSKH kiêm Kế toán thu xem CSKH khác ở màn %s → 403 (chỉ của chính mình)',
+        async (_label, call) => {
+          mockViewer('viewer-staff', [
+            StaffRole.customer_care,
+            StaffRole.accountant_income,
+          ]);
+
+          await expect(call(service)).rejects.toThrow(
+            'Nhân sự CSKH chỉ được xem dữ liệu của chính mình.',
+          );
+        },
+      );
+    });
+
     it('rejects Kế toán chi on the student list screen (not income)', async () => {
       mockViewer('viewer-staff', [StaffRole.accountant_expense]);
 
@@ -473,6 +553,164 @@ describe('CustomerCareService', () => {
           {},
         ),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    const sessionAttendanceRow = {
+      id: 'att-1',
+      tuitionFee: 200_000,
+      payrollBasisTuitionFee: null,
+      customerCareCoef: 0.1,
+      customerCarePaymentStatus: PaymentStatus.pending,
+      session: {
+        id: 'session-1',
+        date: new Date('2026-12-05T00:00:00.000Z'),
+        class: { name: 'Lớp A' },
+      },
+    };
+
+    it.each([
+      ['Trưởng phòng Sale & CSKH', [StaffRole.sale_customer_care_head]],
+    ])(
+      '24/12: hoa hồng từng buổi (có month) che số tiền với %s',
+      async (_label, roles) => {
+        mockViewer('viewer-staff', roles);
+        mockPrisma.attendance.findMany.mockResolvedValue([
+          sessionAttendanceRow,
+        ]);
+
+        const result = await service.getSessionCommissionsByStudent(
+          'viewer-user',
+          UserRole.staff,
+          'staff-1',
+          'student-1',
+          { month: '2026-12' },
+        );
+
+        expect(result).toEqual([
+          expect.objectContaining({
+            attendanceId: 'att-1',
+            customerCareCoef: 0.1,
+            commission: null,
+          }),
+        ]);
+      },
+    );
+
+    it.each([
+      ['Kế toán chi', 'viewer-staff', [StaffRole.accountant_expense]],
+      ['chính CSKH đó', 'staff-1', [StaffRole.customer_care]],
+    ])(
+      '24/12: hoa hồng từng buổi (có month) hiện số tiền với %s',
+      async (_label, staffId, roles) => {
+        mockViewer(staffId, roles);
+        mockPrisma.attendance.findMany.mockResolvedValue([
+          sessionAttendanceRow,
+        ]);
+
+        const result = await service.getSessionCommissionsByStudent(
+          'viewer-user',
+          UserRole.staff,
+          'staff-1',
+          'student-1',
+          { month: '2026-12' },
+        );
+
+        expect(result).toEqual([
+          expect.objectContaining({
+            attendanceId: 'att-1',
+            commission: 20_000,
+          }),
+        ]);
+      },
+    );
+
+    it.each([
+      [
+        'Kế toán chi',
+        'viewer-staff',
+        [StaffRole.accountant_expense],
+        { month: '2026-12' },
+        null,
+        20_000,
+      ],
+      [
+        'Kế toán chi (không month)',
+        'viewer-staff',
+        [StaffRole.accountant_expense],
+        {},
+        null,
+        20_000,
+      ],
+      [
+        'Trưởng phòng Sale & CSKH',
+        'viewer-staff',
+        [StaffRole.sale_customer_care_head],
+        { month: '2026-12' },
+        200_000,
+        null,
+      ],
+      [
+        'chính CSKH đó',
+        'staff-1',
+        [StaffRole.customer_care],
+        { month: '2026-12' },
+        200_000,
+        20_000,
+      ],
+      [
+        'Kế toán chi kiêm Trưởng phòng (hợp quyền)',
+        'viewer-staff',
+        [StaffRole.accountant_expense, StaffRole.sale_customer_care_head],
+        { month: '2026-12' },
+        200_000,
+        20_000,
+      ],
+      [
+        'staff mang role admin',
+        'viewer-staff',
+        [StaffRole.admin],
+        {},
+        200_000,
+        20_000,
+      ],
+    ])(
+      '24/12: học phí hoa hồng từng buổi với %s',
+      async (_label, staffId, roles, query, tuitionFee, commission) => {
+        mockViewer(staffId, roles);
+        mockPrisma.attendance.findMany.mockResolvedValue([
+          sessionAttendanceRow,
+        ]);
+
+        const result = await service.getSessionCommissionsByStudent(
+          'viewer-user',
+          UserRole.staff,
+          'staff-1',
+          'student-1',
+          query,
+        );
+
+        expect(result).toEqual([
+          expect.objectContaining({
+            attendanceId: 'att-1',
+            customerCareCoef: 0.1,
+            tuitionFee,
+            commission,
+          }),
+        ]);
+      },
+    );
+
+    it('24/12: staff mang role admin mở được màn CSKH của nhân sự khác', async () => {
+      mockViewer('viewer-staff', [StaffRole.admin]);
+
+      await expect(
+        service.getStudentsByStaffId(
+          'viewer-user',
+          UserRole.staff,
+          'staff-1',
+          {},
+        ),
+      ).resolves.toBeDefined();
     });
   });
 

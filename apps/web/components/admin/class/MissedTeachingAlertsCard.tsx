@@ -14,6 +14,7 @@ import { DateInput } from "@/components/ui/DateInput";
 import { TimeInput } from "@/components/ui/TimeInput";
 import ClassCard from "./ClassCard";
 import { formatVnDate } from "@/lib/formatters";
+import { isUnassignedSlotAlert } from "@/lib/missed-teaching-alert.helpers";
 
 const MISSED_ALERT_SCROLL_THRESHOLD = 4;
 /** ~4 collapsed accordion rows (header + gap). */
@@ -73,6 +74,14 @@ function createDefaultDraft(alert: MissedTeachingAlert): AlertDraft {
 }
 
 export function AlertStatusBadge({ alert }: { alert: MissedTeachingAlert }) {
+  if (isUnassignedSlotAlert(alert)) {
+    return (
+      <span className="rounded-full border border-border-default bg-bg-secondary px-2 py-0.5 text-[11px] font-semibold text-text-secondary">
+        Cần gán gia sư
+      </span>
+    );
+  }
+
   if (alert.status === "explained_pending_makeup") {
     return (
       <span className="rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-[11px] font-semibold text-warning">
@@ -140,6 +149,8 @@ export default function MissedTeachingAlertsCard({
   };
 
   const handleSaveExplanation = async (alert: MissedTeachingAlert) => {
+    const teacherId = alert.teacherId;
+    if (isUnassignedSlotAlert(alert) || !teacherId) return;
     const draft = drafts[alert.id] ?? createDefaultDraft(alert);
     const reason = draft.reason.trim();
     if (!reason) {
@@ -165,7 +176,7 @@ export default function MissedTeachingAlertsCard({
         await saveExplanationFn(alert.classId, {
           scheduleEntryId: alert.scheduleEntryId,
           originalDate: alert.originalDate,
-          teacherId: alert.teacherId,
+          teacherId,
           reason,
         });
         toast.success("Đã lưu giải trình.");
@@ -182,6 +193,8 @@ export default function MissedTeachingAlertsCard({
   };
 
   const handleCreateMakeup = async (alert: MissedTeachingAlert) => {
+    const teacherId = alert.teacherId;
+    if (isUnassignedSlotAlert(alert) || !teacherId) return;
     if (!createMakeupFn) {
       toast.error("Không có quyền tạo buổi bù.");
       return;
@@ -197,7 +210,7 @@ export default function MissedTeachingAlertsCard({
     setSubmittingAction(actionKey);
     try {
       await createMakeupFn(alert.classId, {
-        teacherId: alert.teacherId,
+        teacherId,
         date: draft.date,
         startTime: draft.startTime,
         endTime: draft.endTime,
@@ -234,6 +247,7 @@ export default function MissedTeachingAlertsCard({
           const draft = drafts[alert.id] ?? createDefaultDraft(alert);
           const isExpanded = expandedAlertId === alert.id;
           const isExplained = alert.status === "explained_pending_makeup";
+          const isUnassigned = isUnassignedSlotAlert(alert);
           const canEditExplanation =
             !isExplained || (alert.explanation?.canEdit ?? false);
           const classLabel = getClassHref ? (
@@ -263,7 +277,11 @@ export default function MissedTeachingAlertsCard({
                   <div className="flex flex-wrap items-center gap-2 text-sm text-text-primary">
                     {classLabel}
                     <span className="text-text-muted">·</span>
-                    <span>{alert.teacherName ?? "Chưa rõ gia sư"}</span>
+                    <span>
+                      {isUnassigned
+                        ? "Chưa có gia sư"
+                        : (alert.teacherName ?? "Chưa rõ gia sư")}
+                    </span>
                     <AlertStatusBadge alert={alert} />
                   </div>
                   <div className="text-xs text-text-secondary">
@@ -277,7 +295,13 @@ export default function MissedTeachingAlertsCard({
 
               {isExpanded ? (
                 <div className="border-t border-warning/20 px-3 py-3">
-                  {canCreateMakeup ? (
+                  {isUnassigned ? (
+                    <p className="text-sm text-text-secondary">
+                      Khung giờ này chưa có gia sư nên chưa giải trình vắng hay
+                      xếp lịch bù được. Gán gia sư cho khung giờ ở «Lịch học»
+                      của lớp.
+                    </p>
+                  ) : canCreateMakeup ? (
                     <div className="grid gap-3 lg:grid-cols-2">
                       <div className="space-y-2">
                         <p className="text-xs font-medium text-text-secondary">Lý do giải trình</p>

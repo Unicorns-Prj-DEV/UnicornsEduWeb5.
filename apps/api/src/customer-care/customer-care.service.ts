@@ -174,9 +174,15 @@ export class CustomerCareService {
       );
     }
 
+    // Staff mang role admin = Admin đầy đủ (ADR staff-role-union): trước đây chỉ
+    // xét `role_type` nên staff-admin bị 403 ở mọi màn CSKH, kể cả bulk payment
+    // dù `canUpdateCommissionPaymentStatus` đã cho qua.
+    // Chốt 24/12/2026: Kế toán thu đối soát theo học sinh/ví, không theo nhân sự
+    // CSKH → không còn xem màn CSKH (học sinh, tổng hợp, lịch sử nạp, hoa hồng
+    // của một CSKH). Kế toán thu vẫn xem hồ sơ + lịch sử ví học sinh ở màn học sinh.
     if (
-      hasSaleCsHeadAccess(staff.roles) ||
-      staff.roles.includes(StaffRole.accountant_income)
+      staff.roles.includes(StaffRole.admin) ||
+      hasSaleCsHeadAccess(staff.roles)
     ) {
       return requestedStaffId;
     }
@@ -190,7 +196,9 @@ export class CustomerCareService {
 
     if (!staff.roles.includes(StaffRole.customer_care)) {
       throw new ForbiddenException(
-        'Màn CSKH chỉ mở cho admin, Trưởng phòng Sale & CSKH, kế toán, hoặc staff có role customer_care.',
+        staff.roles.includes(StaffRole.accountant_income)
+          ? 'Kế toán thu đối soát theo học sinh/ví, không xem màn CSKH của nhân sự.'
+          : 'Màn CSKH chỉ mở cho admin, Trưởng phòng Sale & CSKH, kế toán chi (màn hoa hồng), hoặc staff có role customer_care.',
       );
     }
 
@@ -681,8 +689,9 @@ export class CustomerCareService {
 
   /**
    * #270: tiền hoa hồng là thu nhập cá nhân → chỉ Admin, Kế toán chi và chính
-   * CSKH đó thấy số tiền. Trưởng phòng Sale & CSKH, Kế toán thu vẫn mở màn
-   * nhưng số tiền là `null` (vẫn thấy % hoa hồng, trạng thái thanh toán).
+   * CSKH đó thấy số tiền. Trưởng phòng Sale & CSKH vẫn mở màn nhưng số tiền
+   * là `null` (vẫn thấy % hoa hồng, trạng thái thanh toán). Kế toán thu không
+   * mở màn CSKH (chốt 24/12/2026).
    */
   private async canViewCommissionAmounts(
     userId: string,
@@ -694,6 +703,32 @@ export class CustomerCareService {
       roleType,
     });
     return computeStaffSensitiveView(actor, staffId).income;
+  }
+
+  /**
+   * Hoa hồng từng buổi (24/12/2026, CONTEXT «Hoa hồng CSKH»):
+   * - `amounts` (số tiền hoa hồng): Admin, Kế toán chi, chính CSKH đó (#270).
+   * - `tuition` (học phí tính hoa hồng): Admin, Trưởng phòng Sale & CSKH, chính
+   *   CSKH đó. Kế toán chi chỉ thấy hệ số CSKH + tiền hoa hồng, không thấy học
+   *   phí của học sinh. Roles hợp theo chức năng (Kế toán chi kiêm Trưởng phòng
+   *   → thấy cả hai).
+   */
+  private async resolveSessionCommissionView(
+    userId: string,
+    roleType: UserRole,
+    staffId: string,
+  ): Promise<{ amounts: boolean; tuition: boolean }> {
+    const actor = await resolveStaffPolicyActor(this.prisma, {
+      userId,
+      roleType,
+    });
+    return {
+      amounts: computeStaffSensitiveView(actor, staffId).income,
+      tuition:
+        actor.isAdmin ||
+        hasSaleCsHeadAccess(actor.roles) ||
+        actor.staffId === staffId,
+    };
   }
 
   private async loadCommissionsByStaffId(
@@ -927,11 +962,12 @@ export class CustomerCareService {
       staffId,
       { allowIncomeViewers: true },
     );
-    const canViewAmounts = await this.canViewCommissionAmounts(
-      userId,
-      roleType,
-      accessibleStaffId,
-    );
+    const { amounts: canViewAmounts, tuition: canViewTuition } =
+      await this.resolveSessionCommissionView(
+        userId,
+        roleType,
+        accessibleStaffId,
+      );
 
     const staff = await this.prisma.staffInfo.findUnique({
       where: { id: accessibleStaffId },
@@ -979,9 +1015,11 @@ export class CustomerCareService {
           sessionId: attendance.session.id,
           date: attendance.session.date.toISOString(),
           className: attendance.session.class?.name ?? null,
-          tuitionFee: tuition,
+          tuitionFee: canViewTuition ? tuition : null,
           customerCareCoef: coef,
-          commission,
+          // Che như nhánh không month: số tiền hoa hồng chỉ Admin, Kế toán chi
+          // và chính CSKH đó thấy (web luôn gửi `month` → trước đây lộ số tiền).
+          commission: canViewAmounts ? commission : null,
           paymentStatus:
             attendance.customerCarePaymentStatus ?? PaymentStatus.pending,
         };
@@ -1057,7 +1095,7 @@ export class CustomerCareService {
         sessionId: attendance.session.id,
         date: attendance.session.date.toISOString(),
         className: attendance.session.class?.name ?? null,
-        tuitionFee: tuition,
+        tuitionFee: canViewTuition ? tuition : null,
         customerCareCoef: coef,
         commission: canViewAmounts ? commission : null,
         paymentStatus:

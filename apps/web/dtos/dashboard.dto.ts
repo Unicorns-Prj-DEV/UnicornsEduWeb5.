@@ -306,6 +306,8 @@ export interface StaffDashboardClassItem {
   studentCount: number;
   scheduleCount: number;
   surveyCount: number;
+  /** Gia sư đã nghỉ dạy lớp này — lớp chỉ xem read-only. */
+  isFormerTeacher?: boolean;
 }
 
 export interface StaffDashboardClassAlertItem {

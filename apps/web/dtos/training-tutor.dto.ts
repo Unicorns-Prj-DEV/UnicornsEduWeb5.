@@ -15,6 +15,11 @@ export interface TrainingTutorSummary {
   university: string | null;
   highSchool: string | null;
   achievementCount: number;
+  /**
+   * Backend tính (24/12/2026): Admin trừ chính mình; Trưởng ban Đào tạo chỉ cấp
+   * dưới; Ban Đào Tạo thường trừ chính mình, Admin và người mang role trưởng.
+   */
+  canEditAchievements: boolean;
   /** Chỉ có khi người xem là Trưởng ban Đào tạo (#278). */
   management?: TrainingHeadTutorManagement;
 }

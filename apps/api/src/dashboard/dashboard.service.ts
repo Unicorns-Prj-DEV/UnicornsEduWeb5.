@@ -110,6 +110,7 @@ import {
   SQL_TEACHER_SESSION_OPERATING_GROUP_BY,
 } from '../common/teacher-session-allowance-sql.util';
 import { SurveyRoundService } from '../class/survey-round.service';
+import { resolveClassTeacherStanding } from '../class/standing-teacher-filter';
 import {
   FIRST_SESSION_SELECT,
   isSurveyRequiredFor,
@@ -2789,7 +2790,9 @@ export class DashboardService {
             sessions: FIRST_SESSION_SELECT,
             teachers: {
               where: { teacherId: staffId },
-              select: { createdAt: true },
+              // status: phân biệt gia sư đang dạy và gia sư đã nghỉ dạy lớp
+              // (row inactive) — lớp đã nghỉ chỉ hiển thị read-only.
+              select: { createdAt: true, status: true },
             },
             _count: {
               select: {
@@ -2899,6 +2902,8 @@ export class DashboardService {
         .map((r) => `${r.classId}::${r.surveyId}`),
     );
 
+    // Danh sách "Lớp đang chạy" giữ cả lớp gia sư đã nghỉ dạy (row any) để họ
+    // vẫn vào xem read-only; lớp đang dạy xếp trước, lớp đã nghỉ xếp sau.
     const classItems: StaffDashboardClassItemDto[] = assignedClasses
       .map((item) => ({
         id: item.id,
@@ -2906,11 +2911,20 @@ export class DashboardService {
         studentCount: item._count.students,
         scheduleCount: item._count.scheduleEntries,
         surveyCount: item._count.surveys,
+        isFormerTeacher:
+          resolveClassTeacherStanding(item.teachers[0]) === 'former',
       }))
-      .sort((left, right) => left.name.localeCompare(right.name));
+      .sort(
+        (left, right) =>
+          Number(left.isFormerTeacher) - Number(right.isFormerTeacher) ||
+          left.name.localeCompare(right.name),
+      );
 
+    // Cảnh báo thiếu lịch / khảo sát chỉ áp dụng lớp còn dạy (active): gia sư
+    // đã nghỉ không còn quyền điền lịch hay báo cáo khảo sát của lớp.
     const missingScheduleOrSurvey: StaffDashboardClassAlertItemDto[] =
       classItems
+        .filter((item) => !item.isFormerTeacher)
         .map((item): StaffDashboardClassAlertItemDto | null => {
           const latestClassSurveyTestNumber =
             latestSurveyByClassId.get(item.id) ?? null;

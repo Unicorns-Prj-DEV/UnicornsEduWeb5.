@@ -5,6 +5,10 @@ import type { FullProfileDto } from "@/dtos/profile.dto";
 import { canPublishNotifications } from "@/lib/notification-publisher-access";
 import { isMissingRequiredStaffAchievement } from "@/lib/staff-achievement-requirement";
 import { resolveStaffLessonWorkspace } from "@/lib/staff-lesson-workspace";
+import {
+  STAFF_SELF_READ_ONLY_HOME,
+  isStaffSelfReadOnly,
+} from "@/lib/staff-self-read-only";
 
 type StaffShellProfile = FullProfileDto | UserInfoDto | null | undefined;
 
@@ -64,6 +68,8 @@ export type StaffShellAccessContext = {
   staffProfileComplete: boolean;
   canBypassStaffProfileRequirement: boolean;
   isStaffOrAdmin: boolean;
+  /** Nhân sự ngừng hoạt động: chỉ `/staff/profile`, không role nào (24/12/2026). */
+  isSelfReadOnly: boolean;
   shouldRedirectToUserProfile: boolean;
   isAdmin: boolean;
   isTeacher: boolean;
@@ -176,7 +182,9 @@ function resolveStaffShellContext(
   profile: StaffShellProfile,
 ): StaffShellAccessContext {
   const roleType = profile?.roleType;
-  const staffRoles = getStaffRoles(profile);
+  // Ngừng hoạt động: mất mọi quyền theo role — coi như không có staff role.
+  const isSelfReadOnly = isStaffSelfReadOnly(profile);
+  const staffRoles = isSelfReadOnly ? [] : getStaffRoles(profile);
   const hasStaffProfile = hasLinkedStaffProfile(profile);
   const staffProfileComplete = hasCompletedStaffProfile(profile);
   const effectiveRoleTypes =
@@ -197,9 +205,7 @@ function resolveStaffShellContext(
   const isTrainingRole = staffRoles.includes("training");
   const isTrainingHead = staffRoles.includes("training_head");
   const isAssistant = hasSaleCsHeadAccess(staffRoles);
-  const isAccountantIncome =
-    staffRoles.includes("accountant_income") ||
-    staffRoles.includes("accountant");
+  const isAccountantIncome = staffRoles.includes("accountant_income");
   const isAccountantExpense = staffRoles.includes("accountant_expense");
   const isAccountant = isAccountantIncome || isAccountantExpense;
   const isCommunication = staffRoles.includes("communication");
@@ -213,8 +219,13 @@ function resolveStaffShellContext(
     staffProfileComplete,
     canBypassStaffProfileRequirement: isAdmin,
     isStaffOrAdmin,
+    isSelfReadOnly,
+    // Ngừng hoạt động không bị ép hoàn thiện hồ sơ / đồng ý xử lý dữ liệu.
     shouldRedirectToUserProfile:
-      isStaffOrAdmin && !isAdmin && (!hasStaffProfile || !staffProfileComplete),
+      !isSelfReadOnly &&
+      isStaffOrAdmin &&
+      !isAdmin &&
+      (!hasStaffProfile || !staffProfileComplete),
     isAdmin,
     isTeacher,
     isCustomerCare,
@@ -368,6 +379,19 @@ export function resolveStaffShellRouteAccess(
 ): StaffShellRouteAccess {
   const context = resolveStaffShellContext(profile);
   const flags = resolveStaffShellRouteFlags(pathname);
+
+  // 24/12/2026: chỉ trang Cá nhân (hồ sơ, thu nhập, khoản chưa nhận, lịch sử
+  // thanh toán, buổi đã dạy) — mọi route khác của Trang nhân sự về đó.
+  if (context.isSelfReadOnly) {
+    const isAllowed = flags.isProfileRoute;
+    return {
+      isAllowed,
+      redirectHref: isAllowed ? null : STAFF_SELF_READ_ONLY_HOME,
+      context,
+      flags,
+    };
+  }
+
   const lessonWorkspace = resolveStaffLessonWorkspace(profile);
 
   const {
@@ -476,10 +500,10 @@ export function resolveStaffShellRouteAccess(
                                   (hasStaffWorkspaceAccess &&
                                     isStaffOrAdmin &&
                                     isTraining) ||
-                                  // 14/11: Trưởng ban Chuyên môn chỉ vào trang
-                                  // danh sách để tạo nhân sự, không xem hồ sơ.
-                                  (!flags.isStaffDetailRoute &&
-                                    hasStaffWorkspaceAccess &&
+                                  // 12/2026 (mục 26): Trưởng ban Chuyên môn vào
+                                  // danh sách cấp dưới + hồ sơ (Sản phẩm) từng
+                                  // người; backend trả 404 ngoài cấp dưới.
+                                  (hasStaffWorkspaceAccess &&
                                     isStaffOrAdmin &&
                                     lessonWorkspace.isLessonPlanHead)
                                 : flags.isAssistantAdminLikeRoute

@@ -10,6 +10,7 @@ import { Prisma } from '../../generated/client';
 import {
   AttemptScoring,
   AttemptStatus,
+  LessonKind,
   QuestionSlot,
   QuestionType,
   StudentClassStatus,
@@ -31,6 +32,10 @@ import type {
   StaffAttemptDetailDto,
   StaffStudentAttemptsDto,
 } from 'src/dtos/attempt.dto';
+import type {
+  StudentGradebookDto,
+  StudentGradebookRowDto,
+} from 'src/dtos/student-gradebook.dto';
 import {
   ATTEMPT_TOTAL_POINTS,
   customLessonPoints,
@@ -763,6 +768,113 @@ export class AttemptService {
           gradable: this.isGradable(a, latest),
         }))
         .reverse(),
+    };
+  }
+
+  /**
+   * Bảng điểm học sinh (CONTEXT.md): điểm đang tính của từng lần giao luyện tập
+   * ở các lớp học sinh đang / đã học. Chỉ đọc — không kèm bài làm. Quyền xem do
+   * caller kiểm (`assertCanViewStudentGradebook`).
+   * - Lớp đang học: mọi lần giao đang hiện + lần giao học sinh đã làm (kể cả đã ẩn).
+   * - Lớp đã rời: chỉ lần giao học sinh đã làm.
+   * - Bỏ lần giao đã gỡ khỏi lớp và tiết đã lưu trữ (biến mất ở mọi phía).
+   * Điểm = lượt đã chấm xong có giờ nộp muộn nhất (như Kết quả lần giao); lượt
+   * mới nhất còn tự luận chưa chấm → trạng thái «chờ chấm».
+   */
+  async getStudentGradebook(studentId: string): Promise<StudentGradebookDto> {
+    const student = await this.prisma.studentInfo.findUnique({
+      where: { id: studentId },
+      select: { id: true, fullName: true },
+    });
+    if (!student) throw new NotFoundException('Student not found');
+
+    const [memberships, attempts] = await Promise.all([
+      this.prisma.studentClass.findMany({
+        where: { studentId },
+        select: { classId: true, status: true },
+      }),
+      this.prisma.attempt.findMany({
+        where: { studentId },
+        include: {
+          answers: {
+            select: { type: true, pointsPossible: true, pointsAwarded: true },
+          },
+        },
+        orderBy: { startedAt: 'asc' },
+      }),
+    ]);
+
+    const activeClassIds = new Set(
+      memberships
+        .filter((m) => m.status === StudentClassStatus.active)
+        .map((m) => m.classId),
+    );
+    const attemptsByItem = new Map<string, typeof attempts>();
+    for (const attempt of attempts) {
+      const list = attemptsByItem.get(attempt.assignmentId) ?? [];
+      list.push(attempt);
+      attemptsByItem.set(attempt.assignmentId, list);
+    }
+
+    const items = await this.prisma.classContentItem.findMany({
+      where: {
+        removedAt: null,
+        lesson: { is: { kind: LessonKind.practice, archivedAt: null } },
+        OR: [
+          { classId: { in: [...activeClassIds] }, hiddenAt: null },
+          { id: { in: [...attemptsByItem.keys()] } },
+        ],
+      },
+      select: {
+        id: true,
+        classId: true,
+        sortOrder: true,
+        openAt: true,
+        closeAt: true,
+        class: { select: { name: true } },
+        lesson: { select: { title: true } },
+      },
+    });
+
+    const rows = items.map((item) => {
+      const all = attemptsByItem.get(item.id) ?? [];
+      const closed = all.filter((a) => a.status !== AttemptStatus.in_progress);
+      const latestClosed = closed.at(-1) ?? null;
+      const scored = this.latestScoredAttempt(closed);
+      const totals = scored ? this.attemptTotals(scored) : null;
+      const row: StudentGradebookRowDto = {
+        classId: item.classId,
+        className: item.class.name,
+        assignmentId: item.id,
+        title: item.lesson?.title ?? '',
+        openAt: item.openAt,
+        closeAt: item.closeAt,
+        inClass: activeClassIds.has(item.classId),
+        scoring: (scored ?? all.at(-1))?.scoring ?? this.currentScoring(),
+        score: totals?.score ?? null,
+        scoreMax: totals?.scoreMax ?? null,
+        scoredAt: scored ? (scored.submittedAt ?? scored.startedAt) : null,
+        attemptCount: closed.length,
+        status: this.studentRowStatus(all, latestClosed, scored),
+      };
+      return { row, sortOrder: item.sortOrder };
+    });
+
+    // Lớp đang học trước, rồi theo tên lớp; trong lớp theo thứ tự nội dung.
+    rows.sort((a, b) => {
+      if (a.row.inClass !== b.row.inClass) return a.row.inClass ? -1 : 1;
+      const byClass = a.row.className.localeCompare(b.row.className, 'vi');
+      if (byClass !== 0) return byClass;
+      if (a.row.classId !== b.row.classId) {
+        return a.row.classId.localeCompare(b.row.classId);
+      }
+      return a.sortOrder - b.sortOrder;
+    });
+
+    return {
+      studentId: student.id,
+      studentName: student.fullName,
+      rows: rows.map((r) => r.row),
     };
   }
 

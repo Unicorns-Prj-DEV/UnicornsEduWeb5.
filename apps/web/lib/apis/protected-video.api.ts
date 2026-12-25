@@ -3,7 +3,9 @@ import type {
   ProtectedVideoPlaybackDto,
   ProtectedVideoSource,
   ProtectedVideoStatusDto,
+  ProtectedVideoSyncSource,
 } from "@/dtos/protected-video.dto";
+import { protectedVideoSyncParams } from "@/lib/protected-video-sync";
 
 const enc = encodeURIComponent;
 
@@ -23,23 +25,28 @@ export async function getProtectedVideoPlayback(
   return data;
 }
 
-/** Trạng thái Đồng bộ video của link YouTube; null nếu không phải link YouTube. */
+/**
+ * Trạng thái Đồng bộ video của link đang lưu ở tiết / buổi `source`; null nếu không
+ * phải link YouTube. 403/404 khi người xem không lưu được link ở đó (24/12/2026).
+ */
 export async function getProtectedVideoStatus(
   url: string,
+  source: ProtectedVideoSyncSource,
 ): Promise<ProtectedVideoStatusDto | null> {
   const { data } = await api.get<ProtectedVideoStatusDto | null>(
     "/protected-videos/status",
-    { params: { url } },
+    { params: protectedVideoSyncParams(url, source) },
   );
   return data || null;
 }
 
 export async function retryProtectedVideo(
   url: string,
+  source: ProtectedVideoSyncSource,
 ): Promise<ProtectedVideoStatusDto | null> {
   const { data } = await api.post<ProtectedVideoStatusDto | null>(
     "/protected-videos/retry",
-    { url },
+    protectedVideoSyncParams(url, source),
   );
   return data || null;
 }
