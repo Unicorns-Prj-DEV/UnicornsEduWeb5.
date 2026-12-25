@@ -863,6 +863,10 @@ describe('LessonService', () => {
 
   it('returns lesson output stats for one staff in the recent window', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-03-23T10:00:00.000Z'));
+    // Cửa sổ 30 ngày tính theo nửa đêm giờ máy (service dùng setHours), nên mốc
+    // mong đợi cũng dựng theo giờ máy — chạy đúng cả local (UTC+7) lẫn CI (UTC).
+    const windowEnd = new Date(2026, 2, 24);
+    const windowStart = new Date(2026, 1, 22);
 
     try {
       mockPrisma.staffInfo.findUnique.mockResolvedValue({
@@ -967,8 +971,8 @@ describe('LessonService', () => {
         where: {
           staffId: 'staff-owner',
           date: {
-            gte: new Date('2026-02-21T17:00:00.000Z'),
-            lt: new Date('2026-03-23T17:00:00.000Z'),
+            gte: windowStart,
+            lt: windowEnd,
           },
         },
       });
@@ -976,8 +980,8 @@ describe('LessonService', () => {
         where: {
           staffId: 'staff-owner',
           date: {
-            gte: new Date('2026-02-21T17:00:00.000Z'),
-            lt: new Date('2026-03-23T17:00:00.000Z'),
+            gte: windowStart,
+            lt: windowEnd,
           },
         },
         orderBy: [
@@ -1003,8 +1007,8 @@ describe('LessonService', () => {
         where: {
           staffId: 'staff-owner',
           date: {
-            gte: new Date('2026-02-21T17:00:00.000Z'),
-            lt: new Date('2026-03-23T17:00:00.000Z'),
+            gte: windowStart,
+            lt: windowEnd,
           },
           paymentStatus: PaymentStatus.pending,
         },
