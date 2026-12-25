@@ -1,3 +1,4 @@
+import { EntranceTestService } from 'src/entrance-test/entrance-test.service';
 import { lockOneTimeStudentPackages } from 'src/common/one-time-package-lock';
 import { hasSaleCsHeadAccess } from 'src/common/sale-cs-head-access';
 import { assertNotEditingOwnCompensation } from 'src/common/staff-role-policy';
@@ -144,6 +145,8 @@ export class UserService {
     private readonly studentAccessSync?: StudentAccessSyncService,
     @Optional()
     private readonly moodleStudentSync?: MoodleStudentSyncService,
+    @Optional()
+    private readonly entranceTest?: EntranceTestService,
   ) {}
 
   private buildAvatarStoragePath(userId: string) {
@@ -902,6 +905,10 @@ export class UserService {
               studentId: student.id,
             })),
           );
+          // ENG: hồ sơ mới ở giai đoạn test tự vào Lớp test đầu vào.
+          if (!createdUser.studentInfo) {
+            await this.entranceTest?.enrollNewStudents(tx, [student.id]);
+          }
           // Cấp quyền đối tác (UNIOJ / Moodle) theo giai đoạn + lớp vừa xếp (outbox, cron gửi).
           await this.studentAccessSync?.enqueueAccessSync(tx, [student.id]);
 
@@ -1470,6 +1477,8 @@ export class UserService {
                 userId: data.id,
               },
             });
+            // ENG: hồ sơ mới (mặc định giai đoạn test) tự vào Lớp test đầu vào.
+            await this.entranceTest?.enrollNewStudents(tx, [createdStudent.id]);
 
             if (auditActor) {
               const afterStudentValue = await this.getStudentAuditSnapshot(

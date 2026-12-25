@@ -323,6 +323,15 @@ export class UpdateClassBasicInfoDto extends PartialType(
     message: 'content_access_expires_at must be in YYYY-MM-DD format',
   })
   content_access_expires_at?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Lớp test đầu vào (chỉ instance ENG, chỉ Admin). Toàn instance tối đa một lớp; học sinh mới ở giai đoạn test tự vào lớp này.',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  is_entrance_test?: boolean;
 }
 
 /**

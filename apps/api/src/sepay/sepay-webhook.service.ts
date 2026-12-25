@@ -1,9 +1,11 @@
 import {
   Injectable,
   Logger,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHash } from 'crypto';
+import { EntranceTestService } from 'src/entrance-test/entrance-test.service';
 import { MailService } from 'src/mail/mail.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { SePayWebhookDto } from './sepay-webhook.dto';
@@ -117,6 +119,8 @@ export class SePayWebhookService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
+    @Optional()
+    private readonly entranceTest?: EntranceTestService,
   ) {}
 
   async reconcile(
@@ -243,6 +247,11 @@ export class SePayWebhookService {
           where: { id: student.id },
           data: { accountBalance: { increment: payload.transferAmount } },
         });
+        // Nạp ví QR dương → học sinh test / học thử tự lên Học chính thức.
+        await this.entranceTest?.promoteOnWalletTopup(transactionClient, {
+          studentId: student.id,
+          amount: payload.transferAmount,
+        });
 
         const completedOrder = await txClient.studentWalletSepayOrder.update({
           where: { orderCode },
@@ -322,6 +331,11 @@ export class SePayWebhookService {
       await txClient.studentInfo.update({
         where: { id: currentOrder.studentId },
         data: { accountBalance: { increment: payload.transferAmount } },
+      });
+      // Nạp ví QR dương → học sinh test / học thử tự lên Học chính thức.
+      await this.entranceTest?.promoteOnWalletTopup(transactionClient, {
+        studentId: currentOrder.studentId,
+        amount: payload.transferAmount,
       });
 
       const completedOrder = await txClient.studentWalletSepayOrder.update({

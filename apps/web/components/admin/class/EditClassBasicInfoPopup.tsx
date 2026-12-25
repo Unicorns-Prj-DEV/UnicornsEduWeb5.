@@ -11,6 +11,7 @@ import {
   ResponsiveDialogBody,
 } from "@/components/ui/ResponsiveDialog";
 import { Switch } from "@/components/ui/switch";
+import { useAppConfig } from "@/lib/hooks/useAppConfig";
 import { MoneyInput } from "@/components/ui/MoneyInput";
 import type {
   ClassDetail,
@@ -98,6 +99,8 @@ function basicInfoFieldsChanged(
     classDetail.courseId !== next.course_id ||
     (classDetail.maxStudents ?? undefined) !== next.max_students ||
     (classDetail.noAttendance ?? false) !== (next.no_attendance ?? false) ||
+    (next.is_entrance_test !== undefined &&
+      (classDetail.isEntranceTest ?? false) !== next.is_entrance_test) ||
     (classDetail.allowancePerSessionPerStudent ?? undefined) !==
       next.allowance_per_session_per_student ||
     (classDetail.maxAllowancePerSession ?? undefined) !== next.max_allowance_per_session ||
@@ -185,6 +188,10 @@ function EditClassBasicInfoDialog({
     moneyInputInitialFromNumber(classDetail.scaleAmount),
   );
   const [noAttendance, setNoAttendance] = useState(classDetail.noAttendance ?? false);
+  const { data: appConfig } = useAppConfig();
+  // Lớp test đầu vào: chỉ Admin, chỉ instance ENG (backend 403/400 ngoài phạm vi đó).
+  const showEntranceTestToggle = !headsMode && appConfig?.profile === "eng";
+  const [isEntranceTest, setIsEntranceTest] = useState(classDetail.isEntranceTest ?? false);
 
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [endConfirmOpen, setEndConfirmOpen] = useState(false);
@@ -239,6 +246,7 @@ function EditClassBasicInfoDialog({
       course_id: courseId,
       max_students: maxStudents,
       no_attendance: noAttendance,
+      ...(showEntranceTestToggle ? { is_entrance_test: isEntranceTest } : {}),
       allowance_per_session_per_student: toPerSessionAmountForApi({
         mode: pricingMode,
         displayedAmount: parseOptionalMoneyInt(allowancePerSessionInput),
@@ -453,6 +461,7 @@ function EditClassBasicInfoDialog({
     status !== classDetail.status ||
     pricingMode !== (classDetail.pricingMode ?? "per_session") ||
     noAttendance !== (classDetail.noAttendance ?? false) ||
+    (showEntranceTestToggle && isEntranceTest !== (classDetail.isEntranceTest ?? false)) ||
     allowancePerSessionInput !== initialRateInputs.allowance ||
     maxAllowancePerSessionInput !== initialRateInputs.maxAllowance ||
     scaleAmountInput !== initialRateInputs.scale ||
@@ -551,6 +560,23 @@ function EditClassBasicInfoDialog({
                     </div>
                   </div>
                 )}
+                {showEntranceTestToggle ? (
+                  <div className="flex flex-col gap-1 text-sm md:col-span-2">
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-border-default bg-bg-surface px-3 py-2">
+                      <div className="flex flex-col">
+                        <span className="font-medium text-text-primary">Lớp test đầu vào</span>
+                        <span className="text-xs text-text-muted">
+                          Học sinh mới (giai đoạn test) tự vào lớp này; lên học thử/chính thức thì tự rời lớp. Mỗi instance chỉ một lớp.
+                        </span>
+                      </div>
+                      <Switch
+                        checked={isEntranceTest}
+                        onCheckedChange={setIsEntranceTest}
+                        aria-label="Lớp test đầu vào"
+                      />
+                    </div>
+                  </div>
+                ) : null}
                 <label className="flex flex-col gap-1 text-sm text-text-secondary">
                   <span>Sĩ số tối đa</span>
                   <input

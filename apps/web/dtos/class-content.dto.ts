@@ -15,6 +15,8 @@ export interface ClassContentItemDto {
   durationMinutes: number | null;
   /** Đảo câu + đảo phương án mỗi lượt làm. */
   shuffleQuestions: boolean;
+  /** Năm sinh áp dụng (Lớp test đầu vào); rỗng = mọi học sinh. */
+  targetBirthYears: number[];
   isOpen: boolean;
   hiddenAt: string | null;
   hiddenByStaffId: string | null;
@@ -50,6 +52,8 @@ export interface ClassContentScheduleUpdatePayload {
   /** ISO 8601. Bỏ qua = giữ hạn hiện tại; null = không có hạn. */
   closeAt?: string | null;
   shuffleQuestions?: boolean;
+  /** Chỉ Lớp test đầu vào. Bỏ qua = giữ nguyên; [] = mọi học sinh. */
+  targetBirthYears?: number[];
 }
 
 /**

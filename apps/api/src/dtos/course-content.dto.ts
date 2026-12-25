@@ -304,6 +304,21 @@ export class ClassContentScheduleUpdateDto {
   @IsOptional()
   @IsBoolean()
   shuffleQuestions?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Năm sinh áp dụng (chỉ Lớp test đầu vào): học sinh có năm sinh ngoài tập này không thấy lần giao. Mảng rỗng = mọi học sinh; học sinh chưa có năm sinh thấy mọi lần giao. Bỏ qua = giữ nguyên.',
+    type: [Number],
+    example: [2012],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ArrayUnique()
+  @IsInt({ each: true })
+  @Min(1950, { each: true })
+  @Max(2100, { each: true })
+  targetBirthYears?: number[];
 }
 
 export interface ClassContentItemResponseDto {
@@ -324,6 +339,8 @@ export interface ClassContentItemResponseDto {
   durationMinutes: number | null;
   /** Đảo câu + đảo phương án mỗi lượt làm. */
   shuffleQuestions: boolean;
+  /** Năm sinh áp dụng (Lớp test đầu vào); rỗng = mọi học sinh. */
+  targetBirthYears: number[];
   isOpen: boolean;
   hiddenAt: Date | string | null;
   hiddenByStaffId: string | null;

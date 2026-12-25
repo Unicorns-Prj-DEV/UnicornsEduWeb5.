@@ -13,9 +13,16 @@ import type {
   SubmitQuizAnswerPayload,
 } from "@/dtos/course-content.dto";
 import type { TheoryLessonViewDto } from "@/dtos/class-theory-progress.dto";
+import type { MyEntranceTestDto } from "@/dtos/entrance-test.dto";
 
 export async function getMyClasses(): Promise<StudentClassCardItem[]> {
   const { data } = await api.get("/users/me/student-classes");
+  return data;
+}
+
+/** Link test đầu vào: lớp test đầu vào của học sinh đang đăng nhập (hoặc null). */
+export async function getMyEntranceTest(): Promise<MyEntranceTestDto> {
+  const { data } = await api.get("/users/me/entrance-test");
   return data;
 }
 

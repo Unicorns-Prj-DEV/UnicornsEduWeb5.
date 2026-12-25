@@ -1,3 +1,4 @@
+import { loadLmsProfile } from 'src/lms-profile/lms-profile';
 import {
   BadRequestException,
   ConflictException,
@@ -2368,6 +2369,31 @@ export class ClassService {
   }
 
   /** **Thông tin lớp** + lương gia sư mặc định của lớp (không học phí, #272). */
+
+  /**
+   * Lớp test đầu vào: chỉ instance ENG; toàn instance tối đa một lớp (partial
+   * unique index chặn thêm ở DB khi hai request chạy song song).
+   */
+  private async assertEntranceTestFlagAllowed(
+    classId: string,
+    next: boolean,
+  ): Promise<void> {
+    if (!next) return;
+    if (loadLmsProfile(process.env).profile !== 'eng') {
+      throw new BadRequestException(
+        'Lớp test đầu vào chỉ có trên instance ENG.',
+      );
+    }
+    const other = await this.prisma.class.findFirst({
+      where: { isEntranceTest: true, id: { not: classId } },
+      select: { name: true },
+    });
+    if (other) {
+      throw new BadRequestException(
+        `Lớp «${other.name}» đang là Lớp test đầu vào. Bỏ dấu lớp đó trước.`,
+      );
+    }
+  }
   async updateClassBasicInfo(
     id: string,
     dto: UpdateClassBasicInfoDto,
@@ -2466,6 +2492,10 @@ export class ClassService {
       data.contentAccessExpiresAt = dto.content_access_expires_at
         ? new Date(`${dto.content_access_expires_at}T00:00:00.000Z`)
         : null;
+    }
+    if (dto.is_entrance_test !== undefined) {
+      await this.assertEntranceTestFlagAllowed(id, dto.is_entrance_test);
+      data.isEntranceTest = dto.is_entrance_test;
     }
 
     return this.prisma.$transaction(async (tx) => {

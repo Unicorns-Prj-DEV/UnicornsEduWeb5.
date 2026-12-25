@@ -151,7 +151,8 @@ export default function CreateCustomerCareStudentPopup({
     partnerAccounts.isDirty;
   // Instance IT: giai đoạn học quyết định quyền UNIOJ (lớp Test / role unistudent).
   const { data: appConfig } = useAppConfig();
-  const showLearningStage = appConfig?.profile === "it";
+  // Giai đoạn học có trên mọi instance; hồ sơ mới mặc định Học sinh test.
+  const showLearningStage = true;
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -303,9 +304,15 @@ export default function CreateCustomerCareStudentPopup({
                       buttonClassName="min-h-11 rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
                       menuClassName="rounded-2xl border border-border-default bg-bg-surface p-1.5 shadow-2xl"
                     />
-                    <span className="text-xs text-text-muted">
-                      Học sinh test vào lớp Test trên OJ; Học thử có role unistudent.
-                    </span>
+                    {appConfig?.profile === "it" ? (
+                      <span className="text-xs text-text-muted">
+                        Học sinh test vào lớp Test trên OJ; Học thử có role unistudent.
+                      </span>
+                    ) : appConfig?.profile === "eng" ? (
+                      <span className="text-xs text-text-muted">
+                        Học sinh test tự vào Lớp test đầu vào; nạp ví lần đầu tự lên Học chính thức.
+                      </span>
+                    ) : null}
                   </label>
                 ) : null}
                 <FormTextField {...textFieldProps("school")} label="Trường" />

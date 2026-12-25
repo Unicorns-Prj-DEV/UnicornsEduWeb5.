@@ -63,6 +63,8 @@ import {
   toOpenAtIso,
 } from "./AssignmentScheduleFields";
 import { AssignmentCloseAtField } from "./AssignmentCloseAtField";
+import { TargetBirthYearsField } from "@/components/admin/TargetBirthYearsField";
+import { sameBirthYears } from "@/lib/target-birth-years";
 import { ShuffleQuestionsField } from "./ShuffleQuestionsField";
 import {
   closeAtDraftFromIso,
@@ -234,9 +236,12 @@ export default function ClassContentManager({
   autoOpenContentItemId = null,
   autoOpenToken = 0,
   practiceActionsBasePath = null,
+  entranceTestClass = false,
 }: {
   classId: string;
   canManage: boolean;
+  /** Lớp test đầu vào → dialog lần giao có «Năm sinh áp dụng». */
+  entranceTestClass?: boolean;
   /** Trang lớp của shell (`/admin/classes/:id`); mặc định trang lớp staff. */
   practiceActionsBasePath?: string | null;
   addOnly?: boolean;
@@ -486,6 +491,7 @@ export default function ClassContentManager({
         <EditScheduleDialog
           classId={classId}
           item={scheduleItem}
+          entranceTestClass={entranceTestClass}
           onClose={() => setScheduleItem(null)}
           onSuccess={() => {
             setScheduleItem(null);
@@ -689,11 +695,13 @@ function AddContentDialog({
 function EditScheduleDialog({
   classId,
   item,
+  entranceTestClass,
   onClose,
   onSuccess,
 }: {
   classId: string;
   item: ClassContentItemDto;
+  entranceTestClass: boolean;
   onClose: () => void;
   onSuccess: () => void;
 }) {
@@ -709,6 +717,10 @@ function EditScheduleDialog({
   const [shuffleQuestions, setShuffleQuestions] = useState(
     item.shuffleQuestions,
   );
+  const savedBirthYears = item.targetBirthYears ?? [];
+  const [targetBirthYears, setTargetBirthYears] = useState(savedBirthYears);
+  // Lớp thường vẫn hiện để gỡ năm đã lỡ đặt (backend chỉ chặn danh sách khác rỗng).
+  const showBirthYears = entranceTestClass || savedBirthYears.length > 0;
   const closeAtValue = closeAtPayload(closeAt);
   const canSave =
     Boolean(openDate && openTime) &&
@@ -721,6 +733,9 @@ function EditScheduleDialog({
         openAt: toOpenAtIso(openDate, openTime),
         closeAt: closeAtValue === false ? undefined : closeAtValue,
         shuffleQuestions,
+        ...(showBirthYears && !sameBirthYears(targetBirthYears, savedBirthYears)
+          ? { targetBirthYears }
+          : {}),
       }),
     onSuccess: () => {
       toast.success("Đã cập nhật lần giao");
@@ -765,6 +780,12 @@ function EditScheduleDialog({
             onCheckedChange={setShuffleQuestions}
             hint="Đổi chỉ áp cho lượt bắt đầu sau khi lưu."
           />
+          {showBirthYears ? (
+            <TargetBirthYearsField
+              value={targetBirthYears}
+              onChange={setTargetBirthYears}
+            />
+          ) : null}
         </div>
         <div className="flex items-center justify-end gap-2 pt-4 border-t border-border-default">
           <button

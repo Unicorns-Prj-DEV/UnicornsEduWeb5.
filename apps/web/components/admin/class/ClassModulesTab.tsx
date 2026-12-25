@@ -28,8 +28,11 @@ export default function ClassModulesTab({
   classId,
   canManageContent,
   practiceActionsBasePath,
+  entranceTestClass = false,
 }: {
   classId: string;
+  /** Lớp test đầu vào → lần giao có «Năm sinh áp dụng». */
+  entranceTestClass?: boolean;
   /**
    * Admin / gia sư của lớp / Quản lý lớp: thêm/gỡ chuyên đề, thêm/gỡ lẻ tiết,
    * sắp thứ tự, xem tiến độ lý thuyết. `false` → chỉ hiện thông báo.
@@ -51,6 +54,7 @@ export default function ClassModulesTab({
     <ClassModulesWorkspace
       classId={classId}
       practiceActionsBasePath={practiceActionsBasePath}
+      entranceTestClass={entranceTestClass}
     />
   );
 }
@@ -58,9 +62,11 @@ export default function ClassModulesTab({
 function ClassModulesWorkspace({
   classId,
   practiceActionsBasePath,
+  entranceTestClass,
 }: {
   classId: string;
   practiceActionsBasePath?: string | null;
+  entranceTestClass: boolean;
 }) {
   const queryClient = useQueryClient();
   const [practiceAddOpen, setPracticeAddOpen] = useState(false);
@@ -107,6 +113,7 @@ function ClassModulesWorkspace({
       <ClassContentManager
         classId={classId}
         canManage
+        entranceTestClass={entranceTestClass}
         practiceActionsBasePath={practiceActionsBasePath}
         addOnly
         addOpen={practiceAddOpen}

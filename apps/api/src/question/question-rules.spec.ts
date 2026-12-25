@@ -94,13 +94,12 @@ describe('Câu Đúng/Sai một nhận định (true_false)', () => {
       questionShapeError({ ...ok, tfLabelStyle: 'dung_sai' }, JP),
     ).toBeNull();
   });
-  it('IT và ENG từ chối', () => {
+  it('IT từ chối, ENG nhận', () => {
     expect(questionShapeError(ok, IT)).toMatch(
       'Hồ sơ IT không hỗ trợ câu Đúng/Sai',
     );
-    expect(questionShapeError(ok, ENG)).toMatch(
-      'Hồ sơ ENG không hỗ trợ câu Đúng/Sai',
-    );
+    // ENG bật đủ loại câu JP để soạn đề test đầu vào.
+    expect(questionShapeError(ok, ENG)).toBeNull();
   });
   it('phải có đúng một đáp án, không có phương án', () => {
     expect(questionShapeError({ ...ok, tfAnswerKey: [] }, JP)).toBe(
@@ -139,13 +138,12 @@ describe('Câu điền vào ô trống (fill_blank)', () => {
       ),
     ).toBeNull();
   });
-  it('IT và ENG từ chối', () => {
+  it('IT từ chối, ENG nhận', () => {
     expect(questionShapeError(ok, IT)).toMatch(
       'Hồ sơ IT không hỗ trợ câu điền vào ô trống',
     );
-    expect(questionShapeError(ok, ENG)).toMatch(
-      'Hồ sơ ENG không hỗ trợ câu điền vào ô trống',
-    );
+    // ENG bật đủ loại câu JP để soạn đề test đầu vào.
+    expect(questionShapeError(ok, ENG)).toBeNull();
   });
   it('đề phải có ít nhất một ô trống', () => {
     expect(
@@ -334,14 +332,13 @@ describe('questionSkillsError', () => {
 describe('Câu sắp xếp (ordering)', () => {
   const ENG = lmsProfileConfig('eng');
   const ok = { type: 'ordering', options: ['私は', '学校へ', '行きます'] };
-  it('JP nhận thẻ theo thứ tự đúng; IT/ENG từ chối', () => {
+  it('JP/ENG nhận thẻ theo thứ tự đúng; IT từ chối', () => {
     expect(questionShapeError(ok, JP)).toBeNull();
     expect(questionShapeError(ok, IT)).toMatch(
       'Hồ sơ IT không hỗ trợ câu sắp xếp',
     );
-    expect(questionShapeError(ok, ENG)).toMatch(
-      'Hồ sơ ENG không hỗ trợ câu sắp xếp',
-    );
+    // ENG bật đủ loại câu JP để soạn đề test đầu vào.
+    expect(questionShapeError(ok, ENG)).toBeNull();
   });
   it('cần ít nhất 2 thẻ, thẻ không rỗng', () => {
     expect(questionShapeError({ ...ok, options: ['私は'] }, JP)).toBe(

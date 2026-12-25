@@ -1,5 +1,6 @@
 import { UniojStudentSyncService } from 'src/unioj-student-sync/unioj-student-sync.service';
 import { StudentAccessSyncService } from 'src/student-access-sync/student-access-sync.service';
+import { EntranceTestService } from 'src/entrance-test/entrance-test.service';
 import { MoodleStudentSyncService } from 'src/moodle-student-sync/moodle-student-sync.service';
 import {
   deriveUniojRelinkExternalId,
@@ -32,6 +33,7 @@ import {
   StaffRole,
   StudentClassStatus,
   StudentCustomerSource,
+  StudentLearningStage,
   StudentStatus,
   StudentWalletDirectTopUpRequestStatus,
   UserRole,
@@ -335,6 +337,8 @@ export class StudentService {
     private readonly studentAccessSync?: StudentAccessSyncService,
     @Optional()
     private readonly moodleStudentSync?: MoodleStudentSyncService,
+    @Optional()
+    private readonly entranceTest?: EntranceTestService,
   ) {}
 
   private invalidateStudentAuthIdentity(userId: string | null | undefined) {
@@ -2335,6 +2339,12 @@ export class StudentService {
           date: now,
         },
       });
+      // Nạp ví dương → học sinh test / học thử tự lên Học chính thức.
+      await this.entranceTest?.promoteOnWalletTopup(tx, {
+        studentId: request.studentId,
+        amount: request.amount,
+        actor: params.actor ?? null,
+      });
 
       const nextStudent = await tx.studentInfo.update({
         where: { id: request.studentId },
@@ -2630,6 +2640,12 @@ export class StudentService {
           date: new Date(),
         },
       });
+      // Nạp tay dương → học sinh test / học thử tự lên Học chính thức.
+      await this.entranceTest?.promoteOnWalletTopup(tx, {
+        studentId: student.id,
+        amount: normalizedAmount,
+        actor: auditActor ?? null,
+      });
 
       const nextStudent = await tx.studentInfo.update({
         where: { id: studentId },
@@ -2722,6 +2738,15 @@ export class StudentService {
           tx,
           [id],
           this.uniojAccessReason(student.status, dto.status),
+        );
+      }
+      if (stageChanged) {
+        // Rời giai đoạn test → rời Lớp test đầu vào (ENG).
+        await this.entranceTest?.onLearningStageChanged(
+          tx,
+          id,
+          student.learningStage,
+          dto.learning_stage as StudentLearningStage,
         );
       }
 
@@ -3905,6 +3930,8 @@ export class StudentService {
           userId: data.user_id,
         },
       });
+      // ENG: hồ sơ mới (mặc định giai đoạn test) tự vào Lớp test đầu vào.
+      await this.entranceTest?.enrollNewStudents(tx, [createdStudent.id]);
 
       if (user.roleType !== UserRole.student) {
         await tx.user.update({
