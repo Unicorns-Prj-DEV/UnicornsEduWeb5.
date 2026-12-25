@@ -760,6 +760,10 @@ model Question {
   setPosition       Int?                 @map("set_position")
   /// Audio nhúng riêng của câu (hồ sơ JP).
   audioId           String?              @map("audio_id")
+  /// Tác giả câu hỏi (24/12/2026): nhân sự đã tạo câu. null = không truy được (Admin
+  /// không có hồ sơ nhân sự, câu cũ không có lịch sử tạo) → câu của đội. Chỉ quyết định
+  /// quyền sửa / xoá của gia sư và Trưởng ban Đào tạo (chỉ câu mình là tác giả).
+  createdByStaffId  String?              @map("created_by_staff_id")
   deletedAt         DateTime?            @map("deleted_at") @db.Timestamptz(6)
   createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -769,6 +773,7 @@ model Question {
   difficultyLevel CourseDifficultyLevel @relation(fields: [difficultyLevelId], references: [id], onDelete: Restrict)
   sharedMaterial  SharedMaterial?       @relation(fields: [sharedMaterialId], references: [id], onDelete: NoAction)
   audio           AudioAsset?           @relation(fields: [audioId], references: [id], onDelete: SetNull)
+  createdByStaff  StaffInfo?            @relation("QuestionCreatedBy", fields: [createdByStaffId], references: [id], onDelete: SetNull)
 
   questionLinks     QuestionLink[]
   lessonQuizzes     LessonQuiz[]
@@ -779,6 +784,7 @@ model Question {
   @@index([moduleId])
   @@index([difficultyLevelId])
   @@index([sharedMaterialId])
+  @@index([createdByStaffId])
   @@map("questions")
 }
 

@@ -65,6 +65,12 @@ type Props = {
   allowCostEdit?: boolean;
   /** Lý do khoá bậc độ khó / level / hạng mục (khi `allowCostEdit = false`). */
   pricingLockedMessage?: string;
+  /**
+   * Chỉ xem (25/12/2026, `viewerEditMode = view`): Ban Chuyên môn mở output
+   * người khác trong cùng task / chưa có người nhận — mọi field disabled,
+   * không có nút lưu, chỉ còn nút «Đóng».
+   */
+  readOnly?: boolean;
   isSubmitting?: boolean;
   onCancel?: () => void;
   onSubmit: (payload: CreateLessonOutputPayload) => Promise<void> | void;
@@ -379,6 +385,7 @@ export default function LessonOutputEditorForm({
   allowPaymentStatusEdit = true,
   allowCostEdit = true,
   pricingLockedMessage,
+  readOnly = false,
   isSubmitting = false,
   onCancel,
   onSubmit,
@@ -460,6 +467,9 @@ export default function LessonOutputEditorForm({
           limit: 4,
         }),
       placeholderData: keepPreviousData,
+      // 24/12/2026: route chỉ Admin / Trưởng ban (LessonManagementGuard) — khi ẩn
+      // ô chọn nhân sự (Ban Chuyên môn tự khai) thì không gọi, tránh 403 thừa.
+      enabled: !hideStaffFields,
     });
 
   const validateOptionalUrl = (value: string, label: string) => {
@@ -484,6 +494,9 @@ export default function LessonOutputEditorForm({
 
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (readOnly) {
+      return;
+    }
 
     const trimmedLessonName = lessonName.trim();
     if (!allowTasklessOutput && !lessonTaskId.trim()) {
@@ -644,8 +657,35 @@ export default function LessonOutputEditorForm({
     />
   );
 
+  /**
+   * Chỉ xem: bọc form trong `<fieldset disabled>` (khoá mọi input / select /
+   * nút bên trong), ẩn footer lưu của form và thay bằng nút «Đóng» nằm ngoài
+   * fieldset để vẫn bấm được.
+   */
+  const wrapReadOnly = (formNode: ReactNode) =>
+    readOnly ? (
+      <div className="space-y-4">
+        <fieldset disabled className="m-0 min-w-0 border-0 p-0">
+          {formNode}
+        </fieldset>
+        {onCancel ? (
+          <div className="flex flex-col-reverse gap-2 border-t border-border-default pt-4 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border-default bg-bg-surface px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-bg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+            >
+              Đóng
+            </button>
+          </div>
+        ) : null}
+      </div>
+    ) : (
+      formNode
+    );
+
   if (useCompactTasklessLayout) {
-    return (
+    return wrapReadOnly(
       <form onSubmit={handleSubmit} className="space-y-4">
         <section className="rounded-lg border border-border-default bg-bg-surface p-3 sm:p-4">
           <div className="grid grid-cols-1 gap-3">
@@ -793,7 +833,7 @@ export default function LessonOutputEditorForm({
         </section>
 
         <div
-          className={`border-t border-border-default pt-4 ${footerLeadingActions
+          className={`${readOnly ? "hidden " : ""}border-t border-border-default pt-4 ${footerLeadingActions
             ? "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
             : "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"
             }`}
@@ -827,7 +867,7 @@ export default function LessonOutputEditorForm({
     );
   }
 
-  return (
+  return wrapReadOnly(
     <form onSubmit={handleSubmit} className="space-y-5">
       {showParentTaskBanner ? (
         <section className="rounded-[1.5rem] border border-border-default bg-bg-secondary/45 p-4">
@@ -1136,7 +1176,7 @@ export default function LessonOutputEditorForm({
       </section>
 
       <div
-        className={`border-t border-border-default pt-4 ${footerLeadingActions
+        className={`${readOnly ? "hidden " : ""}border-t border-border-default pt-4 ${footerLeadingActions
           ? "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
           : "flex items-center justify-end gap-2"
           }`}

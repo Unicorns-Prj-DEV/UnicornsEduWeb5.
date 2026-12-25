@@ -236,6 +236,12 @@ describe("isProfileBackBlockedByGate", () => {
     expect(isProfileBackBlockedByGate(staff(false), "/student")).toBe(false);
     expect(isProfileBackBlockedByGate(staff(false), "/staffing")).toBe(false);
   });
+
+  it("không chặn nhân sự ngừng hoạt động (chỉ xem, proxy không ép hoàn thiện)", () => {
+    const inactive = staff(false);
+    inactive.access!.staff!.selfReadOnly = true;
+    expect(isProfileBackBlockedByGate(inactive, "/staff/profile")).toBe(false);
+  });
 });
 
 describe("toDateInputValue", () => {

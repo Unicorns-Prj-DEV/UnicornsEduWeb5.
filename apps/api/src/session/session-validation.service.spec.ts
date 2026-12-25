@@ -223,11 +223,42 @@ describe('SessionValidationService', () => {
     );
   });
 
-  it('clamps coefficient into supported range', () => {
-    expect(service.normalizeCoefficient(undefined)).toBeUndefined();
-    expect(service.normalizeCoefficient(-1)).toBe(0);
-    expect(service.normalizeCoefficient(0)).toBe(0);
-    expect(service.normalizeCoefficient(12)).toBe(1);
+  describe('normalizeCoefficient (hệ số buổi chỉ 0 hoặc 1, 24/12/2026)', () => {
+    it('nhận 0, 1 và bỏ qua khi không gửi', () => {
+      expect(service.normalizeCoefficient(undefined)).toBeUndefined();
+      expect(service.normalizeCoefficient(null)).toBeUndefined();
+      expect(service.normalizeCoefficient(0)).toBe(0);
+      expect(service.normalizeCoefficient(1)).toBe(1);
+    });
+
+    it.each([-1, 0.5, 0.6, 1.5, 2, 12])(
+      'từ chối hệ số %p khi tạo buổi (không còn kẹp về [0, 1])',
+      (value) => {
+        expect(() => service.normalizeCoefficient(value)).toThrow(
+          new BadRequestException('Hệ số buổi chỉ nhận 0 (Dạy thử) hoặc 1'),
+        );
+      },
+    );
+
+    it.each([0.5, 0.6, 1.5, 2])(
+      'giữ hệ số lẻ cũ %p khi form gửi lại đúng giá trị đang lưu',
+      (value) => {
+        expect(service.normalizeCoefficient(value, value)).toBe(value);
+        // Prisma Decimal / chuỗi số từ DB.
+        expect(service.normalizeCoefficient(value, String(value))).toBe(value);
+      },
+    );
+
+    it('từ chối đổi hệ số lẻ cũ sang một số lẻ khác', () => {
+      expect(() => service.normalizeCoefficient(0.5, 1.5)).toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('buổi hệ số lẻ cũ được bật/tắt Dạy thử về 0 hoặc 1', () => {
+      expect(service.normalizeCoefficient(0, 1.5)).toBe(0);
+      expect(service.normalizeCoefficient(1, 0.5)).toBe(1);
+    });
   });
 
   it('rejects invalid session date strings', () => {

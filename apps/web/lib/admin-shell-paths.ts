@@ -7,6 +7,65 @@ export function resolveAdminLikeRouteBase(
   return pathname?.startsWith("/staff") ? "/staff" : "/admin";
 }
 
+/**
+ * Segment đầu của `/admin/*` có trang tương ứng trên Trang nhân sự (sau khi đổi
+ * `_` → `-`, vd `customer_care_detail` → `customer-care-detail`). Phần còn lại
+ * của path giữ nguyên (`/admin/classes/:id/practice/:cid` →
+ * `/staff/classes/:id/practice/:cid`).
+ */
+const STAFF_MIRRORED_ADMIN_SEGMENTS = new Set([
+  "accountant-detail",
+  "assistant-detail",
+  "calendar",
+  "classes",
+  "communication-detail",
+  "costs",
+  "courses",
+  "customer-care-detail",
+  "deductions",
+  "history",
+  "lesson-manage-details",
+  "lesson-plan-detail",
+  "lesson-plans",
+  "lesson-task-progress-reports",
+  "monthly-report",
+  "notes-subject",
+  "notification",
+  "sale-detail",
+  "staffs",
+  "student-statistics",
+  "students",
+  "survey-deadline-extensions",
+  "surveys",
+  "system-settings",
+  "technical-detail",
+  "training-detail",
+  "training-head-detail",
+  "users",
+  "wallet-direct-topup-requests",
+]);
+
+/**
+ * 25/12/2026 (mục 28): `/admin/*` chỉ dành cho Admin. Nhân sự khác mở URL admin
+ * được chuyển sang trang tương ứng trên `/staff/*`. Trang không có bản nhân sự
+ * (`/admin`, `/admin/dashboard*`, `/admin/home`, `/admin/categories`,
+ * `/admin/lessons`, segment lạ) → `/staff`.
+ *
+ * Chỉ đổi `_` → `-` ở segment đầu (tên route tĩnh); segment sau có thể là id.
+ */
+export function resolveStaffPathForAdminPath(pathname: string): string {
+  const match = /^\/admin(?:\/(.*))?$/.exec(pathname);
+  if (!match) return "/staff";
+
+  const [firstSegment = "", ...rest] = (match[1] ?? "")
+    .split("/")
+    .filter(Boolean);
+  const staffSegment = firstSegment.replace(/_/g, "-");
+  if (!STAFF_MIRRORED_ADMIN_SEGMENTS.has(staffSegment)) return "/staff";
+
+  return ["/staff", staffSegment, ...rest].join("/");
+}
+
 export function buildAdminLikePath(
   routeBase: AdminLikeRouteBase,
   path: string,

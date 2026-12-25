@@ -349,3 +349,48 @@ describe('AchievementService', () => {
     });
   });
 });
+
+describe('AchievementService.assertCanViewStudentAchievements (24/12)', () => {
+  const prisma = {
+    staffInfo: { findUnique: jest.fn() },
+    customerCareService: { findUnique: jest.fn() },
+  };
+  const service = new AchievementService(prisma as never, {} as never);
+  const staffActor = { userId: 'u-1', roleType: 'staff' };
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('CSKH xem thành tích học sinh của CSKH khác → 404', async () => {
+    prisma.staffInfo.findUnique.mockResolvedValue({
+      id: 'cskh-1',
+      roles: ['customer_care'],
+    });
+    prisma.customerCareService.findUnique.mockResolvedValue({
+      staffId: 'cskh-2',
+    });
+    await expect(
+      service.assertCanViewStudentAchievements('UNIST-1', staffActor),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('Kế toán thu xem mọi học sinh', async () => {
+    prisma.staffInfo.findUnique.mockResolvedValue({
+      id: 'acc-1',
+      roles: ['accountant_income'],
+    });
+    await expect(
+      service.assertCanViewStudentAchievements('UNIST-1', staffActor),
+    ).resolves.toBeUndefined();
+    expect(prisma.customerCareService.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('Gia sư không xem (403)', async () => {
+    prisma.staffInfo.findUnique.mockResolvedValue({
+      id: 't-1',
+      roles: ['teacher'],
+    });
+    await expect(
+      service.assertCanViewStudentAchievements('UNIST-1', staffActor),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});

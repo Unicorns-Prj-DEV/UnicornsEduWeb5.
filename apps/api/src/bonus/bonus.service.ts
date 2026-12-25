@@ -117,6 +117,9 @@ export class BonusService {
       select: {
         id: true,
         staffId: true,
+        // Route tự khai (`/users/me/staff-bonuses`) cần status để chặn sửa/xoá
+        // khoản đã thanh toán (Luật 1 — allowSelf chỉ áp cho khoản chờ thanh toán).
+        status: true,
       },
     });
 

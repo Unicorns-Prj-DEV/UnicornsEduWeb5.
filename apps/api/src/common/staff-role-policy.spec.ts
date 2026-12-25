@@ -8,6 +8,8 @@ import {
   assertStaffRoleChangeAllowed,
   assertUserRoleTypeChangeAllowed,
   hasAnyStaffRole,
+  PRIVILEGED_STAFF_ROLES,
+  resolveHeadCreatableStaffRoles,
   resolveStaffPolicyActor,
   type StaffPolicyActor,
 } from './staff-role-policy';
@@ -240,29 +242,96 @@ describe('staff-role-policy', () => {
       roles,
     });
 
+    const ALL_NON_PRIVILEGED: StaffRole[] = [
+      StaffRole.teacher,
+      StaffRole.lesson_plan,
+      StaffRole.accountant_income,
+      StaffRole.accountant_expense,
+      StaffRole.communication,
+      StaffRole.technical,
+      StaffRole.customer_care,
+      StaffRole.training,
+      StaffRole.sale,
+    ];
+
+    // 12/2026 (CONTEXT «Tạo nhân sự (role trưởng)»): tập role theo từng trưởng.
     it.each([
-      ['Trưởng phòng Sale & CSKH', SALE_CS_HEAD_ROLE],
-      ['Trưởng ban Đào tạo', StaffRole.training_head],
-      ['Trưởng ban Chuyên môn', StaffRole.lesson_plan_head],
-    ])('%s tạo được, gán mọi role thường', (_label, role) => {
-      const actor = roleOnly([role]);
-      expect(() => assertStaffCreateAllowed(actor, {})).not.toThrow();
+      [
+        'Trưởng phòng Sale & CSKH',
+        [SALE_CS_HEAD_ROLE],
+        [StaffRole.sale, StaffRole.customer_care],
+      ],
+      [
+        'Trưởng ban Đào tạo',
+        [StaffRole.training_head],
+        [StaffRole.teacher, StaffRole.lesson_plan, StaffRole.training],
+      ],
+      [
+        'Trưởng ban Chuyên môn',
+        [StaffRole.lesson_plan_head],
+        [StaffRole.lesson_plan],
+      ],
+      [
+        'Trưởng ban Đào tạo kiêm Trưởng phòng Sale & CSKH (hợp)',
+        [StaffRole.training_head, SALE_CS_HEAD_ROLE],
+        [
+          StaffRole.sale,
+          StaffRole.customer_care,
+          StaffRole.teacher,
+          StaffRole.lesson_plan,
+          StaffRole.training,
+        ],
+      ],
+      [
+        'Trưởng ban Chuyên môn kiêm gia sư',
+        [StaffRole.lesson_plan_head, StaffRole.teacher],
+        [StaffRole.lesson_plan],
+      ],
+    ])(
+      '%s: chỉ tạo được với đúng tập role của mình',
+      (_label, roles, allowed) => {
+        const actor = roleOnly(roles);
+        expect([...resolveHeadCreatableStaffRoles(roles)].sort()).toEqual(
+          [...allowed].sort(),
+        );
+        expect(() =>
+          assertStaffCreateAllowed(actor, { roles: allowed }),
+        ).not.toThrow();
+        for (const role of allowed) {
+          expect(() =>
+            assertStaffCreateAllowed(actor, { roles: [role] }),
+          ).not.toThrow();
+        }
+        const allowedSet: readonly StaffRole[] = allowed;
+        for (const role of ALL_NON_PRIVILEGED.filter(
+          (r) => !allowedSet.includes(r),
+        )) {
+          expect(() =>
+            assertStaffCreateAllowed(actor, { roles: [allowed[0], role] }),
+          ).toThrow(ForbiddenException);
+        }
+      },
+    );
+
+    it('lỗi 403 nêu rõ role được phép', () => {
       expect(() =>
-        assertStaffRoleChangeAllowed(actor, {
-          targetStaffId: null,
-          previousRoles: [],
-          nextRoles: [
-            StaffRole.teacher,
-            StaffRole.lesson_plan,
-            StaffRole.accountant_income,
-            StaffRole.accountant_expense,
-            StaffRole.communication,
-            StaffRole.technical,
-            StaffRole.customer_care,
-            StaffRole.training,
-            StaffRole.sale,
-          ],
+        assertStaffCreateAllowed(roleOnly([StaffRole.lesson_plan_head]), {
+          roles: [StaffRole.teacher],
         }),
+      ).toThrow('Bạn chỉ được tạo nhân sự với role: Ban Chuyên môn.');
+    });
+
+    it('Admin tạo với mọi role (kể cả role trưởng)', () => {
+      expect(() =>
+        assertStaffCreateAllowed(admin, {
+          roles: [...ALL_NON_PRIVILEGED, ...PRIVILEGED_STAFF_ROLES],
+        }),
+      ).not.toThrow();
+    });
+
+    it('trưởng tạo được khi chưa gửi role (không role)', () => {
+      expect(() =>
+        assertStaffCreateAllowed(roleOnly([StaffRole.lesson_plan_head]), {}),
       ).not.toThrow();
     });
 

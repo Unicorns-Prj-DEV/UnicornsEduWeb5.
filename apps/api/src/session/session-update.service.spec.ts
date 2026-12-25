@@ -489,6 +489,113 @@ describe('SessionUpdateService', () => {
     );
   });
 
+  describe('24/12/2026 buổi ghi cọc khoá trợ cấp / % khấu trừ như đã thanh toán', () => {
+    const sessionWith = (teacherPaymentStatus: SessionPaymentStatus) => ({
+      id: 'session-1',
+      classId: 'class-1',
+      teacherId: 'teacher-1',
+      date: new Date('2026-03-15T00:00:00.000Z'),
+      teacherPaymentStatus,
+      allowanceAmount: 300000,
+      snapshotPerStudentAllowance: 100000,
+      snapshotScaleAmount: 0,
+      class: { name: 'Toán 10A' },
+      attendance: [],
+    });
+
+    beforeEach(() => {
+      Object.assign(mockPrisma, {
+        attendance: {
+          findMany: jest.fn().mockResolvedValue([]),
+          upsert: jest.fn().mockResolvedValue({}),
+          deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+          updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        },
+        class: { findUnique: jest.fn().mockResolvedValue(null) },
+        customerCareService: { findMany: jest.fn().mockResolvedValue([]) },
+        studentClass: {
+          findMany: jest.fn().mockResolvedValue([
+            {
+              studentId: 'student-1',
+              customStudentTuitionPerSession: 200000,
+              class: { pricingMode: null, studentTuitionPerSession: 200000 },
+            },
+          ]),
+        },
+        walletTransactionsHistory: {
+          createMany: jest.fn().mockResolvedValue({ count: 0 }),
+          createManyAndReturn: jest.fn().mockResolvedValue([]),
+        },
+      });
+      mockPrisma.session.findMany.mockResolvedValue([]);
+      ledgerService.getAttendanceChargeAmount.mockReturnValue(0);
+      snapshotService.getSessionAuditSnapshot.mockResolvedValue(null);
+      rosterService.assertAttendanceStudentsBelongToClass.mockResolvedValue(
+        new Map([['student-1', 200000]]),
+      );
+      mockPrisma.classTeacher.findUnique.mockResolvedValue({
+        customAllowance: null,
+        customAllowancePerSession: null,
+        customScaleAmount: null,
+        operatingDeductionRatePercent: 10,
+        class: {
+          name: 'Toán 10A',
+          pricingMode: 'per_session',
+          allowancePerSessionPerStudent: 100000,
+          allowancePerBlockPerStudent: null,
+          scaleAmount: null,
+        },
+      });
+    });
+
+    const changeDate = async (status: SessionPaymentStatus) => {
+      mockPrisma.session.findUnique.mockResolvedValue(sessionWith(status));
+      await service.updateSession({ id: 'session-1', date: '2026-03-16' });
+      return mockPrisma.session.update.mock.calls[0][0].data;
+    };
+    const markPresent = async (status: SessionPaymentStatus) => {
+      mockPrisma.session.findUnique.mockResolvedValue(sessionWith(status));
+      await service.updateSession(
+        {
+          id: 'session-1',
+          attendance: [
+            { studentId: 'student-1', status: AttendanceStatus.excused },
+          ],
+        },
+        undefined,
+        { skipRequired: true },
+      );
+      return mockPrisma.session.update.mock.calls[0][0].data;
+    };
+
+    it.each([SessionPaymentStatus.deposit, SessionPaymentStatus.paid])(
+      'đổi ngày buổi %s không chụp lại % khấu trừ',
+      async (status) => {
+        const data = await changeDate(status);
+        expect(data).not.toHaveProperty('teacherOperatingDeductionRatePercent');
+        expect(data).not.toHaveProperty('teacherTaxDeductionRatePercent');
+      },
+    );
+
+    it('đổi ngày buổi chưa thanh toán vẫn chụp lại % khấu trừ (đối chứng)', async () => {
+      const data = await changeDate(SessionPaymentStatus.unpaid);
+      expect(data).toMatchObject({ teacherOperatingDeductionRatePercent: 10 });
+    });
+
+    it.each([SessionPaymentStatus.deposit, SessionPaymentStatus.paid])(
+      'sửa điểm danh buổi %s không tính lại trợ cấp',
+      async (status) => {
+        const data = await markPresent(status);
+        expect(data).not.toHaveProperty('allowanceAmount');
+      },
+    );
+
+    it('sửa điểm danh buổi chưa thanh toán tính lại trợ cấp (đối chứng)', async () => {
+      const data = await markPresent(SessionPaymentStatus.unpaid);
+      expect(data).toMatchObject({ allowanceAmount: 100000 });
+    });
+  });
+
   it('allows updating session with >= 2 students without recordingUrl (recording is optional)', async () => {
     mockPrisma.session.findUnique
       .mockResolvedValueOnce({
@@ -572,6 +679,52 @@ describe('SessionUpdateService', () => {
     await service.updateSession({ id: 'session-1', recordingUrl: '' });
 
     expect(mockPrisma.makeupScheduleEvent.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('Admin không đổi được Dạy thử của buổi đã ghi cọc', async () => {
+    mockPrisma.session.findUnique.mockResolvedValue({
+      id: 'session-1',
+      classId: 'class-1',
+      teacherId: 'teacher-1',
+      date: new Date('2026-12-09T00:00:00.000Z'),
+      coefficient: 1,
+      teacherPaymentStatus: SessionPaymentStatus.deposit,
+      class: { name: 'Toán 10A' },
+      attendance: [],
+    });
+
+    await expect(
+      service.updateSession({ id: 'session-1', coefficient: 0 }),
+    ).rejects.toThrow(
+      new BadRequestException(
+        'Không thể đổi Dạy thử của buổi đã thanh toán hoặc ghi cọc.',
+      ),
+    );
+    expect(mockPrisma.session.update).not.toHaveBeenCalled();
+  });
+
+  it('Admin gửi lại nguyên hệ số trên buổi đã thanh toán vẫn lưu được', async () => {
+    mockPrisma.session.findUnique
+      .mockResolvedValueOnce({
+        id: 'session-1',
+        classId: 'class-1',
+        teacherId: 'teacher-1',
+        date: new Date('2026-12-09T00:00:00.000Z'),
+        coefficient: '1.5',
+        teacherPaymentStatus: SessionPaymentStatus.paid,
+        recordingUrl: null,
+        class: { name: 'Toán 10A' },
+        attendance: [],
+      })
+      .mockResolvedValueOnce({ id: 'session-1', attendance: [] });
+
+    await service.updateSession({
+      id: 'session-1',
+      coefficient: 1.5,
+      recordingUrl: '',
+    });
+
+    expect(mockPrisma.session.update).toHaveBeenCalled();
   });
 
   it('rejects update when payload has startTime but endTime is missing on the session', async () => {
@@ -754,11 +907,12 @@ describe('SessionUpdateService', () => {
     });
 
     it.each([
-      ['đánh dấu Dạy thử', 0],
-      ['đổi hệ số', 0.5],
+      ['đánh dấu Dạy thử', 0, ForbiddenException],
+      // Hệ số lẻ bị chặn 400 trước cả kiểm quyền (CONTEXT «Hệ số buổi» 24/12/2026).
+      ['đổi hệ số lẻ', 0.5, BadRequestException],
     ])(
       'forbids Quản lý lớp to %s on another teacher session',
-      async (_label, coefficient) => {
+      async (_label, coefficient, expectedError) => {
         mockPrisma.session.findUnique.mockResolvedValue(otherTeacherSession);
         accessService.resolveClassWorkAccess.mockResolvedValue(
           workAccess({ staffId: 'manager-1', isClassManager: true }),
@@ -769,7 +923,7 @@ describe('SessionUpdateService', () => {
           service.updateSessionForStaff('user-9', UserRole.staff, 'session-2', {
             coefficient,
           }),
-        ).rejects.toBeInstanceOf(ForbiddenException);
+        ).rejects.toBeInstanceOf(expectedError);
         expect(updateSessionSpy).not.toHaveBeenCalled();
       },
     );
@@ -811,47 +965,317 @@ describe('SessionUpdateService', () => {
     });
   });
 
-  describe('assertAdminRouteUpdateAllowed (#265 trên PUT /sessions/:id)', () => {
-    it('forbids Kế toán chi editing compensation of their own session', async () => {
-      mockPrisma.session.findUnique.mockResolvedValue({
-        teacherId: 'staff-acc',
-      });
+  describe('prepareAdminRouteUpdate (PUT /sessions/:id, Kế toán chi 24/12/2026)', () => {
+    const storedSession = (
+      overrides: Record<string, unknown> = {},
+    ): Record<string, unknown> => ({
+      classId: 'class-1',
+      teacherId: 'teacher-1',
+      allowanceAmount: 150_000,
+      teacherOperatingDeductionRatePercent: 0,
+      teacherPaymentStatus: SessionPaymentStatus.unpaid,
+      coefficient: 1,
+      date: new Date('2026-12-20T00:00:00.000Z'),
+      startTime: new Date('1970-01-01T19:00:00.000Z'),
+      endTime: new Date('1970-01-01T20:30:00.000Z'),
+      notes: 'Ghi chú cũ',
+      lessonContent: '<p>Bài 1</p>',
+      homework: null,
+      tutorial: null,
+      recordingUrl: null,
+      progressStatus: null,
+      progressDone: null,
+      progressRemaining: null,
+      hasInClassTest: false,
+      inClassTestContent: null,
+      inClassTestTotal: null,
+      homeworkDueAt: null,
+      nextSessionPlan: null,
+      hasRetest: false,
+      retestContent: null,
+      attendance: [
+        {
+          studentId: 'student-1',
+          status: AttendanceStatus.present,
+          notes: null,
+          tuitionFee: 200_000,
+          testCorrectCount: null,
+          testComment: null,
+          strengths: null,
+          improvements: null,
+          homeworkQuality: null,
+          homeworkComment: null,
+        },
+      ],
+      ...overrides,
+    });
+    const asStaff = (roles: StaffRole[], staffId = 'staff-acc') => {
       mockPrisma.user.findUnique.mockResolvedValueOnce({
         roleType: UserRole.staff,
-        staffInfo: { id: 'staff-acc', roles: [StaffRole.accountant_expense] },
+        staffInfo: { id: staffId, roles },
       });
+    };
+    const actor = { userId: 'user-acc', roleType: UserRole.staff } as never;
+
+    it('Admin: payload đi nguyên, không tra buổi', async () => {
+      const data = { id: 'session-1', allowanceAmount: 1, coefficient: 1 };
+      await expect(
+        service.prepareAdminRouteUpdate(
+          data as never,
+          {
+            userId: 'user-admin',
+            roleType: UserRole.admin,
+          } as never,
+        ),
+      ).resolves.toEqual({ payload: data, isAdmin: true });
+      expect(mockPrisma.session.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('Kế toán chi đổi thanh toán + Dạy thử buổi gia sư khác → chỉ hai field đó đi tiếp', async () => {
+      asStaff([StaffRole.accountant_expense]);
+      mockPrisma.session.findUnique.mockResolvedValue(storedSession());
 
       await expect(
-        service.assertAdminRouteUpdateAllowed(
-          { id: 'session-1', allowanceAmount: 1 } as never,
-          { userId: 'user-acc', roleType: UserRole.staff } as never,
+        service.prepareAdminRouteUpdate(
+          {
+            id: 'session-1',
+            teacherPaymentStatus: SessionPaymentStatus.paid,
+            coefficient: 0,
+          } as never,
+          actor,
+        ),
+      ).resolves.toEqual({
+        payload: {
+          id: 'session-1',
+          teacherPaymentStatus: SessionPaymentStatus.paid,
+          coefficient: 0,
+        },
+        isAdmin: false,
+      });
+      expect(accessService.resolveClassWorkAccess).not.toHaveBeenCalled();
+    });
+
+    it('Kế toán chi gửi lại nguyên form (field không đổi) vẫn lưu được, chỉ phần đổi đi tiếp', async () => {
+      asStaff([StaffRole.accountant_expense]);
+      mockPrisma.session.findUnique.mockResolvedValue(storedSession());
+
+      await expect(
+        service.prepareAdminRouteUpdate(
+          {
+            id: 'session-1',
+            classId: 'class-1',
+            teacherId: 'teacher-1',
+            allowanceAmount: 150_000,
+            includeTeacherOperatingDeduction: false,
+            date: '2026-12-20',
+            startTime: '19:00',
+            endTime: '20:30:00',
+            notes: 'Ghi chú cũ',
+            lessonContent: '<p>Bài 1</p>',
+            homework: '',
+            coefficient: 1,
+            teacherPaymentStatus: SessionPaymentStatus.deposit,
+            attendance: [
+              {
+                studentId: 'student-1',
+                status: AttendanceStatus.present,
+                notes: null,
+                tuitionFee: 200_000,
+              },
+            ],
+          } as never,
+          actor,
+        ),
+      ).resolves.toEqual({
+        payload: {
+          id: 'session-1',
+          teacherPaymentStatus: SessionPaymentStatus.deposit,
+        },
+        isAdmin: false,
+      });
+    });
+
+    it.each([
+      ['trợ cấp buổi', { allowanceAmount: 90_000 }],
+      ['gia sư', { teacherId: 'teacher-2' }],
+      ['lớp', { classId: 'class-2' }],
+      ['ngày học', { date: '2026-12-21' }],
+      ['ghi chú', { notes: 'mới' }],
+      ['khấu trừ vận hành', { includeTeacherOperatingDeduction: true }],
+      [
+        'điểm danh',
+        {
+          attendance: [
+            { studentId: 'student-1', status: AttendanceStatus.absent },
+          ],
+        },
+      ],
+    ])('Kế toán chi thuần đổi %s → 403 kèm lý do', async (label, change) => {
+      asStaff([StaffRole.accountant_expense]);
+      mockPrisma.session.findUnique.mockResolvedValue(storedSession());
+      accessService.resolveClassWorkAccess.mockRejectedValue(
+        new ForbiddenException('not in class'),
+      );
+
+      const promise = service.prepareAdminRouteUpdate(
+        { id: 'session-1', ...change } as never,
+        actor,
+      );
+      await expect(promise).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(promise).rejects.toThrow(
+        `Kế toán chi chỉ đổi được trạng thái thanh toán gia sư và Dạy thử của buổi học; không đổi được: ${label}.`,
+      );
+    });
+
+    it.each([
+      [
+        'trạng thái thanh toán',
+        { teacherPaymentStatus: SessionPaymentStatus.paid },
+      ],
+      ['Dạy thử', { coefficient: 0 }],
+    ])(
+      'Kế toán chi thuần đổi %s buổi do chính mình dạy → 403',
+      async (_label, change) => {
+        asStaff([StaffRole.accountant_expense], 'teacher-1');
+        mockPrisma.session.findUnique.mockResolvedValue(storedSession());
+        accessService.resolveClassWorkAccess.mockRejectedValue(
+          new ForbiddenException('not in class'),
+        );
+
+        await expect(
+          service.prepareAdminRouteUpdate(
+            { id: 'session-1', ...change } as never,
+            actor,
+          ),
+        ).rejects.toThrow(
+          'Không được tự đổi trạng thái thanh toán hoặc Dạy thử của buổi do chính mình dạy.',
+        );
+      },
+    );
+
+    it('Kế toán chi kiêm gia sư buổi: tự bật Dạy thử buổi của mình được (#241), thanh toán thì không', async () => {
+      mockPrisma.session.findUnique.mockResolvedValue(storedSession());
+      accessService.resolveClassWorkAccess.mockResolvedValue(
+        workAccess({ staffId: 'teacher-1', isClassTeacher: true }),
+      );
+
+      asStaff([StaffRole.accountant_expense, StaffRole.teacher], 'teacher-1');
+      await expect(
+        service.prepareAdminRouteUpdate(
+          { id: 'session-1', coefficient: 0 } as never,
+          actor,
+        ),
+      ).resolves.toEqual({
+        payload: { id: 'session-1', coefficient: 0 },
+        isAdmin: false,
+      });
+
+      asStaff([StaffRole.accountant_expense, StaffRole.teacher], 'teacher-1');
+      await expect(
+        service.prepareAdminRouteUpdate(
+          {
+            id: 'session-1',
+            teacherPaymentStatus: SessionPaymentStatus.paid,
+          } as never,
+          actor,
         ),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
-    it('allows Kế toán chi editing compensation of another teacher session', async () => {
-      mockPrisma.session.findUnique.mockResolvedValue({
-        teacherId: 'teacher-1',
-      });
-      mockPrisma.user.findUnique.mockResolvedValueOnce({
-        roleType: UserRole.staff,
-        staffInfo: { id: 'staff-acc', roles: [StaffRole.accountant_expense] },
-      });
+    it('Kế toán chi kiêm Quản lý lớp: sửa nội dung + điểm danh được (hợp quyền), học phí điểm danh giữ số đã ghi', async () => {
+      asStaff([StaffRole.accountant_expense, StaffRole.training], 'staff-acc');
+      mockPrisma.session.findUnique.mockResolvedValue(storedSession());
+      accessService.resolveClassWorkAccess.mockResolvedValue(
+        workAccess({ staffId: 'staff-acc', isClassManager: true }),
+      );
 
-      await expect(
-        service.assertAdminRouteUpdateAllowed(
-          { id: 'session-1', allowanceAmount: 1 } as never,
-          { userId: 'user-acc', roleType: UserRole.staff } as never,
-        ),
-      ).resolves.toBeUndefined();
+      const result = await service.prepareAdminRouteUpdate(
+        {
+          id: 'session-1',
+          notes: 'Ghi chú mới',
+          attendance: [
+            { studentId: 'student-1', status: AttendanceStatus.absent },
+          ],
+        } as never,
+        actor,
+      );
+      expect(result.isAdmin).toBe(false);
+      expect(result.payload).toMatchObject({
+        id: 'session-1',
+        notes: 'Ghi chú mới',
+        attendance: [
+          {
+            studentId: 'student-1',
+            status: AttendanceStatus.absent,
+            tuitionFee: 200_000,
+          },
+        ],
+      });
+      expect(result.payload).not.toHaveProperty('allowanceAmount');
     });
 
-    it('skips the lookup when the payload does not touch compensation', async () => {
-      await service.assertAdminRouteUpdateAllowed(
-        { id: 'session-1', notes: 'x' } as never,
-        { userId: 'user-acc', roleType: UserRole.staff } as never,
+    it('Kế toán chi kiêm Quản lý lớp vẫn không đổi trợ cấp buổi / học phí điểm danh (chỉ Admin)', async () => {
+      mockPrisma.session.findUnique.mockResolvedValue(storedSession());
+      accessService.resolveClassWorkAccess.mockResolvedValue(
+        workAccess({ staffId: 'staff-acc', isClassManager: true }),
       );
-      expect(mockPrisma.session.findUnique).not.toHaveBeenCalled();
+
+      asStaff([StaffRole.accountant_expense, StaffRole.training]);
+      await expect(
+        service.prepareAdminRouteUpdate(
+          { id: 'session-1', allowanceAmount: 1 } as never,
+          actor,
+        ),
+      ).rejects.toThrow('không đổi được: trợ cấp buổi.');
+
+      asStaff([StaffRole.accountant_expense, StaffRole.training]);
+      await expect(
+        service.prepareAdminRouteUpdate(
+          {
+            id: 'session-1',
+            attendance: [
+              {
+                studentId: 'student-1',
+                status: AttendanceStatus.present,
+                tuitionFee: 1,
+              },
+            ],
+          } as never,
+          actor,
+        ),
+      ).rejects.toThrow('không đổi được: học phí điểm danh.');
+    });
+
+    it('Kế toán chi không đổi Dạy thử của buổi đã thanh toán / ghi cọc → 400', async () => {
+      asStaff([StaffRole.accountant_expense]);
+      mockPrisma.session.findUnique.mockResolvedValue(
+        storedSession({ teacherPaymentStatus: SessionPaymentStatus.deposit }),
+      );
+
+      await expect(
+        service.prepareAdminRouteUpdate(
+          { id: 'session-1', coefficient: 0 } as never,
+          actor,
+        ),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'Không thể đổi Dạy thử của buổi đã thanh toán hoặc ghi cọc.',
+        ),
+      );
+    });
+
+    it('Hệ số lẻ cũ gửi lại nguyên giá trị không tính là đổi', async () => {
+      asStaff([StaffRole.accountant_expense]);
+      mockPrisma.session.findUnique.mockResolvedValue(
+        storedSession({ coefficient: '1.5' }),
+      );
+
+      await expect(
+        service.prepareAdminRouteUpdate(
+          { id: 'session-1', coefficient: 1.5 } as never,
+          actor,
+        ),
+      ).resolves.toEqual({ payload: { id: 'session-1' }, isAdmin: false });
     });
   });
 

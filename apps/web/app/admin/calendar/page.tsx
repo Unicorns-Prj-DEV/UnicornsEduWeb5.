@@ -178,7 +178,7 @@ export default function AdminCalendarPage() {
                 Weekly Calendar Board
               </p>
               <h1 className="mt-0.5 text-lg font-semibold leading-tight text-text-primary sm:text-xl">
-                Lịch Dạy Và Lịch Thi
+                Lịch
               </h1>
             </div>
             <p

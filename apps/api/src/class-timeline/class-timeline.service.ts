@@ -9,10 +9,14 @@ import { Prisma } from '../../generated/client';
 import { PrismaService } from 'src/prisma/prisma.service';
 import { ProtectedVideoService } from 'src/protected-video/protected-video.service';
 import type { ProtectedVideoPlaybackDto } from 'src/dtos/protected-video.dto';
-import { StaffOperationsAccessService } from 'src/staff-ops/staff-operations-access.service';
+import {
+  StaffOperationsAccessService,
+  assertNotFormerTeacherView,
+} from 'src/staff-ops/staff-operations-access.service';
 import type { ActionHistoryActor } from 'src/course-content/course-content.service';
 import { PRESENT_TIMELINE_ITEM } from 'src/course-content/archived-lesson-filter';
 import { getUserFullNameFromParts } from 'src/common/user-name.util';
+import { seesAllTrainingManagerAllowance } from 'src/common/accountant-finance-redaction.util';
 import { loadSessionOrdinals } from 'src/session/session-ordinal.util';
 import type {
   ClassTimelineAttendanceReviewDto,
@@ -103,7 +107,16 @@ export class ClassTimelineService {
     classId: string,
     actor: ActionHistoryActor,
   ): Promise<ClassTimelineItemDto[]> {
-    await this.validateStaffClassAccess(classId, actor);
+    const { viewer, access } = await this.validateStaffClassAccess(
+      classId,
+      actor,
+    );
+    // 25/12/2026: tiền QLL từng buổi chỉ cho Admin, Kế toán chi và chính QLL
+    // của lớp — gia sư, CSKH, Kế toán thu, Trưởng ban (lớp không quản lý) không.
+    const showManagerAllowance =
+      access.isAdmin ||
+      access.isClassManager ||
+      seesAllTrainingManagerAllowance(actor.roleType, viewer.roles);
     const rows = await findTimelineItems(
       this.prisma,
       {
@@ -116,7 +129,9 @@ export class ClassTimelineService {
     const recordingEnabled =
       await this.protectedVideos.isSessionRecordingEnabled(classId);
     return rows.map((row) =>
-      this.mapItem(row, null, ordinals, recordingEnabled),
+      this.mapItem(row, null, ordinals, recordingEnabled, {
+        showManagerAllowance,
+      }),
     );
   }
 
@@ -191,6 +206,9 @@ export class ClassTimelineService {
     ordinals: Map<string, number>,
     /** Khoá bật «Ghi hình buổi học» — tắt thì học sinh không thấy recording. */
     recordingEnabled: boolean,
+    staffView: { showManagerAllowance: boolean } = {
+      showManagerAllowance: false,
+    },
   ): ClassTimelineItemDto {
     const isStaffAudience = studentId === null;
 
@@ -207,8 +225,9 @@ export class ClassTimelineService {
             coefficient: row.session.coefficient
               ? Number(row.session.coefficient)
               : null,
-            trainingManagerAllowanceAmount:
-              row.session.trainingManagerAllowanceAmount,
+            trainingManagerAllowanceAmount: staffView.showManagerAllowance
+              ? row.session.trainingManagerAllowanceAmount
+              : null,
             className: row.session.class?.name ?? null,
             makeupOriginalDate:
               row.session.makeupScheduleEvent?.originalDate
@@ -359,7 +378,11 @@ export class ClassTimelineService {
       actor.userId,
       actor.roleType,
     );
-    return this.staffAccess.resolveClassViewAccessMode(viewer, classId);
+    const access = await this.staffAccess.resolveClassAccess(viewer, classId);
+    // Timeline gồm buổi của mọi gia sư + nội dung lớp + khảo sát — gia sư đã
+    // nghỉ dạy lớp chỉ xem buổi của mình qua lịch sử buổi → 403.
+    assertNotFormerTeacherView(access.mode);
+    return { viewer, access };
   }
 
   /**

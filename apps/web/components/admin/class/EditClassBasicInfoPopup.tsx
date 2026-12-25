@@ -10,7 +10,6 @@ import {
   ResponsiveDialog,
   ResponsiveDialogBody,
 } from "@/components/ui/ResponsiveDialog";
-import { Switch } from "@/components/ui/switch";
 import { MoneyInput } from "@/components/ui/MoneyInput";
 import type {
   ClassDetail,
@@ -51,6 +50,7 @@ import {
   classEditorModalTitleClassName,
 } from "./classEditorModalStyles";
 import ClassPricingModeField from "./ClassPricingModeField";
+import ClassNoAttendanceField from "./ClassNoAttendanceField";
 import ClassTuitionFields, { useClassTuitionForm } from "./ClassTuitionFields";
 
 type Props = {
@@ -148,6 +148,11 @@ function EditClassBasicInfoDialog({
    */
   const headPayMode = headsMode && access.canEditTeachersAndPay;
   const showClassPayFields = !headsMode || headPayMode;
+  /**
+   * «Không cần điểm danh» + cách thu học phí: Admin + hai role trưởng
+   * (24/12/2026). Đổi cách thu khi lớp đã có buổi vẫn qua confirm như Admin.
+   */
+  const showClassSetup = access.canEditClassSetup;
   const [name, setName] = useState(classDetail.name ?? "");
   const [courseId, setCourseId] = useState(classDetail.courseId);
   const [status, setStatus] = useState<ClassStatus>(classDetail.status);
@@ -217,21 +222,27 @@ function EditClassBasicInfoDialog({
       toast.error("Sĩ số tối đa phải lớn hơn hoặc bằng 1.");
       return null;
     }
-    if (headsMode) {
-      // #274: role trưởng chỉ gửi 3 trường — backend 403 nếu gửi thêm.
-      return { name: trimmedName, course_id: courseId, max_students: maxStudents };
-    }
-    // Chỉ chặn khi admin thực sự BẬT chế độ block. Lớp đã ở per_block mà lịch
+    // Chỉ chặn khi người dùng thực sự BẬT chế độ block. Lớp đã ở per_block mà lịch
     // sau đó đổi thành không hợp lệ vẫn phải sửa được sĩ số / tên lớp,
     // đúng như backend: updateClassBasicInfo không gọi assertCanEnableBlockPricing.
     const pricingModeChanged = pricingMode !== (classDetail.pricingMode ?? "per_session");
     if (
+      showClassSetup &&
       pricingModeChanged &&
       pricingMode === "per_block" &&
       (standardBlockCount == null || standardBlockCount <= 0)
     ) {
       toast.error(missingBlockReason);
       return null;
+    }
+    if (headsMode) {
+      // #274: role trưởng chỉ gửi trường thuộc quyền — backend 403 nếu gửi thêm.
+      return {
+        name: trimmedName,
+        course_id: courseId,
+        max_students: maxStudents,
+        ...(showClassSetup ? { no_attendance: noAttendance } : {}),
+      };
     }
 
     return {
@@ -272,7 +283,7 @@ function EditClassBasicInfoDialog({
   };
 
   const savePricingModeIfChanged = async () => {
-    if (headsMode) return;
+    if (!showClassSetup) return;
     const currentMode = classDetail.pricingMode ?? "per_session";
     if (pricingMode !== currentMode) {
       await classApi.updateClassPricingMode(classDetail.id, {
@@ -284,7 +295,9 @@ function EditClassBasicInfoDialog({
   const headsFieldsChanged = (next: Omit<UpdateClassBasicInfoPayload, "status">) =>
     (classDetail.name ?? "") !== (next.name ?? "") ||
     classDetail.courseId !== next.course_id ||
-    (classDetail.maxStudents ?? undefined) !== next.max_students;
+    (classDetail.maxStudents ?? undefined) !== next.max_students ||
+    (next.no_attendance !== undefined &&
+      (classDetail.noAttendance ?? false) !== next.no_attendance);
 
   const handleConfirmEndClass = () => {
     const basicInfoWithoutStatus = buildBasicInfoWithoutStatus();
@@ -485,13 +498,14 @@ function EditClassBasicInfoDialog({
               </h2>
               <p id={DESCRIPTION_ID} className="mt-1 text-sm text-text-secondary">
                 {headsMode
-                  ? canEditTuition
-                    ? headPayMode
-                      ? "Bạn sửa được tên lớp, khoá học (môn/loại lớp), sĩ số, trợ cấp mặc định của lớp và Học phí lớp. Kết thúc / mở lại lớp ở mục Trạng thái. Các mục khác do Admin chỉnh."
-                      : "Bạn sửa được tên lớp, khoá học (môn/loại lớp), sĩ số và Học phí lớp. Kết thúc / mở lại lớp ở mục Trạng thái. Các mục khác do Admin chỉnh."
-                    : headPayMode
-                      ? "Bạn sửa được tên lớp, khoá học (môn/loại lớp), sĩ số và trợ cấp mặc định của lớp (áp dụng cho buổi tạo sau). Kết thúc / mở lại lớp ở mục Trạng thái. Các mục khác do Admin chỉnh."
-                      : "Bạn sửa được tên lớp, khoá học (môn/loại lớp) và sĩ số. Kết thúc / mở lại lớp ở mục Trạng thái. Các mục khác do Admin chỉnh."
+                  ? `Bạn sửa được ${[
+                      "tên lớp, khoá học (môn/loại lớp), sĩ số",
+                      showClassSetup ? "«Không cần điểm danh», cách thu học phí" : null,
+                      headPayMode ? "trợ cấp mặc định của lớp (áp dụng cho buổi tạo sau)" : null,
+                      canEditTuition ? "Học phí lớp" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}. Kết thúc / mở lại lớp ở mục Trạng thái. Các mục khác do Admin chỉnh.`
                   : canEditTuition
                     ? "Tên, khoá học, trạng thái, sĩ số, trợ cấp gia sư, cách thu và Học phí lớp."
                     : "Tên, khoá học, trạng thái, sĩ số, trợ cấp gia sư và cách thu học phí."}
@@ -538,19 +552,9 @@ function EditClassBasicInfoDialog({
                     </p>
                   ) : null}
                 </div>
-                {headsMode ? null : (
-                  <div className="flex flex-col gap-1 text-sm md:col-span-2">
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-border-default bg-bg-surface px-3 py-2">
-                      <div className="flex flex-col">
-                        <span className="font-medium text-text-primary">Không cần điểm danh</span>
-                        <span className="text-xs text-text-muted">
-                          Lớp quá đông — hệ thống tự sinh Attendance present cho mọi học sinh.
-                        </span>
-                      </div>
-                      <Switch checked={noAttendance} onCheckedChange={setNoAttendance} />
-                    </div>
-                  </div>
-                )}
+                {showClassSetup ? (
+                  <ClassNoAttendanceField checked={noAttendance} onCheckedChange={setNoAttendance} />
+                ) : null}
                 <label className="flex flex-col gap-1 text-sm text-text-secondary">
                   <span>Sĩ số tối đa</span>
                   <input
@@ -585,7 +589,7 @@ function EditClassBasicInfoDialog({
                     />
                   </>
                 ) : null}
-                {headsMode ? null : (
+                {showClassSetup ? (
                   <>
                     <div className="md:col-span-2">
                       <ClassPricingModeField
@@ -598,7 +602,7 @@ function EditClassBasicInfoDialog({
                       />
                     </div>
                   </>
-                )}
+                ) : null}
               </div>
             </section>
             {canEditTuition ? (

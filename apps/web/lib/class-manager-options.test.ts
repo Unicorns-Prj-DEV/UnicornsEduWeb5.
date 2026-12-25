@@ -5,7 +5,7 @@ describe("buildClassManagerOptions (#277)", () => {
   it("đặt «Chưa gán» đầu, gộp Ban Đào tạo + gia sư lớp, không trùng", () => {
     const options = buildClassManagerOptions({
       trainingStaff: [
-        { id: "s1", fullName: "Đào Tạo 1", status: "active", roles: ["training"] },
+        { id: "s1", fullName: "Đào Tạo 1" },
       ],
       classTeachers: [
         { id: "s1", fullName: "Đào Tạo 1" },

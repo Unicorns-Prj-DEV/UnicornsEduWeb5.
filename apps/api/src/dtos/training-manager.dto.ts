@@ -1,10 +1,12 @@
 import { PaymentStatus } from 'generated/enums';
 
+/**
+ * Một lựa chọn trong dropdown «Quản lý lớp» (`GET /training-manager/options`).
+ * 12/2026: chỉ còn `id` + `fullName` — bỏ `status` / `roles` vì picker không cần.
+ */
 export interface TrainingManagerStaffOptionDto {
   id: string;
   fullName: string;
-  status: string;
-  roles: string[];
 }
 
 export interface UpdateClassTrainingManagerDto {
@@ -48,7 +50,11 @@ export interface TrainingManagerBulkPaymentStatusUpdateResultDto {
 export interface TrainingManagerSessionAllowanceDto {
   sessionId: string;
   date: string;
-  sessionTuitionTotal: number;
+  /**
+   * Học phí cơ sở tính trợ cấp quản lý (tổng học phí buổi có mặt / nghỉ phép).
+   * `null` khi người xem không phải Admin (24/12/2026).
+   */
+  sessionTuitionTotal: number | null;
   trainingManagerRatePercent: number;
   allowanceAmount: number;
   paymentStatus: PaymentStatus;

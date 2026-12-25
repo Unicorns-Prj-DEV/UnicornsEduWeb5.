@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  canAccessAdminShellRoute,
-  resolveAdminShellAccess,
-  resolveAdminShellFallbackHref,
-} from "./lib/admin-shell-access";
+import { resolveAdminRouteRedirectHref } from "./lib/admin-shell-access";
 import { getUser } from "./lib/auth-server";
 import { getServerApiOrigin } from "./lib/api-base-url";
 import { shouldVerifySessionInProxy } from "./lib/proxy-auth-guard";
 import { resolveStaffShellRouteAccess } from "./lib/staff-shell-access";
+import { isStaffSelfReadOnly } from "./lib/staff-self-read-only";
 import { isMissingRequiredStaffAchievement } from "./lib/staff-achievement-requirement";
 import {
   Role,
@@ -183,33 +180,17 @@ export async function proxy(req: NextRequest) {
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
 
   if (isAdminRoute) {
-    const adminShellAccess = resolveAdminShellAccess(user);
-    if (canAccessAdminShellRoute(adminShellAccess, pathname)) {
-      if (canAccessStaffShell(user) && !canBypassStaffProfileGuard(user)) {
-        if (user.staffProfileComplete === true) {
-          return NextResponse.next();
-        }
-
-        const cookieHeader = req.headers.get("cookie") ?? "";
-        const profile = await fetchFullProfile(cookieHeader);
-
-        if (!profile || !isStaffProfileComplete(profile)) {
-          const redirectUrl = new URL("/user-profile", req.url);
-          redirectUrl.searchParams.set("profile_required", "1");
-          redirectUrl.searchParams.set("from", pathname);
-          return NextResponse.redirect(redirectUrl);
-        }
-      }
-
+    // 25/12/2026 (mục 28): `/admin/*` chỉ dành cho Admin (Admin không qua
+    // guard hồ sơ nhân sự). Nhân sự khác → trang tương ứng trên `/staff/*`.
+    const redirectHref = resolveAdminRouteRedirectHref(
+      user,
+      pathname,
+      req.nextUrl.search,
+    );
+    if (redirectHref === null) {
       return NextResponse.next();
     }
-
-    return NextResponse.redirect(
-      new URL(
-        resolveAdminShellFallbackHref(adminShellAccess, pathname),
-        req.url,
-      ),
-    );
+    return NextResponse.redirect(new URL(redirectHref, req.url));
   }
 
   if (isStaffRoute) {
@@ -235,10 +216,13 @@ export async function proxy(req: NextRequest) {
     }
   }
 
+  // Nhân sự ngừng hoạt động (chỉ xem phần của mình) không bị ép hoàn thiện hồ sơ
+  // / đồng ý xử lý dữ liệu — họ không còn vận hành gì (24/12/2026).
   if (
     isStaffRoute &&
     canAccessStaffShell(user) &&
-    !canBypassStaffProfileGuard(user)
+    !canBypassStaffProfileGuard(user) &&
+    !isStaffSelfReadOnly(user)
   ) {
     if (user.staffProfileComplete === true) {
       return NextResponse.next();

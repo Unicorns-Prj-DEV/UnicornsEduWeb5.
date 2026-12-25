@@ -70,6 +70,12 @@ export interface TrainingTutorSummaryDto {
   university: string | null;
   highSchool: string | null;
   achievementCount: number;
+  /**
+   * Người xem sửa được thành tích của nhân sự này qua đường Ban Đào Tạo
+   * (24/12/2026): Admin trừ chính mình; Trưởng ban Đào tạo chỉ cấp dưới; Ban
+   * Đào Tạo thường trừ chính mình, Admin và người mang role trưởng.
+   */
+  canEditAchievements: boolean;
   /** Chỉ có khi người xem là Trưởng ban Đào tạo (#278). */
   management?: TrainingHeadTutorManagementDto;
 }

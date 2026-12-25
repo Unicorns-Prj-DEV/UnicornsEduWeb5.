@@ -201,7 +201,7 @@ export class LessonController {
   @ApiOperation({
     summary: 'Get lesson output detail',
     description:
-      'Load a single lesson output detail by id. Participant staff can only access outputs inside assigned lesson tasks; `cost` công khai với mọi nhân sự giáo án.',
+      'Load a single lesson output detail by id. Participant staff can only access outputs inside assigned lesson tasks; `cost` công khai với mọi nhân sự giáo án. Kèm `viewerEditMode` (`manage` | `participant` | `account` | `view`) — chế độ sửa của người xem trên chính output này: `manage` (Admin / Trưởng ban Chuyên môn), `participant` (Ban Chuyên môn trên output mình là nhân sự nhận thanh toán — sửa nội dung), `account` (Kế toán chi trên output người khác — chỉ trạng thái thanh toán; Kế toán chi kiêm Ban Chuyên môn cũng vào mode này với output người khác trong cùng task hoặc chưa có người nhận), `view` (Ban Chuyên môn thuần trên output người khác trong cùng task hoặc chưa có người nhận — chỉ xem, 25/12/2026).',
   })
   @ApiParam({
     name: 'id',
@@ -371,7 +371,7 @@ export class LessonController {
   @ApiOperation({
     summary: 'Update lesson output',
     description:
-      'Update a lesson output by id. `cost` from the client is ignored. If the output has (or is given) a difficulty band, cost is recomputed from the band and item flags. Outputs without a band keep the stored cost when the band is not set.',
+      'Update a lesson output by id. `cost` from the client is ignored. If the output has (or is given) a difficulty band, cost is recomputed from the band and item flags. Outputs without a band keep the stored cost when the band is not set. Chế độ sửa chọn theo từng output (Kiêm nhiệm role, 24/12/2026): Admin / Trưởng ban Chuyên môn sửa mọi output; Ban Chuyên môn chỉ sửa nội dung output mình là nhân sự nhận thanh toán (25/12/2026) — output người khác trong cùng task hoặc chưa có người nhận chỉ xem; output khác — Kế toán chi chỉ sửa trạng thái thanh toán.',
   })
   @ApiParam({
     name: 'id',
@@ -387,7 +387,7 @@ export class LessonController {
   @ApiResponse({
     status: 403,
     description:
-      'Sửa `paymentStatus` khi không phải Admin/Kế toán chi; Kế toán chi đổi trạng thái thanh toán output mà chính mình là người nhận (#265); đổi bậc độ khó/level/hạng mục của output đã thanh toán (trừ Admin); Ban Chuyên môn thường đổi bậc độ khó/level/hạng mục của output người khác.',
+      'Sửa `paymentStatus` khi không phải Admin/Kế toán chi; Kế toán chi đổi trạng thái thanh toán output mà chính mình là người nhận (#265); Kế toán chi sửa nội dung output mình không phải nhân sự nhận thanh toán; Ban Chuyên môn sửa output người khác trong cùng task hoặc output chưa có người nhận («Ban Chuyên môn chỉ sửa output mình là nhân sự nhận thanh toán.», 25/12/2026); đổi bậc độ khó/level/hạng mục của output đã thanh toán (trừ Admin).',
   })
   async updateOutput(
     @CurrentUser() user: JwtPayload,

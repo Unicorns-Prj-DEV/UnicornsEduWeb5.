@@ -191,6 +191,13 @@ type Props = {
    * thật sự đổi — khớp `PATCH /staff-ops/sessions/:id/training-head`.
    */
   trainingHeadEdit?: boolean;
+  /**
+   * 24/12/2026 — Kế toán chi (không phải Admin) trên `PUT /sessions/:id`: form
+   * chỉ đọc, chỉ mở trạng thái thanh toán gia sư và toggle Dạy thử. Payload chỉ
+   * gồm `teacherPaymentStatus` / `coefficient` thật sự đổi (backend 403 khi đổi
+   * field khác).
+   */
+  paymentAndTrialEditOnly?: boolean;
   showTrainingManagerAllowance?: boolean;
   updateSessionFn?: (
     id: string,
@@ -934,6 +941,7 @@ export default function SessionHistoryTable({
   allowTrialTeachingToggle = false,
   canToggleTrialForSession,
   trainingHeadEdit = false,
+  paymentAndTrialEditOnly = false,
   showTrainingManagerAllowance = false,
   updateSessionFn = sessionApi.updateSession,
   deleteSessionFn = sessionApi.deleteSession,
@@ -980,6 +988,8 @@ export default function SessionHistoryTable({
   );
   const readOnlySessionDetails = readOnlySessionDetailsProp || editingReviewOnly;
   const trainingHeadEditActive = trainingHeadEdit && !editingReviewOnly;
+  const paymentTrialEditActive =
+    paymentAndTrialEditOnly && !editingReviewOnly && !trainingHeadEditActive;
   const resolveRowStatus = (session: SessionItem, mode: SessionStatusMode) =>
     isReviewOnlySession?.(session)
       ? REVIEW_ONLY_SESSION_STATUS
@@ -991,7 +1001,9 @@ export default function SessionHistoryTable({
   const [editIsTrialLesson, setEditIsTrialLesson] = useState(false);
   const showTrialLessonToggle =
     allowTrialTeachingToggle &&
-    (!readOnlySessionDetails || trainingHeadEditActive) &&
+    (!readOnlySessionDetails ||
+      trainingHeadEditActive ||
+      paymentTrialEditActive) &&
     (!editingSession ||
       !canToggleTrialForSession ||
       canToggleTrialForSession(editingSession));
@@ -1548,10 +1560,60 @@ export default function SessionHistoryTable({
     });
   };
 
+  const handleSavePaymentTrialEdit = () => {
+    if (!editingSession) return;
+    const coefficient =
+      showTrialLessonToggle && isTrialLesson !== isSavedTrialLesson
+        ? isTrialLesson
+          ? 0
+          : 1
+        : undefined;
+    const savedStatus = (
+      editingSession.teacherPaymentStatus ?? "unpaid"
+    ).toLowerCase();
+    const savedPaymentStatus =
+      savedStatus === "paid"
+        ? "paid"
+        : savedStatus === "deposit"
+          ? "deposit"
+          : "unpaid";
+    const teacherPaymentStatus =
+      allowPaymentStatusEdit && editPaymentStatus !== savedPaymentStatus
+        ? editPaymentStatus
+        : undefined;
+
+    if (coefficient === undefined && teacherPaymentStatus === undefined) {
+      toast.error("Không có thay đổi nào để lưu.");
+      return;
+    }
+
+    const sessionId = editingSession.id;
+    closeEdit();
+    runBackgroundSave({
+      loadingMessage: "Đang lưu buổi học...",
+      successMessage: "Đã cập nhật thanh toán / Dạy thử của buổi.",
+      errorMessage: "Không thể cập nhật buổi học.",
+      action: () =>
+        updateSessionFn(sessionId, {
+          ...(teacherPaymentStatus !== undefined
+            ? { teacherPaymentStatus }
+            : {}),
+          ...(coefficient !== undefined ? { coefficient } : {}),
+        }),
+      onSuccess: () => {
+        onSessionUpdated?.();
+      },
+    });
+  };
+
   const handleSaveEdit = () => {
     if (!editingSession) return;
     if (trainingHeadEditActive) {
       handleSaveTrainingHeadEdit();
+      return;
+    }
+    if (paymentTrialEditActive) {
+      handleSavePaymentTrialEdit();
       return;
     }
     const isTimeLocked = isSavedPaymentLocked;
@@ -1811,11 +1873,12 @@ export default function SessionHistoryTable({
     () => formatVnSessionDuration(editStartTime, editEndTime),
     [editStartTime, editEndTime],
   );
+  // 24/12/2026: staff role `admin` = Admin toàn quyền (ADR hợp quyền).
   const canViewTuitionHeader =
     fullProfile?.roleType === "admin" ||
     (fullProfile?.roleType === "staff" &&
-      (fullProfile.staffInfo?.roles ?? []).some((role) =>
-        ["accountant", "accountant_income"].includes(role),
+      (fullProfile.staffInfo?.roles ?? []).some(
+        (role) => role === "admin" || role === "accountant_income",
       ));
   const coefficientForAllowancePreview = useMemo(() => {
     if (isTrialLesson) return 0;
@@ -3158,6 +3221,8 @@ export default function SessionHistoryTable({
               ? `Nhận xét buổi học${editingSession?.teacher?.fullName ? ` · ${editingSession.teacher.fullName}` : ""}`
               : trainingHeadEditActive
                 ? "Trợ cấp & học thử"
+                : paymentTrialEditActive
+                ? "Thanh toán & Dạy thử"
                 : readOnlySessionDetails
                 ? "Chi tiết buổi học"
                 : "Chỉnh sửa buổi học"
@@ -3293,12 +3358,9 @@ export default function SessionHistoryTable({
                         <TrialLessonToggle
                           className={fullWidthFieldClass}
                           checked={editIsTrialLesson}
-                          // Buổi paid/deposit: role không sửa được trợ cấp thì cũng không đổi Dạy thử.
-                          // Trưởng ban Đào tạo: backend chặn đổi hệ số buổi đã khoá.
-                          disabled={
-                            isSavedPaymentLocked &&
-                            (!canEditAllowance || trainingHeadEditActive)
-                          }
+                          // Buổi paid/deposit: không ai đổi Dạy thử, kể cả Admin
+                          // (CONTEXT «Dạy thử»; backend `400` từ 25/12/2026).
+                          disabled={isSavedPaymentLocked}
                           onChange={(value) => {
                             setEditIsTrialLesson(value);
                             if (value) setManualAllowanceGrossOverride(null);
@@ -3566,6 +3628,8 @@ export default function SessionHistoryTable({
                         <ProtectedVideoSyncStatus
                           savedUrl={editingSession.recordingUrl}
                           currentUrl={editRecordingUrl}
+                          source={{ sessionId: editingSession.id }}
+                          canSync={!readOnlySessionDetails}
                         />
                       ) : editRecordingUrl.trim() ? (
                         <p className="text-xs font-normal text-text-muted">
@@ -3597,7 +3661,8 @@ export default function SessionHistoryTable({
                   {editingReviewOnly ||
                   (readOnlySessionDetails &&
                     !allowPaymentStatusEdit &&
-                    !trainingHeadEditActive) ? null : (
+                    !trainingHeadEditActive &&
+                    !paymentTrialEditActive) ? null : (
                     <button
                       type="button"
                       onClick={handleSaveEdit}

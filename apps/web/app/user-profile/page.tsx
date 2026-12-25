@@ -5,12 +5,15 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { toast } from "sonner";
-import UserProfileEditor from "@/components/user-profile/UserProfileEditor";
+import UserProfileEditor, {
+  type ProfileEditLock,
+} from "@/components/user-profile/UserProfileEditor";
 import { useAuth } from "@/context/AuthContext";
 import { useRefreshAuthSession } from "@/hooks/use-refresh-auth-session";
 import { profileFullQueryOptions } from "@/lib/profile-full-query";
 import { openEmailVerificationModal } from "@/lib/email-verification-access";
 import { getUserWorkspaceHref } from "@/lib/auth-redirect";
+import { isStaffSelfReadOnly } from "@/lib/staff-self-read-only";
 import {
   getProfileFormValues,
   isProfileBackBlockedByGate,
@@ -182,6 +185,14 @@ function UserProfilePageContent() {
     validateProfileForm(profile, getProfileFormValues(profile)).missingCount >
     0;
   const backBlocked = isProfileBackBlockedByGate(user, backHref);
+  // Nhân sự ngừng hoạt động: chỉ xem. Còn quyền học sinh thì vẫn sửa phần
+  // tài khoản / học viên (khớp @InactiveStaffAccess('student') ở BE).
+  const editLock: ProfileEditLock =
+    isStaffSelfReadOnly(user) || isStaffSelfReadOnly(profile)
+      ? user.access?.student?.canAccess
+        ? "staff"
+        : "all"
+      : "none";
 
   return (
     <div className="min-h-screen bg-bg-primary">
@@ -223,7 +234,7 @@ function UserProfilePageContent() {
               Hồ sơ
             </h1>
           </div>
-          {blockedByGate ? (
+          {blockedByGate && editLock === "none" ? (
             <p className="mt-2 text-xs text-text-muted">
               Cần hoàn thiện hồ sơ để tiếp tục
             </p>
@@ -232,7 +243,8 @@ function UserProfilePageContent() {
 
         <UserProfileEditor
           profile={profile}
-          validateOnMount={requiresProfileCompletion}
+          validateOnMount={requiresProfileCompletion && editLock === "none"}
+          editLock={editLock}
           // replace: bấm Back ở workspace không quay lại trang hồ sơ vừa lưu.
           onSaveComplete={() => router.replace(backHref)}
         />

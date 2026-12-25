@@ -15,6 +15,7 @@ import { ActionHistoryController } from '../action-history/action-history.contro
 import { BonusController } from '../bonus/bonus.controller';
 import { CalendarAdminController } from '../calendar/calendar-admin.controller';
 import { ClassController } from '../class/class.controller';
+import { ClassLessonController } from '../course-content/class-lesson.controller';
 import { CourseController } from '../class/course.controller';
 import { CostController } from '../cost/cost.controller';
 import { DeductionSettingsController } from '../deduction-settings/deduction-settings.controller';
@@ -23,6 +24,7 @@ import { ExtraAllowanceController } from '../extra-allowance/extra-allowance.con
 import { FixedSalarySettingsController } from '../fixed-salary-settings/fixed-salary-settings.controller';
 import { NotificationController } from '../notification/notification.controller';
 import { QuestionController } from '../question/question.controller';
+import { ProtectedVideoController } from '../protected-video/protected-video.controller';
 import { RegulationController } from '../regulation/regulation.controller';
 import { SessionController } from '../session/session.controller';
 import { StudentAchievementController } from '../achievements/achievement.controller';
@@ -159,6 +161,8 @@ const ASSISTANT_ADMIN_ROUTE_ALLOWLIST = [
   'StudentController.updateStudentExamSchedules',
   'StudentController.updateStudentStatus',
   'StudentController.uploadStudentAvatar',
+  // 25/12/2026: Bảng điểm học sinh (Admin, Trưởng phòng, CSKH đang chăm sóc; chỉ đọc).
+  'StudentGradebookController.getStudentGradebook',
   // Thành tích / thư viện ảnh học sinh (một phần form "Sửa học sinh").
   'StudentAchievementController.create',
   'StudentAchievementController.deleteImage',
@@ -210,8 +214,10 @@ const ASSISTANT_ADMIN_ROUTE_ALLOWLIST = [
   // Liên kết OJ / Moodle của lớp (instance IT): cùng quyền Thông tin lớp.
   'ClassController.updateClassUniojLink',
   'ClassController.updateClassMoodleLink',
-  // Kết thúc lớp, Mở lại lớp (basic-info) và Lịch lớp: Admin + hai trưởng.
+  // Kết thúc lớp, Mở lại lớp (basic-info), Lịch lớp và cách thu học phí
+  // (24/12/2026): Admin + hai trưởng.
   'ClassController.endClass',
+  'ClassController.updateClassPricingMode',
   'ClassController.updateClassSchedule',
   'ClassController.resyncClassScheduleGoogleCalendar',
   'ClassController.resyncClassMakeupGoogleCalendar',
@@ -229,6 +235,13 @@ const ASSISTANT_ADMIN_ROUTE_ALLOWLIST = [
   // thanh toán / ghi cọc.
   'SessionController.getSessionsByClassId',
   'SessionController.deleteSession',
+  // 24/12/2026: giải trình vắng trên route admin = quyền xếp lịch bù
+  // (Admin + hai trưởng). Trước đó hai route thiếu @Roles.
+  'SessionController.createMissedTeachingExplanationByClassId',
+  'SessionController.updateMissedTeachingExplanation',
+  // 24/12/2026: Cảnh báo chưa dạy mọi lớp trên route admin — Admin, Kế toán
+  // chi, hai trưởng (Kế toán thu không xem).
+  'SessionController.getMissedTeachingAlertsByClassId',
   // 14/11: Trưởng phòng duyệt hàng chờ nạp thẳng (kể cả yêu cầu của chính mình).
   'StudentController.approveStudentWalletDirectTopUpRequestFromQueue',
   // 15/11: tạo nhân sự mới (tài khoản + hồ sơ); service chặn gán Admin / role
@@ -236,6 +249,33 @@ const ASSISTANT_ADMIN_ROUTE_ALLOWLIST = [
   'UserController.createStaffUser',
   'StudentController.getStudentWalletDirectTopUpRequest',
   'StudentController.listStudentWalletDirectTopUpRequests',
+  // 24/12/2026: nội dung lớp (tab Chuyên đề, tiết theo lớp) — Trưởng phòng xem
+  // mọi lớp, chỉ đọc. Guard mở cả route sửa để service trả 403 kèm lý do
+  // (`src/common/class-content-access.ts`).
+  'ClassContentController.create',
+  'ClassContentController.delete',
+  'ClassContentController.getAccess',
+  'ClassContentController.getLessonView',
+  'ClassContentController.getTheoryProgress',
+  'ClassContentController.listCourseLessons',
+  'ClassContentController.listGroups',
+  'ClassContentController.listItems',
+  'ClassContentController.removalImpact',
+  'ClassContentController.remove',
+  'ClassContentController.reorder',
+  'ClassContentController.restore',
+  'ClassContentController.updateSchedule',
+  'ClassCourseModuleController.add',
+  'ClassCourseModuleController.list',
+  'ClassCourseModuleController.removalImpact',
+  'ClassCourseModuleController.remove',
+  'ClassCourseModuleController.reorder',
+  'ClassLessonController.createLesson',
+  'ClassLessonController.deleteLesson',
+  'ClassLessonController.getTopic',
+  'ClassLessonController.getTopics',
+  'ClassLessonController.reorderLessons',
+  'ClassLessonController.updateLesson',
 ].sort();
 
 function loadAllControllers(): ControllerClass[] {
@@ -281,8 +321,9 @@ const SALE_CS_HEAD_CLASS_ROUTES = [
   'updateClassBasicInfo',
   'updateClassUniojLink',
   'updateClassMoodleLink',
-  // Kết thúc lớp / Lịch lớp: Admin + hai trưởng.
+  // Kết thúc lớp / Lịch lớp / cách thu học phí (24/12/2026): Admin + hai trưởng.
   'endClass',
+  'updateClassPricingMode',
   'updateClassSchedule',
   'resyncClassScheduleGoogleCalendar',
   'resyncClassMakeupGoogleCalendar',
@@ -305,8 +346,10 @@ const TRAINING_HEAD_ADMIN_ROUTE_ALLOWLIST = [
   // Liên kết OJ / Moodle của lớp (instance IT): cùng quyền Thông tin lớp.
   'ClassController.updateClassUniojLink',
   'ClassController.updateClassMoodleLink',
-  // Kết thúc lớp, Mở lại lớp (basic-info) và Lịch lớp: Admin + hai trưởng.
+  // Kết thúc lớp, Mở lại lớp (basic-info), Lịch lớp và cách thu học phí
+  // (24/12/2026): Admin + hai trưởng.
   'ClassController.endClass',
+  'ClassController.updateClassPricingMode',
   'ClassController.updateClassSchedule',
   'ClassController.resyncClassScheduleGoogleCalendar',
   'ClassController.resyncClassMakeupGoogleCalendar',
@@ -320,10 +363,18 @@ const TRAINING_HEAD_ADMIN_ROUTE_ALLOWLIST = [
   'UserController.createStaffUser',
   // 15/11: xoá buổi chưa thanh toán / ghi cọc.
   'SessionController.deleteSession',
-  // 16/12/2026: nội dung lớp (tab Chuyên đề) — guard mở cho Ban Đào tạo,
-  // service `validateStaffClassAccess` chỉ cho Quản lý lớp của chính lớp đó.
+  // 24/12/2026: giải trình vắng trên route admin (cùng quyền xếp lịch bù).
+  'SessionController.createMissedTeachingExplanationByClassId',
+  'SessionController.updateMissedTeachingExplanation',
+  // 24/12/2026: Cảnh báo chưa dạy mọi lớp (Admin, Kế toán chi, hai trưởng).
+  'SessionController.getMissedTeachingAlertsByClassId',
+  // 16/12/2026: nội dung lớp (tab Chuyên đề) — guard mở cho Ban Đào tạo;
+  // 24/12/2026 Trưởng ban quản lý nội dung mọi lớp (service
+  // `src/common/class-content-access.ts`).
   'ClassContentController.create',
   'ClassContentController.delete',
+  'ClassContentController.getAccess',
+  'ClassContentController.getLessonView',
   'ClassContentController.getTheoryProgress',
   'ClassContentController.listCourseLessons',
   'ClassContentController.listGroups',
@@ -338,6 +389,40 @@ const TRAINING_HEAD_ADMIN_ROUTE_ALLOWLIST = [
   'ClassCourseModuleController.removalImpact',
   'ClassCourseModuleController.remove',
   'ClassCourseModuleController.reorder',
+  // 24/12/2026: tiết theo lớp (`CLASS_CONTENT_STAFF_ROLES`) — như tab
+  // Chuyên đề; tiết phải thuộc nội dung lớp trên URL.
+  'ClassLessonController.createLesson',
+  'ClassLessonController.deleteLesson',
+  'ClassLessonController.getTopic',
+  'ClassLessonController.getTopics',
+  'ClassLessonController.reorderLessons',
+  'ClassLessonController.updateLesson',
+  // 24/12/2026: Ngân hàng câu hỏi của khoá đã có lớp — TB như gia sư. Guard mở;
+  // service `resolveCourseQuestionWriteScope` chỉ cho khi khoá có lớp, và chỉ
+  // sửa / xoá câu do chính mình tạo.
+  'AudioAssetController.updateLimits',
+  'AudioAssetController.upload',
+  'QuestionController.bulkCreate',
+  'QuestionController.create',
+  'QuestionController.delete',
+  'QuestionController.get',
+  'QuestionController.list',
+  'QuestionController.update',
+  'QuestionImageController.upload',
+  // Đồng bộ video (24/12/2026): tiết riêng của lớp — Trưởng ban quản lý nội dung
+  // mọi lớp; quyền thật xét theo tiết / buổi ở ProtectedVideoAccessService.
+  'ProtectedVideoController.getStatus',
+  'ProtectedVideoController.retry',
+  'SharedMaterialController.create',
+  'SharedMaterialController.createQuestion',
+  'SharedMaterialController.delete',
+  'SharedMaterialController.list',
+  'SharedMaterialController.moveQuestionIn',
+  'SharedMaterialController.moveQuestionOut',
+  'SharedMaterialController.questionUsage',
+  'SharedMaterialController.reorderQuestions',
+  'SharedMaterialController.update',
+  'SharedMaterialController.usage',
   // Có từ trước #274 (không đổi ở ticket này).
   'ClassTimelineController.list',
   'NotificationController.createNotificationDraft',
@@ -507,15 +592,15 @@ describe('Admin routes deny-by-default (#267)', () => {
       },
     );
 
-    it.each([
-      'updateClass',
-      'updateClassPricingMode',
-      'updateClassTeacherCompensation',
-    ])('từ chối Trưởng phòng sửa %s', async (methodName) => {
-      await expect(
-        asAssistant(ClassController, methodName),
-      ).rejects.toBeInstanceOf(ForbiddenException);
-    });
+    // 24/12/2026: cách thu học phí mở cho hai role trưởng (headClassLifecycle).
+    it.each(['updateClass', 'updateClassTeacherCompensation'])(
+      'từ chối Trưởng phòng sửa %s',
+      async (methodName) => {
+        await expect(
+          asAssistant(ClassController, methodName),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      },
+    );
 
     it.each(['updateClass', 'updateClassBasicInfo', 'updateClassTuition'])(
       'Kế toán thu bị 403 ở %s',
@@ -677,17 +762,18 @@ describe('Admin routes deny-by-default (#267)', () => {
       });
     });
 
-    // Xoá lớp, cách thu học phí, cho gia sư nghỉ: chỉ Admin.
+    // Xoá lớp, cho gia sư nghỉ: chỉ Admin.
     const adminOnlyClassLifecycle = [
       'deleteClass',
       'updateClass',
-      'updateClassPricingMode',
       'stopClassTeacher',
     ];
 
-    // Kết thúc lớp + Lịch lớp: Admin + hai role trưởng; role khác 403.
+    // Kết thúc lớp + Lịch lớp + cách thu học phí (24/12/2026): Admin + hai role
+    // trưởng; role khác 403.
     const headClassLifecycle = [
       'endClass',
+      'updateClassPricingMode',
       'updateClassSchedule',
       'resyncClassScheduleGoogleCalendar',
       'resyncClassMakeupGoogleCalendar',
@@ -865,6 +951,173 @@ describe('Admin routes deny-by-default (#267)', () => {
       });
     });
 
+    describe('24/12/2026 lớp thiếu block chuẩn: chỉ Admin (không thừa hưởng allowlist Kế toán của ClassController)', () => {
+      it('route admin-only', () => {
+        expect(
+          isAdminOnlyRoute(
+            ClassController,
+            'listClassesMissingStandardBlockCount',
+          ),
+        ).toBe(true);
+      });
+
+      it('Admin vào được', async () => {
+        await expect(
+          asAdmin(ClassController, 'listClassesMissingStandardBlockCount'),
+        ).resolves.toBe(true);
+      });
+
+      it.each([
+        [StaffRole.accountant_income],
+        [StaffRole.accountant_expense],
+        [StaffRole.sale_customer_care_head],
+        [StaffRole.training_head],
+        [StaffRole.teacher],
+      ])('%s → 403', async (role) => {
+        await expect(
+          asStaff(ClassController, 'listClassesMissingStandardBlockCount', [
+            role,
+          ]),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      });
+
+      it('đối chứng: Kế toán vẫn vào route ClassController khác (allowlist mức controller)', async () => {
+        await expect(
+          asStaff(ClassController, 'getClasses', [StaffRole.accountant_income]),
+        ).resolves.toBe(true);
+      });
+    });
+
+    describe('24/12/2026 tiết riêng của lớp: CLASS_CONTENT_STAFF_ROLES', () => {
+      const methods = [
+        'createLesson',
+        'deleteLesson',
+        'getTopic',
+        'getTopics',
+        'reorderLessons',
+        'updateLesson',
+      ];
+
+      it.each(methods)(
+        'gia sư / Ban Đào tạo / Trưởng ban / Trưởng phòng vào được %s (service phân xem / sửa)',
+        async (m) => {
+          for (const role of [
+            StaffRole.teacher,
+            StaffRole.training,
+            StaffRole.training_head,
+            StaffRole.sale_customer_care_head,
+          ]) {
+            await expect(
+              asStaff(ClassLessonController, m, [role]),
+            ).resolves.toBe(true);
+          }
+        },
+      );
+
+      it.each(methods)('Kế toán / CSKH → 403 ở %s', async (m) => {
+        for (const role of [
+          StaffRole.accountant_income,
+          StaffRole.accountant_expense,
+          StaffRole.customer_care,
+        ]) {
+          await expect(
+            asStaff(ClassLessonController, m, [role]),
+          ).rejects.toBeInstanceOf(ForbiddenException);
+        }
+      });
+    });
+
+    describe('24/12/2026 giải trình vắng (route admin): Admin + hai trưởng', () => {
+      const explanationRoutes = [
+        'createMissedTeachingExplanationByClassId',
+        'updateMissedTeachingExplanation',
+      ];
+
+      it.each(explanationRoutes)('route %s là admin-only', (methodName) => {
+        expect(isAdminOnlyRoute(SessionController, methodName)).toBe(true);
+      });
+
+      it.each(explanationRoutes)('Admin vào được %s', async (methodName) => {
+        await expect(asAdmin(SessionController, methodName)).resolves.toBe(
+          true,
+        );
+      });
+
+      describe.each([
+        ['Trưởng ban Đào tạo', StaffRole.training_head],
+        ['Trưởng phòng Sale & CSKH', StaffRole.sale_customer_care_head],
+      ])('%s', (_label, role) => {
+        it.each(explanationRoutes)('vào được %s', async (methodName) => {
+          await expect(
+            asStaff(SessionController, methodName, [role]),
+          ).resolves.toBe(true);
+        });
+      });
+
+      describe.each([
+        ['Gia sư', StaffRole.teacher],
+        ['Quản lý lớp / Đào tạo', StaffRole.training],
+        ['Kế toán chi', StaffRole.accountant_expense],
+        ['Kế toán thu', StaffRole.accountant_income],
+        ['CSKH', StaffRole.customer_care],
+        ['Trưởng ban Chuyên môn', StaffRole.lesson_plan_head],
+      ])('%s', (_label, role) => {
+        it.each(explanationRoutes)('bị 403 ở %s', async (methodName) => {
+          await expect(
+            asStaff(SessionController, methodName, [role]),
+          ).rejects.toBeInstanceOf(ForbiddenException);
+        });
+      });
+
+      it.each(explanationRoutes)('học sinh bị 403 ở %s', async (methodName) => {
+        await expect(
+          guard.canActivate(
+            contextFor(
+              SessionController,
+              methodName,
+              UserRole.student,
+              [],
+              null,
+            ),
+          ),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      });
+    });
+
+    describe('24/12/2026 Cảnh báo chưa dạy mọi lớp (route admin)', () => {
+      it.each([
+        ['Kế toán chi', StaffRole.accountant_expense],
+        ['Trưởng ban Đào tạo', StaffRole.training_head],
+        ['Trưởng phòng Sale & CSKH', StaffRole.sale_customer_care_head],
+      ])(
+        '%s xem được SessionController.getMissedTeachingAlertsByClassId',
+        async (_label, role) => {
+          await expect(
+            asStaff(SessionController, 'getMissedTeachingAlertsByClassId', [
+              role,
+            ]),
+          ).resolves.toBe(true);
+        },
+      );
+
+      it.each([
+        ['Kế toán thu', StaffRole.accountant_income],
+        ['Quản lý lớp / Đào tạo', StaffRole.training],
+        ['Gia sư', StaffRole.teacher],
+        ['CSKH', StaffRole.customer_care],
+        ['Trưởng ban Chuyên môn', StaffRole.lesson_plan_head],
+      ])(
+        '%s bị 403 ở getMissedTeachingAlertsByClassId',
+        async (_label, role) => {
+          await expect(
+            asStaff(SessionController, 'getMissedTeachingAlertsByClassId', [
+              role,
+            ]),
+          ).rejects.toBeInstanceOf(ForbiddenException);
+        },
+      );
+    });
+
     describe('15/11 lịch sử buổi của lớp (route admin)', () => {
       it.each([
         StaffRole.accountant_income,
@@ -1033,5 +1286,77 @@ describe('Admin routes deny-by-default (#267)', () => {
       );
       expect(studentService.updateStudentAccountBalance).toHaveBeenCalled();
     });
+  });
+
+  // 24/12/2026: gia sư + Trưởng ban Đào tạo vào được route ngân hàng câu hỏi
+  // (kể cả xoá); service chỉ cho sửa / xoá câu do chính mình tạo.
+  describe('ngân hàng câu hỏi — role vào được route (tác giả câu hỏi)', () => {
+    const questionRoutes = ['create', 'update', 'delete'];
+    it.each([
+      ['Gia sư', [StaffRole.teacher]],
+      ['Trưởng ban Đào tạo', [StaffRole.training_head]],
+      ['Ban Chuyên môn', [StaffRole.lesson_plan]],
+      ['Trưởng ban Chuyên môn', [StaffRole.lesson_plan_head]],
+    ] as [string, StaffRole[]][])(
+      '%s vào được create / update / delete',
+      async (_label, roles) => {
+        for (const methodName of questionRoutes) {
+          await expect(
+            asStaff(QuestionController, methodName, roles),
+          ).resolves.toBe(true);
+        }
+      },
+    );
+
+    it.each([
+      ['Kế toán chi', [StaffRole.accountant_expense]],
+      ['Quản lý lớp / Đào tạo', [StaffRole.training]],
+      ['CSKH', [StaffRole.customer_care]],
+    ] as [string, StaffRole[]][])(
+      '%s bị 403 ở create / update / delete',
+      async (_label, roles) => {
+        for (const methodName of questionRoutes) {
+          await expect(
+            asStaff(QuestionController, methodName, roles),
+          ).rejects.toBeInstanceOf(ForbiddenException);
+        }
+      },
+    );
+  });
+
+  describe('Đồng bộ video — role vào được route (ai lưu được link, 24/12/2026)', () => {
+    const syncRoutes = ['getStatus', 'retry'];
+    it.each([
+      ['Gia sư', [StaffRole.teacher]],
+      ['Quản lý lớp / Ban Đào tạo', [StaffRole.training]],
+      ['Trưởng ban Đào tạo', [StaffRole.training_head]],
+      ['Ban Chuyên môn', [StaffRole.lesson_plan]],
+      ['Trưởng ban Chuyên môn', [StaffRole.lesson_plan_head]],
+    ] as [string, StaffRole[]][])(
+      '%s vào được status / retry (quyền theo tiết / buổi xét ở service)',
+      async (_label, roles) => {
+        for (const methodName of syncRoutes) {
+          await expect(
+            asStaff(ProtectedVideoController, methodName, roles),
+          ).resolves.toBe(true);
+        }
+      },
+    );
+
+    it.each([
+      ['Kế toán chi', [StaffRole.accountant_expense]],
+      ['Kế toán thu', [StaffRole.accountant_income]],
+      ['CSKH', [StaffRole.customer_care]],
+      ['Trưởng phòng Sale & CSKH', [StaffRole.sale_customer_care_head]],
+    ] as [string, StaffRole[]][])(
+      '%s bị 403 ở status / retry',
+      async (_label, roles) => {
+        for (const methodName of syncRoutes) {
+          await expect(
+            asStaff(ProtectedVideoController, methodName, roles),
+          ).rejects.toBeInstanceOf(ForbiddenException);
+        }
+      },
+    );
   });
 });

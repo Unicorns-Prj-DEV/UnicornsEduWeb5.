@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import ExtraAllowanceRoleDetailPage from "@/components/admin/extra-allowance/ExtraAllowanceRoleDetailPage";
 import StaffSelfExtraAllowanceRoleDetailPage from "@/components/staff/StaffSelfExtraAllowanceRoleDetailPage";
 import { getFullProfile } from "@/lib/apis/auth.api";
-import { canViewCrossStaffRoleDetail } from "@/lib/staff-role-detail-access";
+import StaffRoleDetailForbidden from "@/components/staff/detail/StaffRoleDetailForbidden";
+import { resolveStaffRoleDetailView } from "@/lib/staff-role-detail-access";
 
 function StaffRoleDetailLoadingShell() {
   return (
@@ -46,7 +47,12 @@ function StaffTrainingHeadDetailContent() {
     return <StaffRoleDetailLoadingShell />;
   }
 
-  if (canViewCrossStaffRoleDetail(profile, staffId)) {
+  const detailView = resolveStaffRoleDetailView(profile, staffId);
+  if (detailView === "forbidden") {
+    return <StaffRoleDetailForbidden />;
+  }
+
+  if (detailView === "cross" && staffId) {
     return <ExtraAllowanceRoleDetailPage roleType="training_head" staffId={staffId} />;
   }
 

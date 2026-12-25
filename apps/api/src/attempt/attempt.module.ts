@@ -7,6 +7,7 @@ import {
   StaffAttemptGradingController,
   StaffAttemptStatsController,
 } from './staff-attempt.controller';
+import { StudentGradebookController } from './student-gradebook.controller';
 import { AttemptExpiryJob } from './attempt-expiry.job';
 import { AttemptService } from './attempt.service';
 
@@ -16,6 +17,7 @@ import { AttemptService } from './attempt.service';
     StudentAttemptController,
     StaffAttemptGradingController,
     StaffAttemptStatsController,
+    StudentGradebookController,
   ],
   providers: [AttemptService, AttemptExpiryJob],
   exports: [AttemptService],

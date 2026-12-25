@@ -17,6 +17,7 @@ import type {
   UpdateMissedTeachingExplanationPayload,
 } from "@/dtos/session.dto";
 import { invalidateCalendarScopedQueries } from "@/lib/query-invalidation";
+import { isUnassignedSlotAlert } from "@/lib/missed-teaching-alert.helpers";
 import { DateInput } from "@/components/ui/DateInput";
 import { TimeInput } from "@/components/ui/TimeInput";
 import {
@@ -132,7 +133,11 @@ function findMissedAlertForMakeupForm(
     return undefined;
   }
 
-  const candidates = alerts.filter((alert) => alert.originalDate === originalDate);
+  // Khung giờ «Chưa có gia sư»: không gắn giải trình (giải trình cần gia sư) —
+  // form tạo buổi bù như buổi bù thường.
+  const candidates = alerts.filter(
+    (alert) => alert.originalDate === originalDate && !isUnassignedSlotAlert(alert),
+  );
 
   if (baselineScheduleEntryId) {
     const exactMatch = candidates.find(
@@ -824,7 +829,10 @@ export default function MakeupScheduleCard({
 
       const { payload, matchingAlert, explanationReason } = savePayload;
 
-      if (matchingAlert) {
+      // `findMissedAlertForMakeupForm` đã bỏ cảnh báo khung giờ «Chưa có gia sư»;
+      // chặn thêm ở đây để giải trình luôn có gia sư.
+      if (matchingAlert?.teacherId) {
+        const matchingTeacherId = matchingAlert.teacherId;
         const trimmedReason = explanationReason.trim();
         if (matchingAlert.status === "pending_explanation") {
           if (!trimmedReason) {
@@ -836,7 +844,7 @@ export default function MakeupScheduleCard({
           await saveExplanationFn(classId, {
             scheduleEntryId: matchingAlert.scheduleEntryId,
             originalDate: matchingAlert.originalDate,
-            teacherId: matchingAlert.teacherId,
+            teacherId: matchingTeacherId,
             reason: trimmedReason,
           });
         } else if (

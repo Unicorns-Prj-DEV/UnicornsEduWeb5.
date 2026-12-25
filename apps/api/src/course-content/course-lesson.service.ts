@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import type { Lesson } from 'generated/client';
 import { LessonKind } from 'generated/enums';
 import { redactLessonVideo } from 'src/protected-video/redact-video-url';
 import {
@@ -16,6 +18,10 @@ import {
   ARCHIVED_LESSON_READ_ONLY_MESSAGE,
   CourseContentSupportService,
 } from './course-content-support.service';
+
+/** Sửa / xoá tiết của khoá qua route lớp bị chặn: tab nội dung lớp chỉ đọc tiết khoá. */
+export const CLASS_LESSON_EDIT_IN_COURSE_MESSAGE =
+  'Tiết này thuộc khoá — sửa trong khoá (Kiến thức), không sửa từ nội dung lớp.';
 
 @Injectable()
 export class CourseLessonService extends CourseContentSupportService {
@@ -38,7 +44,7 @@ export class CourseLessonService extends CourseContentSupportService {
 
     if (dto.classId) {
       await this.validateClassExists(dto.classId);
-      await this.validateStaffClassAccess(dto.classId, actor);
+      await this.assertClassContentManage(dto.classId, actor);
     }
 
     // Tiết mới không tự hiện trên lớp nào: nội dung lớp là tập tiết gia sư đã thêm
@@ -93,11 +99,20 @@ export class CourseLessonService extends CourseContentSupportService {
     }
 
     if (existing.classId) {
-      await this.validateStaffClassAccess(existing.classId, actor);
+      await this.assertClassContentManage(existing.classId, actor);
     } else if (existing.courseId) {
       await this.assertCanManageCourseContent(actor, existing.courseId);
     }
 
+    return this.writeLessonUpdate(existing, dto, actor);
+  }
+
+  private async writeLessonUpdate(
+    existing: Lesson,
+    dto: LessonUpdateDto,
+    actor: ActionHistoryActor,
+  ): Promise<LessonResponseDto> {
+    const lessonId = existing.id;
     const nextVideo =
       dto.videoUrl !== undefined ? dto.videoUrl : existing.videoUrl;
     const nextContent =
@@ -154,11 +169,19 @@ export class CourseLessonService extends CourseContentSupportService {
     }
 
     if (existing.classId) {
-      await this.validateStaffClassAccess(existing.classId, actor);
+      await this.assertClassContentManage(existing.classId, actor);
     } else if (existing.courseId) {
       await this.assertCanManageCourseContent(actor, existing.courseId);
     }
 
+    await this.writeLessonDelete(existing, actor);
+  }
+
+  private async writeLessonDelete(
+    existing: Lesson,
+    actor: ActionHistoryActor,
+  ): Promise<void> {
+    const lessonId = existing.id;
     // Tiết thực hành còn lần giao (kể cả đang ẩn) → 409 để không mất bài làm.
     // Tiết lý thuyết gỡ khỏi chuyên đề thì mất khỏi mọi lớp: xoá item lớp (lượt xem + timeline cascade).
     if (existing.kind === LessonKind.practice) {
@@ -193,6 +216,107 @@ export class CourseLessonService extends CourseContentSupportService {
       quizCount: _count.quizzes,
       questionCount: _count.questionLinks,
     }));
+  }
+
+  /**
+   * Route đọc tiết theo lớp (`GET /class/:classId/lessons…`): phạm vi xem nội
+   * dung lớp (`src/common/class-content-access.ts`) — Admin, gia sư active,
+   * Quản lý lớp, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH. Ngoài phạm vi →
+   * 404 như lớp không tồn tại (24/12/2026).
+   */
+  async assertStaffCanReadClassLessons(
+    classId: string,
+    actor: ActionHistoryActor,
+  ): Promise<void> {
+    await this.validateClassExists(classId);
+    await this.assertClassContentView(classId, actor);
+  }
+
+  /**
+   * Tiết thuộc nội dung lớp `classId`: tiết riêng cũ của lớp (`lesson.classId`)
+   * hoặc tiết khoá đang nằm trong tập tiết của lớp (item chưa gỡ, kể cả đang
+   * Ẩn). Tiết của lớp / khoá khác → 404 — đóng IDOR đọc / sửa tiết bất kỳ qua
+   * URL của một lớp mình có quyền.
+   */
+  private async findLessonInClassContent(
+    classId: string,
+    lessonId: string,
+  ): Promise<Lesson> {
+    const lesson = await this.prisma.lesson.findUnique({
+      where: { id: lessonId },
+    });
+    if (!lesson) {
+      throw new NotFoundException(`Lesson ${lessonId} not found`);
+    }
+    if (lesson.classId === classId) return lesson;
+    const item = await this.prisma.classContentItem.findFirst({
+      where: { classId, lessonId, removedAt: null },
+      select: { id: true },
+    });
+    if (!item) {
+      throw new NotFoundException(`Lesson ${lessonId} not found`);
+    }
+    return lesson;
+  }
+
+  /**
+   * `PATCH` / `DELETE /class/:classId/lessons/:lessonId`: chỉ tiết riêng cũ
+   * của lớp. Tiết của khoá → 403 (sửa trong khoá; tab nội dung lớp chỉ đọc
+   * tiết khoá). Thứ tự: ngoài phạm vi xem → 404; tiết không thuộc lớp → 404;
+   * tiết khoá → 403; thiếu quyền quản lý (Trưởng phòng) → 403.
+   */
+  private async findClassOwnedLessonForWrite(
+    classId: string,
+    lessonId: string,
+    actor: ActionHistoryActor,
+  ): Promise<Lesson> {
+    await this.assertClassContentView(classId, actor);
+    const lesson = await this.findLessonInClassContent(classId, lessonId);
+    if (lesson.classId !== classId) {
+      throw new ForbiddenException(CLASS_LESSON_EDIT_IN_COURSE_MESSAGE);
+    }
+    await this.assertClassContentManage(classId, actor);
+    if (lesson.archivedAt) {
+      throw new BadRequestException(ARCHIVED_LESSON_READ_ONLY_MESSAGE);
+    }
+    return lesson;
+  }
+
+  /** `GET /class/:classId/lessons/:lessonId` (staff): phạm vi xem + tiết thuộc lớp. */
+  async getClassLesson(
+    classId: string,
+    lessonId: string,
+    actor: ActionHistoryActor,
+  ): Promise<LessonResponseDto> {
+    await this.assertStaffCanReadClassLessons(classId, actor);
+    return this.findLessonInClassContent(classId, lessonId);
+  }
+
+  async updateClassLesson(
+    classId: string,
+    lessonId: string,
+    dto: LessonUpdateDto,
+    actor: ActionHistoryActor,
+  ): Promise<LessonResponseDto> {
+    const existing = await this.findClassOwnedLessonForWrite(
+      classId,
+      lessonId,
+      actor,
+    );
+    return this.writeLessonUpdate(existing, dto, actor);
+  }
+
+  async deleteClassLesson(
+    classId: string,
+    lessonId: string,
+    actor: ActionHistoryActor,
+  ): Promise<void> {
+    const existing = await this.findClassOwnedLessonForWrite(
+      classId,
+      lessonId,
+      actor,
+    );
+    await this.writeLessonDelete(existing, actor);
   }
 
   async getLessonsByClassId(
@@ -282,7 +406,7 @@ export class CourseLessonService extends CourseContentSupportService {
     }
     if (opts.classId) {
       await this.validateClassExists(opts.classId);
-      await this.validateStaffClassAccess(opts.classId, actor);
+      await this.assertClassContentManage(opts.classId, actor);
     }
 
     const updates = lessonIds.map((id, index) =>

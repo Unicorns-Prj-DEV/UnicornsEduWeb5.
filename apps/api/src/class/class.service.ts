@@ -56,6 +56,11 @@ import { assertTrainingManagerRateRequired } from 'src/training-manager/class-ma
 import {
   assertCreateClassAllowed,
   assertUpdateClassBasicInfoAllowed,
+  assertUpdateClassPricingModeAllowed,
+  canAssignScheduleSlotTeachers,
+  hasScheduleSlotTeacherChange,
+  SLOT_TEACHER_ASSIGN_FORBIDDEN_MESSAGE,
+  stripScheduleEffectiveFromUnlessAllowed,
 } from './class-write-field-policy';
 import {
   StaffOperationsAccessService,
@@ -116,6 +121,7 @@ import {
   redactClassListForTrainingManagerView,
   redactClassListItemForCustomerCareView,
   redactClassStudentWalletBalances,
+  redactClassTrainingManagerRate,
   redactOtherTeachersIncome,
   resolveAccountantFinanceView,
 } from 'src/common/accountant-finance-redaction.util';
@@ -150,6 +156,7 @@ import {
   UNIOJ_ORGANIZATION_URL_RULE,
 } from 'src/unioj-student-sync/unioj-student-sync.events';
 import { syncLessonPlanHeadCommissions } from 'src/payroll/lesson-plan-head-commission.util';
+import { isActiveClassTeacherAssignmentStatus } from './standing-teacher-filter';
 
 /** `0` is stored as unlimited (same semantics as `null`) across SQL aggregates. */
 function normalizeMaxAllowancePerSessionWrite(
@@ -1053,7 +1060,9 @@ export class ClassService {
       dayOfWeek: row.dayOfWeek,
       from: row.from,
       to: row.to,
-      teacherId: row.teacherId ?? undefined,
+      // 24/12/2026: `null` = khung giờ «Chưa có gia sư» (giữ trong JSON để form
+      // sửa lịch không tự gán gia sư mặc định khi lưu lại).
+      teacherId: row.teacherId ?? null,
       googleCalendarEventId: row.googleCalendarEventId ?? undefined,
       meetLink: row.meetLink ?? undefined,
       createdAt: row.createdAt.toISOString(),
@@ -1477,27 +1486,30 @@ export class ClassService {
     const scopeToCustomerCare = this.shouldScopeStaffClassesToCustomerCare(
       actor.roles,
     );
-    const managedOnly = scope === 'managed' && scopeToTrainingManager;
+    // 25/12/2026: `scope=managed` = "lớp tôi quản lý" cho **mọi** ai giữ role
+    // Ban Đào Tạo (`training`/`training_head`), kể cả khi kiêm role xem mọi lớp
+    // (Kế toán thu/chi, role staff `admin`). Admin roleType (actor.roles rỗng)
+    // không giữ role Ban Đào Tạo nên `scope` bị bỏ qua → mọi lớp như cũ.
+    const managedOnly = scope === 'managed' && hasTrainingAccess(actor.roles);
     // #277: Trưởng ban Đào tạo thấy **mọi lớp** (không học phí); `managed`
     // vẫn lọc về lớp mình quản lý.
     const seesAllClasses =
       scopeToTrainingManager && isTrainingHeadActor(actor.roles);
     const classes = await this.getClasses({
       ...listQuery,
-      ...(seesAllClasses && !managedOnly
-        ? {}
-        : {
-            ...(!managedOnly &&
-            this.shouldScopeStaffClassesToTeacher(actor.roles)
-              ? { teacherId: actor.id }
-              : {}),
-            ...(scopeToTrainingManager
-              ? { trainingManagerStaffId: actor.id }
-              : {}),
-            ...(!managedOnly && scopeToCustomerCare
-              ? { customerCareStaffId: actor.id }
-              : {}),
-          }),
+      ...(managedOnly
+        ? { trainingManagerStaffId: actor.id }
+        : seesAllClasses
+          ? {}
+          : {
+              ...(this.shouldScopeStaffClassesToTeacher(actor.roles)
+                ? { teacherId: actor.id }
+                : {}),
+              ...(scopeToTrainingManager
+                ? { trainingManagerStaffId: actor.id }
+                : {}),
+              ...(scopeToCustomerCare ? { customerCareStaffId: actor.id } : {}),
+            }),
     });
 
     const financeView = resolveAccountantFinanceView(roleType, actor.roles);
@@ -1525,16 +1537,12 @@ export class ClassService {
           return item;
         }
         const otherIncomeHidden = redactOtherTeachersIncome(item, actor.id);
-        if (!scopeToCustomerCare) {
-          return otherIncomeHidden;
-        }
-        // 08/12/2026: CSKH không thấy tỷ lệ trợ cấp QLL (trừ lớp mình dạy, như gia sư).
-        const teachesClass =
-          isTeacherScoped &&
-          (item.teachers ?? []).some((teacher) => teacher.id === actor.id);
-        return teachesClass
-          ? otherIncomeHidden
-          : redactClassListItemForCustomerCareView(otherIncomeHidden);
+        // 08/12/2026: CSKH không thấy tỷ lệ trợ cấp QLL. 25/12/2026: gia sư
+        // cũng không (lớp mình không quản lý) — `seesAllClasses` (Trưởng ban)
+        // đã return ở trên.
+        return scopeToCustomerCare
+          ? redactClassListItemForCustomerCareView(otherIncomeHidden)
+          : redactClassTrainingManagerRate(otherIncomeHidden);
       }),
     };
   }
@@ -1555,8 +1563,9 @@ export class ClassService {
     let result = redactClassForAccountantView(classDetail, financeView);
 
     // #276: Quản lý lớp không thấy học phí lớp / học phí từng học sinh — kể
-    // cả khi kiêm gia sư của lớp (mode `teacher`). Tổng học phí buổi vẫn hiện
-    // trên dòng thu nhập của chính họ (lịch sử buổi / trợ cấp quản lý lớp).
+    // cả khi kiêm gia sư của lớp (mode `teacher`). Tổng học phí buổi
+    // (`sessionTuitionTotal`) giờ chỉ Admin thấy — mọi role khác nhận `null`,
+    // kể cả trên dòng trợ cấp quản lý lớp của chính họ.
     // Role xem được học phí (Admin, Kế toán, CSKH của học sinh) giữ nguyên.
     // #277: Trưởng ban Đào tạo (mọi lớp) cùng góc nhìn: không học phí.
     // Quyết định 13/11: gia sư (kể cả chỉ dạy) cũng không thấy học phí lớp.
@@ -1564,7 +1573,8 @@ export class ClassService {
     if (
       accessMode === 'training_manager' ||
       accessMode === 'training_head' ||
-      accessMode === 'teacher'
+      accessMode === 'teacher' ||
+      accessMode === 'former_teacher'
     ) {
       result = redactClassForTrainingManagerView(result);
     }
@@ -1576,14 +1586,32 @@ export class ClassService {
     if (accessMode === 'teacher') {
       // Kiêm quản lý lớp này / Trưởng ban Đào tạo: thấy lương mọi gia sư để
       // chỉnh (trừ dòng của mình ở FE/BE write).
+      // 25/12/2026: gia sư thường không thấy tỷ lệ trợ cấp của Quản lý lớp.
       return redactClassStudentWalletBalances(
-        managerView ? result : redactOtherTeachersIncome(result, actor.id),
+        managerView
+          ? result
+          : redactClassTrainingManagerRate(
+              redactOtherTeachersIncome(result, actor.id),
+            ),
         { mode: 'none' },
       );
     }
 
     if (accessMode === 'training_manager' || accessMode === 'training_head') {
       return redactClassStudentWalletBalances(result, { mode: 'none' });
+    }
+
+    if (accessMode === 'former_teacher') {
+      // CONTEXT «Nghỉ dạy theo lớp» (24/12/2026): gia sư đã nghỉ dạy lớp chỉ
+      // xem thông tin lớp — không danh sách học sinh, không lương gia sư khác.
+      // Cờ `viewerIsFormerTeacher` để FE render trang chỉ xem.
+      return {
+        ...redactClassTrainingManagerRate(
+          redactOtherTeachersIncome(result, actor.id),
+        ),
+        students: [],
+        viewerIsFormerTeacher: true as const,
+      };
     }
 
     if (accessMode === 'customer_care') {
@@ -1688,8 +1716,10 @@ export class ClassService {
     classId: string,
     dto: UpdateClassScheduleDto,
   ) {
+    // Slot chưa có gia sư không phải slot «của mình» → gia sư không tạo /
+    // sửa được (việc gắn gia sư thuộc Ban Đào tạo).
     const foreignEntry = dto.schedule.find(
-      (entry) => entry.teacherId && entry.teacherId !== teacherId,
+      (entry) => entry.teacherId !== teacherId,
     );
     if (foreignEntry) {
       throw new ForbiddenException(
@@ -1719,10 +1749,20 @@ export class ClassService {
     // #274: Admin mọi trường; Trưởng ban Đào tạo / Trưởng phòng Sale & CSKH chỉ
     // các trường thuộc quyền (gửi ngoài quyền → 403). Áp cho cả POST /class
     // lẫn POST /staff-ops/classes.
-    assertCreateClassAllowed(
-      await resolveStaffPolicyActor(this.prisma, auditActor),
-      data,
-    );
+    const policyActor = await resolveStaffPolicyActor(this.prisma, auditActor);
+    assertCreateClassAllowed(policyActor, data);
+    // Ngày hiệu lực (kể cả lùi ngày) chỉ Admin + Trưởng ban Đào tạo đặt
+    // (24/12/2026). Trưởng phòng Sale & CSKH tạo lớp kèm lịch → bỏ qua
+    // effectiveFrom, phiên bản đầu bắt đầu từ hôm nay.
+    if (data.schedule?.length) {
+      data = {
+        ...data,
+        schedule: stripScheduleEffectiveFromUnlessAllowed(
+          policyActor,
+          data.schedule,
+        ),
+      };
+    }
     return this.withEntityIdRetry(() => this.createClassOnce(data, auditActor));
   }
 
@@ -1936,6 +1976,9 @@ export class ClassService {
             resolved.defaultDurationDays,
           ),
           pricingMode,
+          // 24/12/2026: trước đây bị bỏ qua — lớp tạo với «Không cần điểm
+          // danh» vẫn ra noAttendance=false.
+          noAttendance: data.no_attendance ?? false,
           ...perBlockFields,
         },
       });
@@ -1947,6 +1990,24 @@ export class ClassService {
 
       if (hasSchedule) {
         const scheduleEntries = data.schedule as unknown as ScheduleSlotDto[];
+        // Slot chưa có gia sư hợp lệ; đã gắn thì phải là gia sư của lớp trong
+        // cùng payload (24/12/2026). Dữ liệu sai → 400 với mọi role có quyền
+        // gia sư (Admin, Trưởng ban Đào tạo — 25/12/2026); role không có quyền
+        // gia sư đã bị 403 ở `assertCreateClassAllowed`.
+        const payloadTeacherIds = new Set(
+          this.getTeacherPayload(data).map((teacher) => teacher.teacherId),
+        );
+        if (
+          scheduleEntries.some(
+            (entry) =>
+              Boolean(entry.teacherId) &&
+              !payloadTeacherIds.has(entry.teacherId!),
+          )
+        ) {
+          throw new BadRequestException(
+            'Gia sư phụ trách khung giờ phải là gia sư của lớp trong cùng form tạo lớp — chọn gia sư đã thêm vào lớp hoặc «Chưa có gia sư».',
+          );
+        }
         await tx.classScheduleEntry.createMany({
           data: scheduleEntries.map((entry) => ({
             id: randomUUID(),
@@ -2264,6 +2325,7 @@ export class ClassService {
           courseId: data.course_id,
           status: data.status,
           maxStudents: data.max_students,
+          noAttendance: data.no_attendance,
           allowancePerSessionPerStudent: data.allowance_per_session_per_student,
           maxAllowancePerSession: normalizeMaxAllowancePerSessionWrite(
             data.max_allowance_per_session,
@@ -2545,6 +2607,10 @@ export class ClassService {
     dto: UpdateClassPricingModeDto,
     auditActor?: ActionHistoryActor,
   ) {
+    // 24/12/2026: Admin + hai role trưởng (trước đó chỉ Admin).
+    assertUpdateClassPricingModeAllowed(
+      await resolveStaffPolicyActor(this.prisma, auditActor),
+    );
     const existing = await this.prisma.class.findUnique({
       where: { id },
       select: { id: true, pricingMode: true },
@@ -3428,10 +3494,18 @@ export class ClassService {
     });
   }
 
+  /**
+   * `options.enforceSlotTeacherRights` (route Admin `PATCH /class/:id/schedule`):
+   * actor không có quyền «ai dạy» (Trưởng phòng Sale & CSKH không kiêm Trưởng
+   * ban / Quản lý lớp) gắn / đổi / gỡ gia sư của khung giờ → 403 (25/12/2026).
+   * Route staff-ops có mô hình quyền riêng (gia sư chỉ slot của mình, Quản lý
+   * lớp mọi slot) nên không bật cờ này.
+   */
   async updateClassSchedule(
     id: string,
     dto: UpdateClassScheduleDto,
     auditActor?: ActionHistoryActor,
+    options: { enforceSlotTeacherRights?: boolean } = {},
   ) {
     if (this.activeScheduleUpdates.has(id)) {
       throw new ConflictException(
@@ -3440,7 +3514,7 @@ export class ClassService {
     }
     this.activeScheduleUpdates.add(id);
     try {
-      return await this.updateClassScheduleLocked(id, dto, auditActor);
+      return await this.updateClassScheduleLocked(id, dto, auditActor, options);
     } finally {
       this.activeScheduleUpdates.delete(id);
     }
@@ -3449,7 +3523,8 @@ export class ClassService {
   private async updateClassScheduleLocked(
     id: string,
     dto: UpdateClassScheduleDto,
-    auditActor?: ActionHistoryActor,
+    auditActor: ActionHistoryActor | undefined,
+    options: { enforceSlotTeacherRights?: boolean },
   ) {
     const existing = await this.prisma.class.findUnique({
       where: { id },
@@ -3458,6 +3533,7 @@ export class ClassService {
         name: true,
         createdAt: true,
         updatedAt: true,
+        trainingManagerStaffId: true,
       },
     });
     if (!existing) {
@@ -3488,46 +3564,70 @@ export class ClassService {
       existingActiveEntries.map((entry) => [entry.id, entry]),
     );
 
-    const teacherIds = Array.from(
+    // «Ai dạy» thuộc phía đào tạo: thiếu quyền (403) xét trước dữ liệu sai (400).
+    if (options.enforceSlotTeacherRights) {
+      const policyActor = await resolveStaffPolicyActor(
+        this.prisma,
+        auditActor,
+      );
+      const previousTeacherIdBySlotId = new Map(
+        existingActiveEntries.map(
+          (entry) => [entry.id, entry.teacherId ?? null] as const,
+        ),
+      );
+      if (
+        !canAssignScheduleSlotTeachers(
+          policyActor,
+          existing.trainingManagerStaffId ?? null,
+        ) &&
+        hasScheduleSlotTeacherChange(dto.schedule, previousTeacherIdBySlotId)
+      ) {
+        throw new ForbiddenException(SLOT_TEACHER_ASSIGN_FORBIDDEN_MESSAGE);
+      }
+    }
+
+    // Slot chưa có gia sư (`teacherId` rỗng / null) hợp lệ (24/12/2026). Gia
+    // sư mới gắn vào slot (slot mới hoặc đổi gia sư) phải đang dạy lớp —
+    // slot giữ nguyên gia sư cũ không bị chặn lại (dữ liệu cũ có thể còn slot
+    // mở của gia sư đã nghỉ).
+    const newlyAssignedTeacherIds = Array.from(
       new Set(
         dto.schedule
-          .map((entry) => entry.teacherId)
-          .filter((teacherId): teacherId is string => !!teacherId),
+          .filter((entry) => {
+            if (!entry.teacherId) return false;
+            const previous = entry.id
+              ? existingActiveById.get(entry.id)
+              : undefined;
+            return !previous || previous.teacherId !== entry.teacherId;
+          })
+          .map((entry) => entry.teacherId as string),
       ),
     );
 
-    if (dto.schedule.some((entry) => !entry.teacherId)) {
-      throw new BadRequestException(
-        'Mỗi khung giờ học phải chọn đúng 1 gia sư chịu trách nhiệm.',
+    if (newlyAssignedTeacherIds.length > 0) {
+      const classTeachers = await this.prisma.classTeacher.findMany({
+        where: { classId: id, teacherId: { in: newlyAssignedTeacherIds } },
+        select: { teacherId: true, status: true },
+      });
+      const statusByTeacherId = new Map(
+        classTeachers.map((record) => [record.teacherId, record.status]),
       );
-    }
-
-    const classTeachers = await this.prisma.classTeacher.findMany({
-      where: { classId: id },
-      select: {
-        teacherId: true,
-        teacher: {
-          select: {
-            user: {
-              select: {
-                email: true,
-              },
-            },
-          },
-        },
-      },
-    });
-
-    const classTeacherIds = new Set(
-      classTeachers.map((teacherRecord) => teacherRecord.teacherId),
-    );
-    const invalidTeacherId = teacherIds.find(
-      (teacherId) => !classTeacherIds.has(teacherId),
-    );
-    if (invalidTeacherId) {
-      throw new BadRequestException(
-        'Gia sư chịu trách nhiệm phải thuộc danh sách gia sư hiện có của lớp.',
-      );
+      for (const teacherId of newlyAssignedTeacherIds) {
+        if (!statusByTeacherId.has(teacherId)) {
+          throw new BadRequestException(
+            'Gia sư chịu trách nhiệm phải thuộc danh sách gia sư của lớp — chọn gia sư đang dạy lớp hoặc «Chưa có gia sư».',
+          );
+        }
+        if (
+          !isActiveClassTeacherAssignmentStatus(
+            statusByTeacherId.get(teacherId),
+          )
+        ) {
+          throw new BadRequestException(
+            'Gia sư chịu trách nhiệm đã nghỉ dạy lớp này nên không gắn được vào khung giờ — chọn gia sư đang dạy lớp hoặc «Chưa có gia sư».',
+          );
+        }
+      }
     }
 
     // Find modified/deleted entry IDs to check for affected future makeup events

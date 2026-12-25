@@ -370,15 +370,25 @@ export default function AdminStaffDetailPage({
   const viewingOwnStaffRecordOnStaffShell =
     routeBase === "/staff" && viewingOwnStaffRecord;
   const canViewBeforeDeduction = isAdmin || isAccountant;
-  const canCreateBonus = isAdmin || isAccountantExpense;
+  // Luật 1 (BE `assertNotEditingOwnCompensation`): không ai ngoài Admin tự sửa
+  // thưởng, thanh toán, trợ cấp của chính mình — Kế toán chi mở hồ sơ của mình
+  // chỉ xem, không có nút bấm để rồi nhận 403.
+  const blockedBySelfCompensationRule = !isAdmin && viewingOwnStaffRecord;
+  const canManageCompensation =
+    (isAdmin || isAccountantExpense) && !blockedBySelfCompensationRule;
+  const canCreateBonus = canManageCompensation;
   const canDeleteBonus = canCreateBonus;
-  const canEditTaxSettings = isAdmin || isAccountantExpense;
+  // `GET deduction-settings/tax`: Admin + Kế toán chi (chỉ xem, 24/12/2026) để
+  // đối soát khấu trừ thuế lúc chi lương. Sửa thuế (POST/PATCH/bulk-upsert)
+  // vẫn chỉ Admin → Kế toán chi thấy card nhưng không có nút «Chỉnh sửa».
+  const canViewTaxSettings = isAdmin || isAccountantExpense;
+  const canEditTaxSettings = isAdmin;
   // #275: Kế toán thu không còn chốt thanh toán buổi (BE chỉ Admin + Kế toán chi).
-  const canPayAll = isAdmin || isAccountantExpense;
+  const canPayAll = canManageCompensation;
   const canEditSessionDetails = isAdmin;
   // Khớp quyền `PUT /sessions/:id`: được lưu khi Nhận xét buổi học còn trống field bắt buộc.
   const canSkipRequiredSessionReview = isAdmin || isAccountantExpense;
-  const canEditSessionPaymentStatus = isAdmin || isAccountantExpense;
+  const canEditSessionPaymentStatus = canManageCompensation;
   const canManageMissedTeachingAlerts = isAdmin;
   const canEditStaffProfile =
     isAdmin && !viewingOwnStaffRecordOnStaffShell;
@@ -478,7 +488,7 @@ export default function AdminStaffDetailPage({
         staffId: id,
         asOfDate,
       }),
-    enabled: !!id,
+    enabled: !!id && canViewTaxSettings,
     placeholderData: keepPreviousData,
   });
   const {
@@ -655,6 +665,8 @@ export default function AdminStaffDetailPage({
   const editableOperatingClassIds = useMemo(() => {
     const ids = new Set<string>();
     if (!isAdmin && !isAccountantExpense) return ids;
+    // Luật 1: % vận hành lớp mình dạy là thu nhập của chính mình.
+    if (blockedBySelfCompensationRule) return ids;
     for (const row of staff?.classTeachers ?? []) {
       const classId = row.class?.id;
       if (!classId) continue;
@@ -674,6 +686,7 @@ export default function AdminStaffDetailPage({
   }, [
     isAdmin,
     isAccountantExpense,
+    blockedBySelfCompensationRule,
     staff?.classTeachers,
     viewerStaffRoles,
     ownStaffId,
@@ -2381,7 +2394,8 @@ export default function AdminStaffDetailPage({
                   ? (bid) => deleteBonusMutation.mutate(bid)
                   : undefined
               }
-              canEdit
+              // `PATCH /bonus` cùng allowlist với tạo (Admin + Kế toán chi, Luật 1).
+              canEdit={canCreateBonus}
               allowCreate={canCreateBonus}
               allowDelete={canDeleteBonus}
             />
@@ -2580,131 +2594,65 @@ export default function AdminStaffDetailPage({
           isLoading={isIncomeSummaryLoading && !incomeSummary}
           isError={isIncomeSummaryError}
         />
-        <StaffCard title="Thống kê thuế theo role">
-          {canEditTaxSettings ? (
-            <div className="mb-4 flex justify-end">
-              {isTaxEditMode ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={closeTaxBulkEditor}
-                    disabled={isSavingTaxSettings}
-                    className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border-default px-3 py-2 text-sm text-text-secondary transition-colors hover:bg-bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    Hủy
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSubmitTaxBulkEditor}
-                    disabled={isSavingTaxSettings}
-                    className="inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-3 py-2 text-sm font-medium text-text-inverse transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {isSavingTaxSettings ? "Đang lưu…" : "Lưu thay đổi"}
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={openTaxBulkEditor}
-                  className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border-default px-3 py-2 text-sm text-text-secondary transition-colors hover:bg-bg-secondary"
-                >
-                  Chỉnh sửa
-                </button>
-              )}
-            </div>
-          ) : null}
-          {isTaxSettingsLoading && !taxSettings ? (
-            <p className="text-text-muted" aria-live="polite">
-              Đang tải cấu hình khấu trừ thuế…
-            </p>
-          ) : null}
-          {isTaxSettingsError ? (
-            <p className="text-error" role="alert">
-              Không tải được cấu hình khấu trừ thuế theo role.
-            </p>
-          ) : null}
-          {!isTaxSettingsLoading && !isTaxSettingsError ? (
-            staffRolesWithTax.length > 0 ? (
-              <>
-                <div className="space-y-3 md:hidden">
-                  {staffRolesWithTax.map((item) => (
-                    <article
-                      key={item.role}
-                      className="rounded-lg border border-border-default bg-bg-secondary px-4 py-3"
+        {canViewTaxSettings ? (
+          <StaffCard title="Thống kê thuế theo role">
+            {canEditTaxSettings ? (
+              <div className="mb-4 flex justify-end">
+                {isTaxEditMode ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={closeTaxBulkEditor}
+                      disabled={isSavingTaxSettings}
+                      className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border-default px-3 py-2 text-sm text-text-secondary transition-colors hover:bg-bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      <p className="font-medium text-text-primary">
-                        {item.label}
-                      </p>
-                      <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-text-secondary">
-                        <span>
-                          Thuế hiện hành:{" "}
-                          {isTaxEditMode ? (
-                            <input
-                              type="number"
-                              min={0}
-                              max={100}
-                              step="0.01"
-                              value={
-                                taxBulkDrafts[item.role]?.ratePercentInput ??
-                                String(item.ratePercent)
-                              }
-                              onChange={(event) =>
-                                updateTaxDraftRate(
-                                  item.role,
-                                  event.target.value,
-                                )
-                              }
-                              className="h-9 w-28 rounded-md border border-border-default bg-bg-surface px-2 text-right font-semibold text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
-                            />
-                          ) : (
-                            <span className="font-semibold text-primary">
-                              {item.ratePercent.toFixed(2)}%
-                            </span>
-                          )}
-                        </span>
-                        <span>
-                          Hiệu lực:{" "}
-                          <span className="font-medium text-text-primary">
-                            {item.effectiveFrom ?? "Chưa cấu hình"}
-                          </span>
-                        </span>
-                        <span className="inline-flex rounded-full bg-bg-tertiary px-2 py-0.5 text-xs text-text-muted">
-                          {item.source === "override"
-                            ? "Override theo nhân sự"
-                            : "Theo mặc định role"}
-                        </span>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-                <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full min-w-[560px] border-collapse text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-border-default bg-bg-secondary">
-                        <th className="px-4 py-3 font-medium text-text-primary">
-                          Role
-                        </th>
-                        <th className="px-4 py-3 font-medium text-text-primary tabular-nums">
-                          Thuế hiện hành
-                        </th>
-                        <th className="px-4 py-3 font-medium text-text-primary">
-                          Hiệu lực
-                        </th>
-                        <th className="px-4 py-3 font-medium text-text-primary">
-                          Nguồn cấu hình
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {staffRolesWithTax.map((item) => (
-                        <tr
-                          key={item.role}
-                          className="border-b border-border-default bg-bg-surface"
-                        >
-                          <td className="px-4 py-3 text-text-primary">
-                            {item.label}
-                          </td>
-                          <td className="px-4 py-3 tabular-nums font-semibold text-primary">
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSubmitTaxBulkEditor}
+                      disabled={isSavingTaxSettings}
+                      className="inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-3 py-2 text-sm font-medium text-text-inverse transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {isSavingTaxSettings ? "Đang lưu…" : "Lưu thay đổi"}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={openTaxBulkEditor}
+                    className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border-default px-3 py-2 text-sm text-text-secondary transition-colors hover:bg-bg-secondary"
+                  >
+                    Chỉnh sửa
+                  </button>
+                )}
+              </div>
+            ) : null}
+            {isTaxSettingsLoading && !taxSettings ? (
+              <p className="text-text-muted" aria-live="polite">
+                Đang tải cấu hình khấu trừ thuế…
+              </p>
+            ) : null}
+            {isTaxSettingsError ? (
+              <p className="text-error" role="alert">
+                Không tải được cấu hình khấu trừ thuế theo role.
+              </p>
+            ) : null}
+            {!isTaxSettingsLoading && !isTaxSettingsError ? (
+              staffRolesWithTax.length > 0 ? (
+                <>
+                  <div className="space-y-3 md:hidden">
+                    {staffRolesWithTax.map((item) => (
+                      <article
+                        key={item.role}
+                        className="rounded-lg border border-border-default bg-bg-secondary px-4 py-3"
+                      >
+                        <p className="font-medium text-text-primary">
+                          {item.label}
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-text-secondary">
+                          <span>
+                            Thuế hiện hành:{" "}
                             {isTaxEditMode ? (
                               <input
                                 type="number"
@@ -2724,37 +2672,105 @@ export default function AdminStaffDetailPage({
                                 className="h-9 w-28 rounded-md border border-border-default bg-bg-surface px-2 text-right font-semibold text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
                               />
                             ) : (
-                              `${item.ratePercent.toFixed(2)}%`
+                              <span className="font-semibold text-primary">
+                                {item.ratePercent.toFixed(2)}%
+                              </span>
                             )}
-                          </td>
-                          <td className="px-4 py-3 text-text-secondary">
-                            {item.effectiveFrom ?? "Chưa cấu hình"}
-                          </td>
-                          <td className="px-4 py-3 text-text-secondary">
+                          </span>
+                          <span>
+                            Hiệu lực:{" "}
+                            <span className="font-medium text-text-primary">
+                              {item.effectiveFrom ?? "Chưa cấu hình"}
+                            </span>
+                          </span>
+                          <span className="inline-flex rounded-full bg-bg-tertiary px-2 py-0.5 text-xs text-text-muted">
                             {item.source === "override"
                               ? "Override theo nhân sự"
                               : "Theo mặc định role"}
-                          </td>
+                          </span>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-border-default bg-bg-secondary">
+                          <th className="px-4 py-3 font-medium text-text-primary">
+                            Role
+                          </th>
+                          <th className="px-4 py-3 font-medium text-text-primary tabular-nums">
+                            Thuế hiện hành
+                          </th>
+                          <th className="px-4 py-3 font-medium text-text-primary">
+                            Hiệu lực
+                          </th>
+                          <th className="px-4 py-3 font-medium text-text-primary">
+                            Nguồn cấu hình
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <p className="mt-3 text-xs text-text-muted">
-                  Cấu hình thuế được lấy theo tháng đang xem (
-                  {selectedMonthLabel}) với mốc tra cứu hiện tại là {asOfDate}{" "}
-                  (cuối kỳ, riêng tháng hiện tại dùng ngày hôm nay). Ở chế độ
-                  chỉnh sửa, bạn có thể cập nhật nhiều role cùng lúc; role chưa
-                  có override riêng sẽ được tạo override cho nhân sự khi lưu.
+                      </thead>
+                      <tbody>
+                        {staffRolesWithTax.map((item) => (
+                          <tr
+                            key={item.role}
+                            className="border-b border-border-default bg-bg-surface"
+                          >
+                            <td className="px-4 py-3 text-text-primary">
+                              {item.label}
+                            </td>
+                            <td className="px-4 py-3 tabular-nums font-semibold text-primary">
+                              {isTaxEditMode ? (
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  step="0.01"
+                                  value={
+                                    taxBulkDrafts[item.role]?.ratePercentInput ??
+                                    String(item.ratePercent)
+                                  }
+                                  onChange={(event) =>
+                                    updateTaxDraftRate(
+                                      item.role,
+                                      event.target.value,
+                                    )
+                                  }
+                                  className="h-9 w-28 rounded-md border border-border-default bg-bg-surface px-2 text-right font-semibold text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
+                                />
+                              ) : (
+                                `${item.ratePercent.toFixed(2)}%`
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-text-secondary">
+                              {item.effectiveFrom ?? "Chưa cấu hình"}
+                            </td>
+                            <td className="px-4 py-3 text-text-secondary">
+                              {item.source === "override"
+                                ? "Override theo nhân sự"
+                                : "Theo mặc định role"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="mt-3 text-xs text-text-muted">
+                    Cấu hình thuế được lấy theo tháng đang xem (
+                    {selectedMonthLabel}) với mốc tra cứu hiện tại là {asOfDate}{" "}
+                    (cuối kỳ, riêng tháng hiện tại dùng ngày hôm nay). Ở chế độ
+                    chỉnh sửa, bạn có thể cập nhật nhiều role cùng lúc; role chưa
+                    có override riêng sẽ được tạo override cho nhân sự khi lưu.
+                  </p>
+                </>
+              ) : (
+                <p className="text-text-muted">
+                  Nhân sự hiện chưa có role hỗ trợ khấu trừ thuế.
                 </p>
-              </>
-            ) : (
-              <p className="text-text-muted">
-                Nhân sự hiện chưa có role hỗ trợ khấu trừ thuế.
-              </p>
-            )
-          ) : null}
-        </StaffCard>
+              )
+            ) : null}
+          </StaffCard>
+        ) : null}
 
         <MissedTeachingAlertsCard
           alerts={missedTeachingAlerts}
@@ -2789,14 +2805,19 @@ export default function AdminStaffDetailPage({
                 editorLayout="wide"
                 enableBulkPaymentStatusEdit={canPayAll}
                 allowTeacherSelection={canEditSessionDetails}
-                allowTrialTeachingToggle={canEditSessionDetails}
+                // Kế toán chi bật / tắt Dạy thử buổi của nhân sự khác (16/11).
+                allowTrialTeachingToggle={
+                  canEditSessionDetails || canEditSessionPaymentStatus
+                }
                 allowFinancialEdits={canEditSessionDetails}
                 skipRequiredReviewValidation={canSkipRequiredSessionReview}
                 allowAllowanceEdit={canEditSessionDetails}
                 allowAttendanceTuitionEdits={canEditSessionDetails}
                 allowPaymentStatusEdit={canEditSessionPaymentStatus}
-                readOnlySessionDetails={
-                  !canEditSessionDetails && !canEditSessionPaymentStatus
+                // 24/12/2026: Kế toán chi chỉ đổi thanh toán + Dạy thử.
+                readOnlySessionDetails={!canEditSessionDetails}
+                paymentAndTrialEditOnly={
+                  !canEditSessionDetails && canEditSessionPaymentStatus
                 }
                 allowDeleteSession={canEditSessionDetails}
                 onSessionUpdated={handleSessionUpdated}

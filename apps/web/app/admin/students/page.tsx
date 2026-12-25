@@ -307,6 +307,14 @@ function AdminStudentsPageContent() {
     },
   });
 
+  // CSKH kiêm Kế toán thu thấy cả danh sách (qua Kế toán thu) nhưng chỉ tạo QR
+  // cho học sinh mình đang chăm sóc — tính theo từng dòng, khớp backend.
+  const canCreateWalletQrFor = (student: StudentListItem) =>
+    canCreateWalletQr &&
+    resolveStudentAdminCapabilities(fullProfile, routeBase, {
+      customerCareStaffId: student.customerCareStaffId ?? null,
+    }).canCreateWalletQr;
+
   const handleCopyQr = async (student: StudentListItem) => {
     try {
       // Không await API trước: clipboard.write phải chạy trong user gesture (Safari).
@@ -642,7 +650,7 @@ function AdminStudentsPageContent() {
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          {canCreateWalletQr ? (
+                          {canCreateWalletQrFor(student) ? (
                             <button
                               type="button"
                               onClick={(event) => {
@@ -770,7 +778,7 @@ function AdminStudentsPageContent() {
                             </p>
                           </td>
                           <td className="px-2 py-3 text-center align-middle" onClick={(e) => e.stopPropagation()}>
-                            {canCreateWalletQr ? (
+                            {canCreateWalletQrFor(student) ? (
                               <button
                                 type="button"
                                 onClick={() => void handleCopyQr(student)}

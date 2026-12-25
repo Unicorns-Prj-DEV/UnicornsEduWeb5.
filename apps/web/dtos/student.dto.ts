@@ -114,6 +114,8 @@ export interface StudentListItem {
   createdAt?: string;
   updatedAt?: string;
   studentClasses?: StudentClassItem[];
+  /** ID nhân sự CSKH đang chăm sóc; `null` khi chưa gán. */
+  customerCareStaffId?: string | null;
 }
 
 export interface StudentListResponse {

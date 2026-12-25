@@ -86,7 +86,7 @@ describe('AuthAccessService', () => {
       preferredRedirect: '/student',
       access: {
         admin: { canAccess: true, tier: 'full' },
-        staff: { canAccess: true, profileComplete: true },
+        staff: { canAccess: true, profileComplete: true, selfReadOnly: false },
         student: { canAccess: true },
       },
     });
@@ -323,7 +323,9 @@ describe('AuthAccessService', () => {
     });
   });
 
-  it('does not grant staff or staff-derived admin access from an inactive staff profile', async () => {
+  // 24/12/2026: ngừng hoạt động ≠ khoá tài khoản — vẫn vào Trang nhân sự ở chế độ
+  // chỉ xem phần của mình, nhưng không còn role / quyền quản trị nào.
+  it('inactive staff profile → self-read-only staff workspace, no roles, no admin', async () => {
     prisma.user.findUnique.mockResolvedValue({
       ...currentConsent,
       staffInfo: {
@@ -350,16 +352,82 @@ describe('AuthAccessService', () => {
       staffRoles: [],
       hasStaffProfile: false,
       hasStudentProfile: false,
-      availableWorkspaces: [],
-      defaultWorkspace: null,
-      preferredRedirect: '/',
+      staffProfileComplete: false,
+      availableWorkspaces: ['staff'],
+      defaultWorkspace: 'staff',
+      preferredRedirect: '/staff/profile',
       access: {
         admin: { canAccess: false, tier: null },
-        staff: { canAccess: false, profileComplete: false },
+        staff: { canAccess: true, profileComplete: false, selfReadOnly: true },
         student: { canAccess: false },
       },
     });
+    // Không đọc staff roles: người ngừng hoạt động không giữ quyền role nào.
     expect(authIdentityCacheService.getStaffRoles).not.toHaveBeenCalled();
+  });
+
+  it('inactive staff who is also an active student keeps the student workspace as default', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      ...currentConsent,
+      staffInfo: {
+        ...completeStaffInfo,
+        id: 'staff-inactive',
+        status: StaffStatus.inactive,
+      },
+      studentInfo: { id: 'student-1', status: StudentStatus.active },
+    });
+
+    await expect(
+      service.resolveForIdentity({
+        id: 'inactive-staff-student',
+        email: 'inactive-staff-student@example.com',
+        accountHandle: 'inactive-staff-student',
+        roleType: UserRole.student,
+        status: 'active',
+        emailVerified: true,
+        avatarPath: null,
+        requiresPasswordSetup: false,
+      }),
+    ).resolves.toMatchObject({
+      staffRoles: [],
+      availableWorkspaces: ['staff', 'student'],
+      defaultWorkspace: 'student',
+      preferredRedirect: '/student',
+      access: {
+        staff: { canAccess: true, selfReadOnly: true },
+        student: { canAccess: true },
+      },
+    });
+  });
+
+  it('admin roleType with an inactive staff profile is not self-read-only', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      ...currentConsent,
+      staffInfo: {
+        ...completeStaffInfo,
+        id: 'staff-inactive',
+        status: StaffStatus.inactive,
+      },
+      studentInfo: null,
+    });
+
+    await expect(
+      service.resolveForIdentity({
+        id: 'admin-user',
+        email: 'admin@example.com',
+        accountHandle: 'admin',
+        roleType: UserRole.admin,
+        status: 'active',
+        emailVerified: true,
+        avatarPath: null,
+        requiresPasswordSetup: false,
+      }),
+    ).resolves.toMatchObject({
+      access: {
+        admin: { canAccess: true, tier: 'full' },
+        staff: { selfReadOnly: false },
+      },
+    });
   });
 
   it('does not grant student workspace access from an inactive student profile', async () => {

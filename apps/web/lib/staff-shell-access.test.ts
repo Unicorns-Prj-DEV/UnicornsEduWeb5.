@@ -220,6 +220,8 @@ describe("Hồ sơ nhân sự /staff/staffs/:id cho các trưởng", () => {
     ["training"],
     ["training_head"],
     ["accountant_expense"],
+    // 12/2026 (mục 26): Trưởng ban Chuyên môn xem Sản phẩm của cấp dưới.
+    ["lesson_plan_head"],
   ])("role %s vào được trang chi tiết", (role) => {
     expect(
       resolveStaffShellRouteAccess(staffProfile([role]), DETAIL).isAllowed,
@@ -227,7 +229,7 @@ describe("Hồ sơ nhân sự /staff/staffs/:id cho các trưởng", () => {
   });
 
   it.each([["training"], ["training_head"], ["lesson_plan_head"]])(
-    "role %s vào danh sách /staff/staffs (thay /staff/tutors cũ; Trưởng ban Chuyên môn để tạo nhân sự)",
+    "role %s vào danh sách /staff/staffs (thay /staff/tutors cũ; Trưởng ban Chuyên môn: đội Ban Chuyên môn)",
     (role) => {
       expect(
         resolveStaffShellRouteAccess(staffProfile([role]), "/staff/staffs")
@@ -246,7 +248,7 @@ describe("Hồ sơ nhân sự /staff/staffs/:id cho các trưởng", () => {
     },
   );
 
-  it.each([["customer_care"], ["sale"], ["teacher"], ["lesson_plan_head"]])(
+  it.each([["customer_care"], ["sale"], ["teacher"], ["lesson_plan"]])(
     "role %s không vào trang chi tiết",
     (role) => {
       expect(
@@ -277,6 +279,33 @@ describe("hàng chờ duyệt nạp thẳng trong staff shell (14/11)", () => {
   ])("%s không vào được", (role) => {
     expect(
       resolveStaffShellRouteAccess(staffProfile([role]), QUEUE).isAllowed,
+    ).toBe(false);
+  });
+});
+
+describe("Trang Lịch /staff/calendar (24/12/2026): gia sư, Ban Đào tạo, Admin", () => {
+  it.each([
+    ["gia sư", ["teacher"]],
+    ["Quản lý lớp / Ban Đào tạo", ["training"]],
+    ["Trưởng ban Đào tạo", ["training_head"]],
+    ["staff mang role admin", ["admin"]],
+    ["Kế toán kiêm gia sư (hợp quyền)", ["accountant_income", "teacher"]],
+    ["Trưởng phòng kiêm Ban Đào tạo (hợp quyền)", ["sale_customer_care_head", "training"]],
+  ])("%s vào được", (_label, roles) => {
+    expect(
+      resolveStaffShellRouteAccess(staffProfile(roles), "/staff/calendar").isAllowed,
+    ).toBe(true);
+  });
+
+  it.each([
+    ["Trưởng phòng Sale & CSKH", ["sale_customer_care_head"]],
+    ["Kế toán thu", ["accountant_income"]],
+    ["Kế toán chi", ["accountant_expense"]],
+    ["CSKH", ["customer_care"]],
+    ["Ban Chuyên môn", ["lesson_plan"]],
+  ])("%s không vào được", (_label, roles) => {
+    expect(
+      resolveStaffShellRouteAccess(staffProfile(roles), "/staff/calendar").isAllowed,
     ).toBe(false);
   });
 });

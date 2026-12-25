@@ -14,6 +14,7 @@ import {
   ValidatorConstraint,
   ValidatorConstraintInterface,
 } from 'class-validator';
+import { MAX_BLANKS } from 'src/attempt/fill-blank';
 import { CONTENT_LIMITS } from './content-limits';
 
 @ValidatorConstraint({ name: 'trueFalseChoice' })
@@ -102,7 +103,7 @@ export class SaveAttemptAnswerItemDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_BLANKS)
   @Validate(BlankAnswerConstraint, { each: true })
   blankAnswers?: (string | null)[] | null;
 
@@ -380,6 +381,11 @@ export interface PracticeStatsDto {
   /** Thống kê cấp câu lớn (rỗng khi tiết không có câu lớn). */
   compounds: PracticeStatsCompoundRateDto[];
   students: PracticeStatsStudentRowDto[];
+  /**
+   * Người xem chấm được tự luận lần giao này không (route staff-ops gắn vào;
+   * false với Trưởng phòng Sale & CSKH — chỉ xem). 24/12/2026.
+   */
+  canGrade?: boolean;
 }
 
 /** Một lượt đã nộp trong bộ chọn lượt của màn Bài làm (phía dạy). */
@@ -411,6 +417,8 @@ export interface StaffStudentAttemptsDto {
   /** Học sinh đang làm dở một lượt mới — lượt đã nộp không chấm được nữa. */
   inProgress: boolean;
   attempts: StaffAttemptOptionDto[];
+  /** Người xem chấm được không (false → mọi lượt `gradable: false`). 24/12/2026. */
+  canGrade?: boolean;
 }
 
 export interface StaffAttemptQuestionDto extends AttemptQuestionDto {

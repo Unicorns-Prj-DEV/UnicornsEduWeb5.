@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useEffect,
   useId,
   useMemo,
   useState,
@@ -52,7 +51,18 @@ import type {
   AssignmentCloseAtDraft,
   ClassContentItemDto,
 } from "@/dtos/class-content.dto";
-import type { CourseLessonForClassDto } from "@/dtos/course-content.dto";
+import type {
+  CourseLesson,
+  CourseLessonForClassDto,
+} from "@/dtos/course-content.dto";
+import type { CourseWorkspaceRouteBase } from "@/dtos/course-workspace.dto";
+import MathContent from "@/components/ui/MathContent";
+import { useQueryErrorToast } from "@/hooks/use-query-error-toast";
+import {
+  classContentRouteBase,
+  courseLessonEditHref,
+  theoryLessonEditorMode,
+} from "@/lib/class-content-access";
 import { lessonKindBadgeClass } from "@/lib/course-content-labels";
 import * as classApi from "@/lib/apis/class.api";
 import CourseLessonPicker from "./CourseLessonPicker";
@@ -73,6 +83,8 @@ import {
 import { formatVnDateTime } from "@/lib/formatters";
 import { practiceResultsHref } from "@/lib/practice-results-routes";
 import ProtectedVideoSyncStatus from "@/components/admin/ProtectedVideoSyncStatus";
+import { PracticeLessonQuestionsCard } from "@/components/admin/PracticeLessonQuestionsCard";
+import { ClassLessonQuizView } from "@/components/admin/class/ClassLessonQuizView";
 
 function formatOpenAt(iso: string | null): string {
   if (!iso) return "";
@@ -227,6 +239,8 @@ function SortableContentRow({
 export default function ClassContentManager({
   classId,
   canManage,
+  canGrade = canManage,
+  canEditCourseContent = false,
   addOnly = false,
   addOpen: addOpenProp,
   onAddOpenChange,
@@ -236,7 +250,15 @@ export default function ClassContentManager({
   practiceActionsBasePath = null,
 }: {
   classId: string;
+  /**
+   * Quản lý nội dung lớp (Admin / gia sư của lớp / Quản lý lớp / Trưởng ban
+   * Đào tạo). `false` = chỉ xem (Trưởng phòng Sale & CSKH).
+   */
   canManage: boolean;
+  /** Chấm tự luận; mặc định bằng `canManage`. */
+  canGrade?: boolean;
+  /** Hiện link «Sửa trong khoá» ở tiết lý thuyết của khoá. */
+  canEditCourseContent?: boolean;
   /** Trang lớp của shell (`/admin/classes/:id`); mặc định trang lớp staff. */
   practiceActionsBasePath?: string | null;
   addOnly?: boolean;
@@ -264,18 +286,19 @@ export default function ClassContentManager({
     queryFn: () => classApi.getClassContent(classId),
   });
 
-  useEffect(() => {
-    if (!autoOpenContentItemId || !serverData) return;
+  // Xem tiết trên lớp: bấm tiết luôn mở dialog xem (đủ câu + đáp án); Lịch
+  // giao / Kết quả / Chấm bài nằm trong dialog. Mở một lần cho mỗi lần bấm
+  // (token), chỉnh state ngay trong render thay cho effect — refetch nội dung
+  // lớp không bật lại dialog đã đóng.
+  const [openedToken, setOpenedToken] = useState<number | null>(null);
+  if (autoOpenContentItemId && serverData && openedToken !== autoOpenToken) {
     const item = serverData.find((row) => row.id === autoOpenContentItemId);
-    if (!item) return;
-    if (canManage && item.lessonKind === "practice") {
-      setViewItem(null);
-      setScheduleItem(item);
-      return;
+    if (item) {
+      setOpenedToken(autoOpenToken);
+      setScheduleItem(null);
+      setViewItem(item);
     }
-    setScheduleItem(null);
-    setViewItem(item);
-  }, [autoOpenContentItemId, autoOpenToken, canManage, serverData]);
+  }
 
   const allItems = useMemo(
     () => (localItems.length > 0 ? localItems : (serverData ?? [])),
@@ -503,6 +526,8 @@ export default function ClassContentManager({
           practiceBase={practiceBase}
           item={viewItem}
           canManage={canManage}
+          canGrade={canGrade}
+          canEditCourseContent={canEditCourseContent}
           onClose={() => setViewItem(null)}
           onEditSchedule={() => {
             setViewItem(null);
@@ -788,28 +813,129 @@ function EditScheduleDialog({
   );
 }
 
+/**
+ * Tiết lý thuyết trong dialog nội dung lớp (mục 23, 24/12/2026):
+ * - Tiết của khoá: chỉ đọc; người sửa được khoá thấy link «Sửa trong khoá».
+ *   BE cũng chặn PATCH tiết của khoá qua route lớp (403).
+ * - Tiết riêng lớp (legacy): người quản lý nội dung lớp sửa tại chỗ.
+ */
 function TheoryLessonInlineEditor({
   classId,
   lessonId,
   lessonTitle,
+  source,
   canManage,
+  canEditCourseContent,
+  courseRouteBase,
 }: {
   classId: string;
   lessonId: string;
   lessonTitle: string;
+  source: ClassContentItemDto["source"];
   canManage: boolean;
+  canEditCourseContent: boolean;
+  courseRouteBase: CourseWorkspaceRouteBase;
 }) {
-  const queryClient = useQueryClient();
-  const { data: lesson, isLoading } = useQuery({
+  const { data: lesson, isLoading, isError } = useQuery({
     queryKey: ["class-lesson", classId, lessonId],
     queryFn: () => classApi.getClassLesson(classId, lessonId),
   });
+  useQueryErrorToast(isError, "Không tải được nội dung tiết lý thuyết.");
+  const mode = theoryLessonEditorMode({ source, canManage });
+
+  if (isLoading) {
+    return <Skeleton className="h-32 w-full rounded-xl" />;
+  }
+
+  if (!lesson) {
+    return (
+      <p className="text-sm text-text-muted">
+        Không tải được nội dung tiết lý thuyết.
+      </p>
+    );
+  }
+
+  if (mode === "edit") {
+    return (
+      <ClassOwnedTheoryLessonForm
+        classId={classId}
+        lessonId={lessonId}
+        lessonTitle={lessonTitle}
+        lesson={lesson}
+      />
+    );
+  }
+
+  const editHref = courseLessonEditHref({
+    routeBase: courseRouteBase,
+    source,
+    canEditCourseContent,
+    lesson,
+  });
+
+  return (
+    <div className="space-y-3">
+      {source === "course" ? (
+        <div className="flex flex-col gap-2 rounded-xl border border-border-default bg-bg-secondary/40 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-text-secondary">
+            Tiết của khoá — nội dung sửa trong khoá, không sửa từ lớp.
+          </p>
+          {editHref ? (
+            <Link
+              href={editHref}
+              className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-primary hover:bg-bg-secondary"
+            >
+              <PenLine className="size-3.5" />
+              Sửa trong khoá
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+      {lesson.videoUrl ? (
+        <p className="text-xs text-text-muted">
+          Video:{" "}
+          <a
+            href={lesson.videoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="break-all text-primary hover:underline"
+          >
+            {lesson.videoUrl}
+          </a>
+        </p>
+      ) : null}
+      {lesson.content?.trim() ? (
+        <MathContent
+          content={lesson.content}
+          markdown
+          className="text-sm text-text-primary"
+        />
+      ) : (
+        <p className="text-sm text-text-muted">Tiết chưa có nội dung.</p>
+      )}
+    </div>
+  );
+}
+
+/** Form sửa tiết lý thuyết riêng lớp (legacy) — chỉ người quản lý nội dung lớp. */
+function ClassOwnedTheoryLessonForm({
+  classId,
+  lessonId,
+  lessonTitle,
+  lesson,
+}: {
+  classId: string;
+  lessonId: string;
+  lessonTitle: string;
+  lesson: CourseLesson;
+}) {
+  const queryClient = useQueryClient();
   const theoryFieldId = useId();
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [content, setContent] = useState<string | null>(null);
 
-  const videoUrlValue = videoUrl ?? lesson?.videoUrl ?? "";
-  const contentValue = content ?? lesson?.content ?? "";
+  const videoUrlValue = videoUrl ?? lesson.videoUrl ?? "";
+  const contentValue = content ?? lesson.content ?? "";
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -823,7 +949,7 @@ function TheoryLessonInlineEditor({
         }
       }
       await classApi.updateClassLesson(classId, lessonId, {
-        title: lesson?.title || lessonTitle,
+        title: lesson.title || lessonTitle,
         videoUrl: trimmedUrl || null,
         content: contentValue.trim() || null,
       });
@@ -852,14 +978,6 @@ function TheoryLessonInlineEditor({
     },
   });
 
-  if (isLoading) {
-    return <Skeleton className="h-32 w-full rounded-xl" />;
-  }
-
-  if (!canManage) {
-    return null;
-  }
-
   return (
     <div className="space-y-3">
       <div>
@@ -878,8 +996,9 @@ function TheoryLessonInlineEditor({
           className="mt-1.5 w-full rounded-xl border border-border-default bg-bg-surface px-4 py-2.5 text-sm text-text-primary focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus"
         />
         <ProtectedVideoSyncStatus
-          savedUrl={lesson?.videoUrl}
+          savedUrl={lesson.videoUrl}
           currentUrl={videoUrlValue}
+          source={{ lessonId }}
         />
       </div>
       <div>
@@ -916,6 +1035,8 @@ function ViewContentDialog({
   practiceBase,
   item,
   canManage,
+  canGrade,
+  canEditCourseContent,
   onClose,
   onEditSchedule,
 }: {
@@ -923,11 +1044,23 @@ function ViewContentDialog({
   practiceBase: string;
   item: ClassContentItemDto;
   canManage: boolean;
+  canGrade: boolean;
+  canEditCourseContent: boolean;
   onClose: () => void;
   onEditSchedule: () => void;
 }) {
+  const {
+    data: lessonView,
+    isLoading: lessonViewLoading,
+    isError: lessonViewError,
+  } = useQuery({
+    queryKey: classKeys.lessonView(classId, item.id),
+    queryFn: () => classApi.getClassLessonView(classId, item.id),
+  });
+  useQueryErrorToast(lessonViewError, "Không tải được câu hỏi của tiết.");
+
   return (
-    <ResponsiveDialog onBackdropClick={onClose} size="lg">
+    <ResponsiveDialog onBackdropClick={onClose} size="4xl">
       <ResponsiveDialogBody className="flex flex-col p-4 sm:p-6">
         <div className="flex items-start justify-between gap-3 border-b border-border-default pb-4">
           <div className="min-w-0">
@@ -953,21 +1086,50 @@ function ViewContentDialog({
         </div>
         <div className="space-y-2 py-4 text-sm text-text-secondary">
           {item.lessonKind === "practice" ? (
-            <p>
-              {item.openAt
-                ? `Mở ${formatOpenAt(item.openAt)} · ${item.durationMinutes ?? "—"} phút${item.closeAt ? ` · hạn ${formatOpenAt(item.closeAt)}` : ""}`
-                : "Chưa đặt thời điểm mở"}
-            </p>
+            <>
+              <p>
+                {item.openAt
+                  ? `Mở ${formatOpenAt(item.openAt)} · ${item.durationMinutes ?? "—"} phút${item.closeAt ? ` · hạn ${formatOpenAt(item.closeAt)}` : ""}`
+                  : "Chưa đặt thời điểm mở"}
+              </p>
+              {lessonView ? (
+                <div className="pt-2">
+                  <PracticeLessonQuestionsCard
+                    lessonId={lessonView.lessonId}
+                    courseId={lessonView.courseId ?? ""}
+                    canEdit={false}
+                    electiveGroupNames={{
+                      elective1Name: lessonView.elective1Name,
+                      elective2Name: lessonView.elective2Name,
+                    }}
+                    classView={{ classId, view: lessonView }}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : (
-            <TheoryLessonInlineEditor
-              classId={classId}
-              lessonId={item.lessonId}
-              lessonTitle={item.title}
-              canManage={canManage}
-            />
+            <>
+              <TheoryLessonInlineEditor
+                classId={classId}
+                lessonId={item.lessonId}
+                lessonTitle={item.title}
+                source={item.source}
+                canManage={canManage}
+                canEditCourseContent={canEditCourseContent}
+                courseRouteBase={classContentRouteBase(practiceBase)}
+              />
+              {lessonView ? <ClassLessonQuizView view={lessonView} /> : null}
+            </>
           )}
+          {lessonViewLoading ? (
+            <div className="space-y-2 pt-2" role="status" aria-label="Đang tải câu hỏi của tiết">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-24 w-full" />
+            </div>
+          ) : null}
         </div>
-        {canManage && item.lessonKind === "practice" ? (
+        {item.lessonKind === "practice" ? (
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-default pt-4">
             <Link
               href={practiceResultsHref(practiceBase, item.id)}
@@ -975,19 +1137,23 @@ function ViewContentDialog({
             >
               Kết quả
             </Link>
-            <Link
-              href={practiceResultsHref(practiceBase, item.id, "cho-cham")}
-              className="inline-flex min-h-9 items-center rounded-lg border border-border-default px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-bg-secondary"
-            >
-              Chấm bài
-            </Link>
-            <button
-              type="button"
-              onClick={onEditSchedule}
-              className="inline-flex min-h-9 items-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-text-inverse hover:bg-primary-hover"
-            >
-              Lịch giao
-            </button>
+            {canGrade ? (
+              <Link
+                href={practiceResultsHref(practiceBase, item.id, "cho-cham")}
+                className="inline-flex min-h-9 items-center rounded-lg border border-border-default px-3 py-1.5 text-xs font-medium text-text-secondary hover:bg-bg-secondary"
+              >
+                Chấm bài
+              </Link>
+            ) : null}
+            {canManage ? (
+              <button
+                type="button"
+                onClick={onEditSchedule}
+                className="inline-flex min-h-9 items-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-text-inverse hover:bg-primary-hover"
+              >
+                Lịch giao
+              </button>
+            ) : null}
           </div>
         ) : null}
       </ResponsiveDialogBody>

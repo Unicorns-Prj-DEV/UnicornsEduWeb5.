@@ -24,7 +24,7 @@ export const ORDERING_MAX_CARDS = 12;
 
 /** Dấu ô trống trong đề câu điền vào ô trống. Thứ tự xuất hiện = số ô. */
 export const BLANK_MARKER = "[[___]]";
-export const MAX_BLANKS = 10;
+export const MAX_BLANKS = 50;
 export const MAX_ANSWERS_PER_BLANK = 10;
 export const BLANK_ANSWER_MAX_LENGTH = 200;
 /** Ô trắc nghiệm (đọc hiểu đục lỗ): 2–6 phương án mỗi ô; mặc định 4 như JLPT. */
@@ -130,6 +130,11 @@ export interface Question {
   /** Audio nhúng (JP); null = không có. */
   audioId?: string | null;
   audio?: AudioRef | null;
+  /**
+   * Tác giả câu hỏi (hồ sơ nhân sự đã tạo câu); null = câu của đội. Gia sư /
+   * Trưởng ban Đào tạo chỉ sửa / xoá câu mình là tác giả (BE kiểm tra).
+   */
+  createdByStaffId?: string | null;
   createdAt: string;
   updatedAt: string;
 }

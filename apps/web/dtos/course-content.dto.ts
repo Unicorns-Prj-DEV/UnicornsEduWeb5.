@@ -1,4 +1,5 @@
 import type { AudioRef } from "./audio-asset.dto";
+import type { SharedMaterial } from "./shared-material.dto";
 import type {
   QuestionSkillDto,
   QuestionTypeDto,
@@ -362,4 +363,38 @@ export interface ExamLibraryFilters {
   moduleId?: string;
   page?: number;
   limit?: number;
+}
+
+/** Một câu của đề hiện tại mà bài làm của lần giao đang dùng bản cũ (Đề lệch). */
+export interface ClassLessonDriftQuestion {
+  questionId: string;
+  /** Số bài làm (đang làm + đã nộp) thiếu câu này hoặc khác lời đề / phương án. */
+  staleAttempts: number;
+}
+
+export interface ClassLessonDrift {
+  /** Tổng số bài làm của lần giao. */
+  attemptCount: number;
+  questions: ClassLessonDriftQuestion[];
+}
+
+/**
+ * `GET /class/:classId/content/:itemId/lesson-view` — Xem tiết trên lớp (CONTEXT.md):
+ * đủ câu kèm đáp án / giải thích, chỉ đọc. Tiết lý thuyết: `questions` là câu ôn nhẹ
+ * (points / score null), `summary` và `drift` null.
+ */
+export interface ClassLessonView {
+  itemId: string;
+  lessonId: string;
+  lessonKind: LessonKind;
+  courseId: string | null;
+  /** Tên hai nhóm tự chọn (IT); null = tên mặc định. */
+  elective1Name: string | null;
+  elective2Name: string | null;
+  questions: QuestionLink[];
+  summary: QuestionLinkSummary | null;
+  compounds: CompoundQuestionDto[];
+  /** Chỉ các Bộ câu hỏi tiết đang dùng. */
+  sets: SharedMaterial[];
+  drift: ClassLessonDrift | null;
 }

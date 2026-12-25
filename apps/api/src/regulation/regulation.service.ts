@@ -282,6 +282,11 @@ export class RegulationService {
         ...(hasTrainingAccess(staffRoles)
           ? [RegulationAudience.staff_training]
           : []),
+        // 24/12/2026: Trưởng ban Chuyên môn có mọi quyền của Ban Chuyên môn
+        // (biên bản 12/11 §8) → nhận cả quy định gửi Ban Chuyên môn.
+        ...(staffRoles.includes(StaffRole.lesson_plan_head)
+          ? [RegulationAudience.staff_lesson_plan]
+          : []),
       ].filter(
         (audience, index, all): audience is RegulationAudience =>
           Boolean(audience) && all.indexOf(audience) === index,

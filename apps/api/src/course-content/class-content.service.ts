@@ -9,6 +9,7 @@ import { redactLessonVideo } from 'src/protected-video/redact-video-url';
 import type { ProtectedVideoPlaybackDto } from 'src/dtos/protected-video.dto';
 import {
   LessonResponseDto,
+  ClassContentAccessDto,
   ClassContentCreateDto,
   ClassContentScheduleUpdateDto,
   ClassContentItemRemovalImpactDto,
@@ -35,6 +36,7 @@ import {
   LESSON_NOT_IN_CLASS_COURSE_MESSAGE,
   CourseContentSupportService,
 } from './course-content-support.service';
+import { CLASS_CONTENT_NOT_FOUND_MESSAGE } from 'src/common/class-content-access';
 import { isAnswered } from '../attempt/grading';
 import { assignmentDurationMinutes } from '../attempt/assignment-window';
 import { PRESENT_CONTENT_ITEM } from './archived-lesson-filter';
@@ -395,7 +397,7 @@ export class ClassContentService extends CourseContentSupportService {
     dto: ClassContentCreateDto,
     actor: ActionHistoryActor,
   ): Promise<ClassContentItemResponseDto> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
 
     // Lớp không tạo tiết riêng nữa (ADR 2026-10-02): chỉ thêm tiết có sẵn của khoá.
     if (!dto.lessonId) {
@@ -508,11 +510,47 @@ export class ClassContentService extends CourseContentSupportService {
     return this.mapClassContentItem(item);
   }
 
+  /**
+   * Quyền của người xem trên tab nội dung lớp — web dựa vào đây để hiện / ẩn nút
+   * (thêm, gỡ, ẩn, đổi lịch, chấm bài, «Sửa trong khoá») cho khớp API, kể cả
+   * khi người đó kiêm nhiều role. Ngoài phạm vi xem → 404; gia sư đã nghỉ dạy
+   * lớp → 403 «Bạn đã nghỉ dạy lớp này…» (25/12/2026), không phải 404.
+   */
+  async getClassContentAccess(
+    classId: string,
+    actor: ActionHistoryActor,
+  ): Promise<ClassContentAccessDto> {
+    const level = await this.assertClassContentView(classId, actor);
+    // Admin không qua kiểm lớp ở bước trên → lớp không tồn tại vẫn 404 ở đây.
+    const cls = await this.prisma.class.findUnique({
+      where: { id: classId },
+      select: { courseId: true },
+    });
+    if (!cls) {
+      throw new NotFoundException(CLASS_CONTENT_NOT_FOUND_MESSAGE);
+    }
+    const courseActor = await this.courseAccess.resolveActor(
+      actor.userId,
+      actor.roleType,
+    );
+    const canManage = level === 'manage';
+    return {
+      canView: true,
+      canManage,
+      canGrade: canManage,
+      courseId: cls.courseId,
+      canEditCourseContent: await this.courseAccess.canManageCourse(
+        courseActor,
+        cls.courseId,
+      ),
+    };
+  }
+
   async listClassContentItems(
     classId: string,
     actor: ActionHistoryActor,
   ): Promise<ClassContentItemResponseDto[]> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentView(classId, actor);
     const items = await this.prisma.classContentItem.findMany({
       where: { classId, ...PRESENT_CONTENT_ITEM },
       orderBy: { sortOrder: 'asc' },
@@ -565,7 +603,7 @@ export class ClassContentService extends CourseContentSupportService {
     itemId: string,
     actor: ActionHistoryActor,
   ): Promise<ClassTheoryProgressDto> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentView(classId, actor);
 
     const item = await this.prisma.classContentItem.findFirst({
       where: { id: itemId, classId },
@@ -714,7 +752,7 @@ export class ClassContentService extends CourseContentSupportService {
     orderedIds: string[],
     actor: ActionHistoryActor,
   ): Promise<ClassContentItemResponseDto[]> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
 
     // Finding #4: verify ALL IDs belong to this class before updating
     const owned = await this.prisma.classContentItem.findMany({
@@ -743,7 +781,7 @@ export class ClassContentService extends CourseContentSupportService {
     itemId: string,
     actor: ActionHistoryActor,
   ): Promise<ClassContentItemResponseDto[]> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
     const item = await this.prisma.classContentItem.findUnique({
       where: { id: itemId },
     });
@@ -774,7 +812,7 @@ export class ClassContentService extends CourseContentSupportService {
     itemId: string,
     actor: ActionHistoryActor,
   ): Promise<ClassContentItemResponseDto[]> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
     const item = await this.prisma.classContentItem.findUnique({
       where: { id: itemId },
       include: {
@@ -820,7 +858,7 @@ export class ClassContentService extends CourseContentSupportService {
     itemId: string,
     actor: ActionHistoryActor,
   ): Promise<ClassContentItemResponseDto[]> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
     const hiddenByStaffId = await this.resolveHiddenByStaffId(actor);
     const removedAt = new Date();
     await this.prisma.$transaction(async (tx) => {
@@ -862,7 +900,7 @@ export class ClassContentService extends CourseContentSupportService {
     itemId: string,
     actor: ActionHistoryActor,
   ): Promise<ClassContentItemRemovalImpactDto> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
     const item = await this.prisma.classContentItem.findUnique({
       where: { id: itemId },
       select: { classId: true, removedAt: true },
@@ -880,7 +918,7 @@ export class ClassContentService extends CourseContentSupportService {
     dto: ClassContentScheduleUpdateDto,
     actor: ActionHistoryActor,
   ): Promise<ClassContentItemResponseDto> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
     const item = await this.prisma.classContentItem.findUnique({
       where: { id: itemId },
       include: { lesson: { include: { module: true } } },
@@ -959,7 +997,7 @@ export class ClassContentService extends CourseContentSupportService {
     classId: string,
     actor: ActionHistoryActor,
   ): Promise<CourseLessonForClassDto[]> {
-    await this.validateStaffClassAccess(classId, actor);
+    await this.assertClassContentManage(classId, actor);
 
     const cls = await this.prisma.class.findUnique({
       where: { id: classId },

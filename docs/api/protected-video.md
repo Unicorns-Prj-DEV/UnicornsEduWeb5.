@@ -67,19 +67,29 @@ Staff/admin vẫn nhận link gốc (xem trước bằng YouTube).
 ## Frontend
 
 - Học sinh: `apps/web/components/ui/ProtectedVideoPlayer.tsx` (TanStack Query xin playback, `staleTime: Infinity` vì mỗi lần gọi là token mới → player nạp lại; `processing` hỏi lại 15 giây, `failed` hỏi lại 60 giây để tự hồi phục khi staff bấm Thử lại; khung xử lý: `ProtectedVideoProcessingNotice.tsx` + `components/ui/progress.tsx` (Radix Progress, `value = null` → thanh chạy không xác định, tắt animation khi `prefers-reduced-motion`)) + `ProtectedHlsPlayer.tsx` (Video.js v10 `@videojs/react`, `HlsJsVideo`, nạp qua `next/dynamic` `ssr: false`). Engine báo lỗi cuối (Worker `403` khi token hết hạn) → nhớ vị trí, xin link mới, phát tiếp; tối đa 1 lần / 20 giây để không lặp vô hạn. Mở DevTools → gỡ player.
-- Staff: `apps/web/components/admin/ProtectedVideoSyncStatus.tsx` dưới ô link video (`TheoryLessonEditor`, `ClassContentManager`, form sửa buổi `SessionHistoryTable`): badge trạng thái của link **đã lưu** (hỏi lại 15 giây khi đang đồng bộ), nút **Thử lại** khi `failed`; ô nhập khác link đã lưu → nhắc «Lưu để bắt đầu đồng bộ».
+- Staff: `apps/web/components/admin/ProtectedVideoSyncStatus.tsx` dưới ô link video (`TheoryLessonEditor`, `ClassContentManager`, form sửa buổi `SessionHistoryTable`): badge trạng thái của link **đã lưu** (hỏi lại 15 giây khi đang đồng bộ), nút **Thử lại** khi `failed`; ô nhập khác link đã lưu → nhắc «Lưu để bắt đầu đồng bộ». Prop bắt buộc `source` (`{ lessonId }` / `{ sessionId }`, `ProtectedVideoSyncSource` trong `apps/web/dtos/protected-video.dto.ts`) gửi kèm mọi request; `canSync` (24/12/2026) — `TheoryLessonEditor` truyền `canEdit`, form sửa buổi truyền `!readOnlySessionDetails` (Trưởng ban Đào tạo chỉnh trợ cấp / chế độ chỉ nhận xét không sửa được link) → `false` thì không gọi API, không hiện badge hay **Thử lại**. Backend trả `403`/`404` → ẩn hẳn, không retry query (`isProtectedVideoSyncHiddenError`, `apps/web/lib/protected-video-sync.ts`); `400` (link không còn khớp link đã lưu, khoá tắt ghi hình) → «Không đọc được trạng thái đồng bộ video.».
 
 ## Endpoints staff
 
-Role `admin` + staff `sale_customer_care_head`, `teacher`.
+**Ai dùng được (24/12/2026, CONTEXT «Đồng bộ video»):** người **lưu được link** ở tiết / buổi đó mới xem trạng thái và bấm **Thử lại**; chỉ nhận link đang gắn với một tiết hoặc buổi, không nhận link tuỳ ý. Mỗi request phải kèm **đúng một** trong `lessonId` / `sessionId` (thiếu hoặc có cả hai → `400`).
 
-### `GET /protected-videos/status?url=<link YouTube>`
+Guard: `@Roles(admin)` + `@AllowStaffRolesOnAdminRoutes(teacher, training, training_head, lesson_plan, lesson_plan_head)` (`PROTECTED_VIDEO_SYNC_STAFF_ROLES`). Quyền thật xét theo tiết / buổi ở `ProtectedVideoAccessService` (`apps/api/src/protected-video/protected-video-access.service.ts`):
+
+| Nguồn | Được (lưu được link) | `403` (xem được, không lưu được link) | `404` (ngoài phạm vi xem / không tồn tại) |
+| --- | --- | --- | --- |
+| Tiết của khoá (`lessons.course_id`, `class_id` null) | Admin, đội chuyên môn của khoá — Ban Chuyên môn / Trưởng ban Chuyên môn được gán (`CourseAccessService.canManageCourse`) | Người thấy tiết trong **nội dung lớp** của một lớp đang dùng tiết (gia sư lớp, Quản lý lớp, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH). Chỉ thấy qua lớp mình **đã nghỉ dạy** → `403` «Bạn đã nghỉ dạy lớp này…» (25/12/2026; còn một lớp xem được thì lý do «chỉ xem» thắng) | Còn lại (Ban Chuyên môn khoá khác, …) |
+| Tiết riêng của lớp (cũ, `lessons.class_id`) | Cấp nội dung lớp `manage` (Admin, gia sư active của lớp, Quản lý lớp, Trưởng ban Đào tạo) | Cấp `view` (Trưởng phòng Sale & CSKH); gia sư **đã nghỉ dạy** lớp → `403` «Bạn đã nghỉ dạy lớp này…» (25/12/2026) | Cấp `none` |
+| Recording buổi (`sessions.recording_url`) | Người sửa được buổi qua staff-ops (`resolveClassWorkAccess` + `canWorkOnClassSession`): Admin, gia sư dạy buổi đó, Quản lý lớp (mọi buổi của lớp) | Xem được lớp (`resolveClassAccess`) nhưng không sửa nội dung buổi: gia sư cùng lớp với buổi của gia sư khác, Trưởng ban Đào tạo không quản lý lớp, Kế toán chi (chỉ đổi thanh toán / Dạy thử) | Ngoài phạm vi xem lớp |
+
+Sau khi qua quyền: link gửi lên phải trùng `youtube_id` với link đang lưu ở tiết / buổi đó, khác → `400` «Link này không phải link video đang lưu ở tiết / buổi đã chọn…»; recording buổi của lớp mà khoá tắt «Ghi hình buổi học» → `400`. Link không phải YouTube → `200 null` (không có gì để đồng bộ).
+
+### `GET /protected-videos/status?url=<link YouTube>&lessonId=<id>` (hoặc `&sessionId=<id>`)
 
 `ProtectedVideoStatusDto | null` (`null` nếu không phải link YouTube): `youtubeId`, `status` (`pending|queued|downloading|transcoding|uploading|ready|failed`), `progress`, `errorCode`, `lastSyncError`, `queuePosition`, `queueTotal`, `syncedAt`. Link chưa có dòng → `pending`.
 
-### `POST /protected-videos/retry` — body `{ "url": "<link YouTube>" }`
+### `POST /protected-videos/retry` — body `{ "url": "<link YouTube>", "lessonId": "<id>" }` (hoặc `"sessionId"`)
 
-Đưa dòng về `pending`, xoá lỗi, gửi lại UNIOJ ngay; trả trạng thái mới (hoặc `null`).
+Đưa dòng về `pending`, xoá lỗi, gửi lại UNIOJ ngay; trả trạng thái mới (hoặc `null`). Bị chặn (`400`/`403`/`404`) → không đụng UNIOJ.
 
 ## Cấu hình
 

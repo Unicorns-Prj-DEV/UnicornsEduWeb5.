@@ -11,6 +11,7 @@ import {
   normalizeTimeOnly,
 } from "@/lib/class.helpers";
 import { createClientId } from "@/lib/client-id";
+import { resolveScheduleTeacherPolicy } from "@/lib/class-schedule-teacher-policy";
 import {
   classEditorModalBodyClassName,
   classEditorModalClassName,
@@ -32,12 +33,17 @@ type ScheduleRangeForm = {
   dayOfWeek: number;
   from: string;
   to: string;
+  /** "" = «Chưa có gia sư» (slot chưa gán gia sư, gửi `teacherId: null`). */
   teacherId: string;
   /** Ngày slot có hiệu lực (YYYY-MM-DD). Để trống = backend dùng hôm nay. */
   effectiveFrom: string;
   /** Giá trị effectiveFrom gốc từ server, dùng để phát hiện admin có sửa hay không. */
   initialEffectiveFrom: string;
 };
+
+/** Giá trị option «Chưa có gia sư» trong dropdown gia sư phụ trách. */
+const UNASSIGNED_TEACHER_VALUE = "";
+const UNASSIGNED_TEACHER_LABEL = "Chưa có gia sư";
 
 type ScheduleTeacherOption = {
   id: string;
@@ -60,8 +66,19 @@ type Props = {
   allowTeacherSelection?: boolean;
   defaultTeacherId?: string;
   readOnly?: boolean;
-  /** Chỉ Admin/Trợ lý được sửa "Ngày hiệu lực" backdate; gia sư tự sửa lịch luôn dùng now(). Mặc định true. */
+  /**
+   * «Ngày hiệu lực» (kể cả backdate): chỉ Admin + Trưởng ban Đào tạo
+   * (`ClassWriteAccess.canSetScheduleEffectiveFrom`). Trưởng phòng Sale & CSKH,
+   * Quản lý lớp, gia sư không thấy ô này — BE cũng bỏ qua. Mặc định false.
+   */
   allowEffectiveFromEdit?: boolean;
+  /**
+   * 25/12/2026: Trưởng phòng Sale & CSKH (không kiêm Trưởng ban / Admin / Quản lý
+   * lớp) sửa ngày / giờ mọi khung giờ nhưng không gán / đổi gia sư: gia sư chỉ
+   * đọc, khung giờ mới «Chưa có gia sư» (không tự điền gia sư duy nhất). BE 403
+   * nếu gán. Mặc định false (giữ nguyên hành vi Admin).
+   */
+  lockTeacherAssignment?: boolean;
   onSubmitSchedule?: (data: {
     schedule: ClassScheduleItem[];
     removedEntryIds?: string[];
@@ -103,8 +120,14 @@ function normalizeSchedule(
     const from = normalizeTimeOnly(typeof record.from === "string" ? record.from : "");
     const to = normalizeTimeOnly(typeof record.to === "string" ? record.to : "");
     const dayOfWeek = normalizeDayOfWeek(record.dayOfWeek, EMPTY_SCHEDULE_RANGE.dayOfWeek);
+    // Slot «Chưa có gia sư» (`teacherId: null`) giữ nguyên trống — không tự gán
+    // gia sư mặc định, tránh lưu lại thành slot của gia sư đó.
     const teacherId =
-      typeof record.teacherId === "string" ? record.teacherId : fallbackTeacherId;
+      typeof record.teacherId === "string"
+        ? record.teacherId
+        : record.teacherId === null
+          ? UNASSIGNED_TEACHER_VALUE
+          : fallbackTeacherId;
     const effectiveFrom =
       typeof record.effectiveFrom === "string" ? record.effectiveFrom : undefined;
     if (!from && !to) return acc;
@@ -155,9 +178,8 @@ function buildSchedulePayload(
     if (fromSeconds >= toSeconds) {
       throw new Error("Thời gian lịch học không hợp lệ (bắt đầu phải nhỏ hơn kết thúc).");
     }
-    if (!range.teacherId.trim()) {
-      throw new Error("Mỗi khung giờ học phải chọn gia sư chịu trách nhiệm.");
-    }
+    // 24/12/2026: «Chưa có gia sư» hợp lệ — gửi `teacherId: null`.
+    const teacherId = range.teacherId.trim() || null;
     return [
       ...acc,
       {
@@ -165,7 +187,7 @@ function buildSchedulePayload(
         dayOfWeek: range.dayOfWeek,
         from,
         to,
-        teacherId: range.teacherId,
+        teacherId,
         ...(allowEffectiveFromEdit && range.effectiveFrom !== range.initialEffectiveFrom
           ? { effectiveFrom: range.effectiveFrom || undefined }
           : {}),
@@ -183,6 +205,7 @@ export default function EditClassSchedulePopup({
   defaultTeacherId,
   readOnly,
   allowEffectiveFromEdit,
+  lockTeacherAssignment,
   onSubmitSchedule,
   onScheduleSaved,
 }: Props) {
@@ -197,6 +220,7 @@ export default function EditClassSchedulePopup({
       defaultTeacherId={defaultTeacherId}
       readOnly={readOnly}
       allowEffectiveFromEdit={allowEffectiveFromEdit}
+      lockTeacherAssignment={lockTeacherAssignment}
       onSubmitSchedule={onSubmitSchedule}
       onScheduleSaved={onScheduleSaved}
     />
@@ -210,17 +234,26 @@ function EditClassScheduleDialog({
   allowTeacherSelection = true,
   defaultTeacherId,
   readOnly = false,
-  allowEffectiveFromEdit = true,
+  allowEffectiveFromEdit = false,
+  lockTeacherAssignment = false,
   onSubmitSchedule,
   onScheduleSaved,
 }: Omit<Props, "open">) {
   const queryClient = useQueryClient();
-  const resolvedDefaultTeacherId =
-    defaultTeacherId ?? (teachers.length === 1 ? teachers[0]?.id ?? "" : "");
   // Chế độ gia sư tự sửa lịch (allowTeacherSelection=false + có defaultTeacherId): chỉ
   // load/hiển thị đúng slot của gia sư đó, không đụng tới slot của gia sư khác trong lớp.
-  const scopeTeacherId =
-    !allowTeacherSelection && defaultTeacherId ? defaultTeacherId : undefined;
+  // Khoá gán gia sư (Trưởng phòng): mọi slot, slot mới «Chưa có gia sư».
+  const {
+    canSelectTeacher,
+    newSlotTeacherId: resolvedDefaultTeacherId,
+    scopeTeacherId,
+    canAddRange,
+  } = resolveScheduleTeacherPolicy({
+    teachers,
+    allowTeacherSelection,
+    defaultTeacherId,
+    lockTeacherAssignment,
+  });
   const buildInitialRanges = () => {
     const normalized = normalizeSchedule(
       classDetail.schedule,
@@ -243,16 +276,22 @@ function EditClassScheduleDialog({
           .filter((id): id is string => Boolean(id)),
       ),
   );
-  const teacherOptions = teachers.map((teacher) => ({
-    value: teacher.id,
-    label: teacher.fullName?.trim() || "—",
-    selectedLabel: teacher.fullName?.trim() || "—",
-  }));
-  const canAddRange = allowTeacherSelection || Boolean(resolvedDefaultTeacherId);
+  const teacherOptions = [
+    {
+      value: UNASSIGNED_TEACHER_VALUE,
+      label: UNASSIGNED_TEACHER_LABEL,
+      selectedLabel: UNASSIGNED_TEACHER_LABEL,
+    },
+    ...teachers.map((teacher) => ({
+      value: teacher.id,
+      label: teacher.fullName?.trim() || "—",
+      selectedLabel: teacher.fullName?.trim() || "—",
+    })),
+  ];
 
   const getTeacherLabel = (teacherId?: string) =>
     teachers.find((teacher) => teacher.id === teacherId)?.fullName?.trim() ||
-    (teacherId ? "Không còn trong danh sách gia sư của lớp" : "Chưa phân công");
+    (teacherId ? "Không còn trong danh sách gia sư của lớp" : UNASSIGNED_TEACHER_LABEL);
 
   const handleSubmit = () => {
     if (readOnly) {
@@ -391,11 +430,13 @@ function EditClassScheduleDialog({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
               <p className="text-xs text-text-muted">Định dạng HH:mm:ss.</p>
-              {!allowTeacherSelection ? (
+              {!canSelectTeacher ? (
                 <p className="text-xs text-text-muted">
                   {readOnly
                     ? "Form đang ở chế độ chỉ xem."
-                    : "Gia sư chịu trách nhiệm được giữ theo phân công hiện tại ở staff shell."}
+                    : lockTeacherAssignment
+                      ? "Bạn sửa được ngày / giờ nhưng không gán gia sư — khung giờ mới để «Chưa có gia sư», Trưởng ban Đào tạo gắn sau."
+                      : "Gia sư chịu trách nhiệm được giữ theo phân công hiện tại ở staff shell."}
                 </p>
               ) : null}
             </div>
@@ -478,19 +519,18 @@ function EditClassScheduleDialog({
                     <span className="text-[11px] uppercase tracking-wider text-text-muted">
                       Gia sư chịu trách nhiệm
                     </span>
-                    {allowTeacherSelection ? (
+                    {canSelectTeacher ? (
                       <UpgradedSelect
                         name={`edit-class-schedule-teacher-${range.id}`}
                         value={range.teacherId}
                         onValueChange={(value) => handleTeacherChange(range.id, value)}
                         options={teacherOptions}
-                        placeholder="Chọn gia sư phụ trách"
-                        emptyStateLabel="Lớp chưa có gia sư để gán."
+                        placeholder={UNASSIGNED_TEACHER_LABEL}
                         disabled={readOnly}
                       />
                     ) : (
                       <div className="rounded-md border border-border-default bg-bg-surface px-3 py-2 text-sm text-text-primary">
-                        {getTeacherLabel(range.teacherId || resolvedDefaultTeacherId)}
+                        {getTeacherLabel(range.teacherId)}
                       </div>
                     )}
                   </label>

@@ -225,11 +225,7 @@ describe('CalendarService', () => {
           some: {
             class: {
               status: 'running',
-              teachers: {
-                some: {
-                  teacherId: 'teacher-1',
-                },
-              },
+              AND: [{ teachers: { some: { teacherId: 'teacher-1' } } }],
             },
           },
         },
@@ -240,11 +236,7 @@ describe('CalendarService', () => {
     ).toMatchObject({
       class: {
         status: 'running',
-        teachers: {
-          some: {
-            teacherId: 'teacher-1',
-          },
-        },
+        AND: [{ teachers: { some: { teacherId: 'teacher-1' } } }],
       },
     });
 
@@ -329,11 +321,7 @@ describe('CalendarService', () => {
           some: {
             class: {
               id: 'class-7',
-              teachers: {
-                some: {
-                  teacherId: 'teacher-7',
-                },
-              },
+              AND: [{ teachers: { some: { teacherId: 'teacher-7' } } }],
             },
           },
         },
@@ -344,12 +332,201 @@ describe('CalendarService', () => {
     ).toMatchObject({
       classId: 'class-7',
       class: {
-        teachers: {
-          some: {
-            teacherId: 'teacher-7',
-          },
+        AND: [{ teachers: { some: { teacherId: 'teacher-7' } } }],
+      },
+    });
+  });
+
+  describe('Trang Lịch hợp quyền (24/12/2026)', () => {
+    const buildTeacherRecord = (
+      teacherId: string,
+      status: string | null = 'active',
+    ) => ({
+      teacherId,
+      status,
+      teacher: {
+        id: teacherId,
+        googleMeetLink: null,
+        user: {
+          first_name: teacherId,
+          last_name: '',
+          email: `${teacherId}@x.vn`,
         },
       },
+    });
+    const buildSlot = (id: string, teacherId: string | null) => ({
+      id,
+      dayOfWeek: 1,
+      from: '19:00:00',
+      to: '20:30:00',
+      teacherId,
+      meetLink: null,
+      googleCalendarEventId: null,
+      effectiveFrom: new Date('2026-01-01'),
+      effectiveTo: null,
+    });
+    const unionScope = {
+      teacherId: 'staff-1',
+      trainingManagerStaffId: 'staff-1',
+      redactStudentFields: true,
+    };
+
+    it('gia sư kiêm Quản lý lớp: lớp dạy ∪ lớp quản lý (class/makeup where)', async () => {
+      await service.getStaffScheduleEvents(
+        { startDate: '2026-05-18', endDate: '2026-05-18' } as never,
+        unionScope,
+      );
+
+      const classWhere = mockPrisma.class.findMany.mock.calls[0][0].where;
+      expect(classWhere).toMatchObject({
+        status: 'running',
+        AND: [
+          {
+            OR: [
+              { teachers: { some: { teacherId: 'staff-1' } } },
+              { trainingManagerStaffId: 'staff-1' },
+            ],
+          },
+        ],
+      });
+      const makeupWhere =
+        mockPrisma.makeupScheduleEvent.findMany.mock.calls[0][0].where;
+      expect(makeupWhere.AND).toEqual([
+        {
+          OR: [
+            { teacherId: 'staff-1' },
+            { class: { trainingManagerStaffId: 'staff-1' } },
+          ],
+        },
+      ]);
+      expect(makeupWhere.teacherId).toBeUndefined();
+    });
+
+    it('lớp mình quản lý hiện mọi slot; lớp chỉ dạy hiện slot của mình', async () => {
+      mockPrisma.class.findMany.mockResolvedValue([
+        {
+          id: 'managed-class',
+          name: 'Lớp quản lý',
+          trainingManagerStaffId: 'staff-1',
+          scheduleEntries: [
+            buildSlot('managed-other', 'teacher-2'),
+            buildSlot('managed-null', null),
+          ],
+          teachers: [buildTeacherRecord('teacher-2')],
+        },
+        {
+          id: 'taught-class',
+          name: 'Lớp dạy',
+          trainingManagerStaffId: 'someone-else',
+          scheduleEntries: [
+            buildSlot('taught-own', 'staff-1'),
+            buildSlot('taught-other', 'teacher-3'),
+          ],
+          teachers: [
+            buildTeacherRecord('staff-1'),
+            buildTeacherRecord('teacher-3'),
+          ],
+        },
+      ]);
+
+      const result = await service.getStaffScheduleEvents(
+        { startDate: '2026-05-18', endDate: '2026-05-18' } as never,
+        unionScope,
+      );
+
+      expect(result.data.map((event) => event.sourceId).sort()).toEqual([
+        'managed-null',
+        'managed-other',
+        'taught-own',
+      ]);
+    });
+
+    it('Trưởng ban Đào tạo: mọi lớp, mọi slot, không giới hạn makeup', async () => {
+      mockPrisma.class.findMany.mockResolvedValue([
+        {
+          id: 'any-class',
+          name: 'Lớp bất kỳ',
+          trainingManagerStaffId: null,
+          scheduleEntries: [buildSlot('slot-a', 'teacher-2')],
+          teachers: [buildTeacherRecord('teacher-2')],
+        },
+      ]);
+
+      const result = await service.getStaffScheduleEvents(
+        { startDate: '2026-05-18', endDate: '2026-05-18' } as never,
+        { allClasses: true, redactStudentFields: true },
+      );
+
+      const classWhere = mockPrisma.class.findMany.mock.calls[0][0].where;
+      expect(classWhere.AND).toBeUndefined();
+      const makeupWhere =
+        mockPrisma.makeupScheduleEvent.findMany.mock.calls[0][0].where;
+      expect(makeupWhere.AND).toBeUndefined();
+      expect(result.data.map((event) => event.sourceId)).toEqual(['slot-a']);
+    });
+
+    it('chỉ hiện học sinh trên lịch thi của lớp mình dạy; lớp chỉ quản lý bị ẩn', async () => {
+      mockPrisma.class.findMany.mockResolvedValue([
+        {
+          id: 'taught-class',
+          name: 'Lớp dạy',
+          trainingManagerStaffId: null,
+          scheduleEntries: [],
+          teachers: [buildTeacherRecord('staff-1')],
+        },
+        {
+          id: 'managed-class',
+          name: 'Lớp quản lý',
+          trainingManagerStaffId: 'staff-1',
+          scheduleEntries: [],
+          teachers: [buildTeacherRecord('teacher-2')],
+        },
+      ]);
+      mockPrisma.studentExamSchedule.findMany.mockResolvedValue([
+        {
+          id: 'exam-taught',
+          studentId: 'student-1',
+          examDate: new Date('2026-05-18T00:00:00.000Z'),
+          note: null,
+          student: {
+            fullName: 'Học sinh lớp dạy',
+            studentClasses: [
+              { class: { id: 'taught-class', name: 'Lớp dạy' } },
+            ],
+          },
+        },
+        {
+          id: 'exam-managed',
+          studentId: 'student-2',
+          examDate: new Date('2026-05-18T00:00:00.000Z'),
+          note: null,
+          student: {
+            fullName: 'Học sinh lớp quản lý',
+            studentClasses: [
+              { class: { id: 'managed-class', name: 'Lớp quản lý' } },
+            ],
+          },
+        },
+      ]);
+
+      const result = await service.getStaffScheduleEvents(
+        { startDate: '2026-05-18', endDate: '2026-05-18' } as never,
+        unionScope,
+      );
+
+      const taughtExam = result.data.find(
+        (event) => event.sourceId === 'exam-taught',
+      );
+      const managedExam = result.data.find(
+        (event) => event.sourceId === 'exam-managed',
+      );
+      expect(taughtExam).toMatchObject({
+        studentId: 'student-1',
+        studentName: 'Học sinh lớp dạy',
+      });
+      expect(managedExam).toMatchObject({ title: 'Lịch thi' });
+      expect(managedExam?.studentId).toBeUndefined();
+      expect(managedExam?.studentName).toBeUndefined();
     });
   });
 

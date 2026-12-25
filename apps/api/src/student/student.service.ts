@@ -10,6 +10,10 @@ import { lockOneTimeStudentPackages } from 'src/common/one-time-package-lock';
 import { hasSaleCsHeadAccess } from 'src/common/sale-cs-head-access';
 import { assertNotEditingOwnCompensation } from 'src/common/staff-role-policy';
 import {
+  assertCanMutateStudentProfileScope,
+  assertCanViewStudentDetail,
+} from 'src/common/student-account-scope';
+import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -388,6 +392,7 @@ export class StudentService {
     student: StudentWithClasses & {
       recentTopUpTotalLast21Days?: number;
       recentTopUpMeetsThreshold?: boolean;
+      customerCareServices?: { staffId: string } | null;
     },
   ) {
     return {
@@ -414,6 +419,9 @@ export class StudentService {
       })),
       recentTopUpTotalLast21Days: student.recentTopUpTotalLast21Days ?? 0,
       recentTopUpMeetsThreshold: student.recentTopUpMeetsThreshold ?? false,
+      // 25/12/2026: chỉ ID người chăm sóc — FE tính nút CSKH theo từng dòng
+      // (CSKH kiêm Kế toán thu thấy cả danh sách nhưng chỉ thao tác học sinh mình).
+      customerCareStaffId: student.customerCareServices?.staffId ?? null,
     };
   }
 
@@ -841,6 +849,10 @@ export class StudentService {
       : null;
   }
 
+  /**
+   * Phạm vi XEM hồ sơ (Admin / staff role admin / Trưởng phòng / Kế toán thu →
+   * mọi học sinh; CSKH → học sinh mình chăm sóc). Không có `access` = gọi nội bộ.
+   */
   private async assertCanAccessStudentDetail(
     studentId: string,
     access?: StudentDetailAccess,
@@ -849,57 +861,7 @@ export class StudentService {
       return;
     }
 
-    if (access.roleType === UserRole.admin) {
-      return;
-    }
-
-    if (access.roleType !== UserRole.staff) {
-      throw new ForbiddenException(
-        'Only authorized roles can access this resource',
-      );
-    }
-
-    const staff = await this.prisma.staffInfo.findUnique({
-      where: { userId: access.userId },
-      select: {
-        id: true,
-        roles: true,
-      },
-    });
-
-    if (!staff) {
-      throw new ForbiddenException(
-        'Only authorized roles can access this resource',
-      );
-    }
-
-    if (
-      hasSaleCsHeadAccess(staff.roles) ||
-      staff.roles.includes(StaffRole.accountant_income)
-    ) {
-      return;
-    }
-
-    if (!staff.roles.includes(StaffRole.customer_care)) {
-      throw new ForbiddenException(
-        'Only authorized roles can access this resource',
-      );
-    }
-
-    const customerCareAssignment =
-      await this.prisma.customerCareService.findUnique({
-        where: { studentId },
-        select: {
-          staffId: true,
-        },
-      });
-
-    if (
-      !customerCareAssignment ||
-      customerCareAssignment.staffId !== staff.id
-    ) {
-      throw new NotFoundException('Student not found');
-    }
+    await assertCanViewStudentDetail(this.prisma, access, studentId);
   }
 
   private resolveMutationAccessRoleType(
@@ -936,10 +898,13 @@ export class StudentService {
       );
     }
 
-    await this.assertCanAccessStudentDetail(studentId, {
-      userId: actor.userId,
-      roleType,
-    });
+    // Phạm vi SỬA tách khỏi phạm vi xem: Kế toán thu chỉ xem, nên người kiêm
+    // CSKH + Kế toán thu chỉ sửa được học sinh mình chăm sóc.
+    await assertCanMutateStudentProfileScope(
+      this.prisma,
+      { userId: actor.userId, roleType },
+      studentId,
+    );
 
     if (roleType === UserRole.admin) {
       return;
@@ -1376,6 +1341,7 @@ export class StudentService {
       ],
       include: {
         studentClasses: studentClassDetailInclude,
+        customerCareServices: { select: { staffId: true } },
       },
     });
 
@@ -1664,6 +1630,9 @@ export class StudentService {
     file: UploadableFile | undefined,
     auditActor?: ActionHistoryActor,
   ) {
+    // Kiểm phạm vi trước mọi thao tác: CSKH chỉ học sinh mình chăm sóc (trước đây
+    // route mở cho CSKH nhưng service không chặn → đổi avatar học sinh bất kỳ).
+    await this.assertCanMutateStudentProfile(studentId, undefined, auditActor);
     if (!file) {
       throw new BadRequestException('Vui lòng chọn ảnh đại diện để tải lên.');
     }
@@ -1728,20 +1697,25 @@ export class StudentService {
     });
 
     this.invalidateStudentAuthIdentity(userId);
-    return this.getStudentById(studentId);
+    return this.getStudentById(
+      studentId,
+      this.toStudentDetailAccess(auditActor),
+    );
   }
 
   async deleteStudentAvatar(
     studentId: string,
     auditActor?: ActionHistoryActor,
   ) {
+    await this.assertCanMutateStudentProfile(studentId, undefined, auditActor);
+    const access = this.toStudentDetailAccess(auditActor);
     const student = await this.resolveLinkedUserIdForAvatar(studentId);
     const userId = student.userId!;
     const existingPath = student.user?.avatarPath ?? null;
     const existingWatermarked = student.user?.avatarWatermarkedPath ?? null;
 
     if (!existingPath && !existingWatermarked) {
-      return this.getStudentById(studentId);
+      return this.getStudentById(studentId, access);
     }
 
     await removeStorageObjects({
@@ -1778,7 +1752,26 @@ export class StudentService {
     });
 
     this.invalidateStudentAuthIdentity(userId);
-    return this.getStudentById(studentId);
+    return this.getStudentById(studentId, access);
+  }
+
+  /**
+   * Actor của request → phạm vi xem hồ sơ để response sau thao tác không trả
+   * dữ liệu ngoài phạm vi. Không có `userId` (job nội bộ) → không giới hạn.
+   */
+  private toStudentDetailAccess(
+    actor?: ActionHistoryActor,
+  ): StudentDetailAccess | undefined {
+    if (!actor?.userId) {
+      return undefined;
+    }
+    const roleType = this.resolveMutationAccessRoleType(actor.roleType);
+    if (!roleType) {
+      throw new ForbiddenException(
+        'Only authorized roles can access this resource',
+      );
+    }
+    return { userId: actor.userId, roleType };
   }
 
   async getStudentSelfDetail(id: string) {
@@ -1861,7 +1854,11 @@ export class StudentService {
       );
     }
 
-    if (hasSaleCsHeadAccess(staff.roles)) {
+    // Staff mang role admin = Admin đầy đủ (ADR staff-role-union) → mọi học sinh.
+    if (
+      staff.roles.includes(StaffRole.admin) ||
+      hasSaleCsHeadAccess(staff.roles)
+    ) {
       return { staffRoles: staff.roles };
     }
 

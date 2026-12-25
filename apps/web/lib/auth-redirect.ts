@@ -1,9 +1,6 @@
 import { Role, type UserInfoDto } from "@/dtos/Auth.dto";
-import {
-  canAccessAdminShellRoute,
-  getAdminShellEntryHref,
-  resolveAdminShellAccess,
-} from "@/lib/admin-shell-access";
+import { resolveAdminShellAccess } from "@/lib/admin-shell-access";
+import { resolveStaffPathForAdminPath } from "@/lib/admin-shell-paths";
 import { resolveStaffShellRouteAccess } from "@/lib/staff-shell-access";
 
 const ROLE_REDIRECT: Record<string, string> = {
@@ -51,14 +48,16 @@ function isPrimaryAdmin(session: UserInfoDto) {
   return session.roleType === Role.admin;
 }
 
+function isAdminPath(pathname: string) {
+  return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
 function canAccessRequestedPath(session: UserInfoDto, nextPath: string) {
   const pathname = getPathname(nextPath);
 
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
-    return (
-      isPrimaryAdmin(session) &&
-      canAccessAdminShellRoute(resolveAdminShellAccess(session), pathname)
-    );
+  // 25/12/2026 (mục 28): `/admin/*` chỉ dành cho Admin.
+  if (isAdminPath(pathname)) {
+    return resolveAdminShellAccess(session).isAdmin;
   }
 
   if (pathname === "/staff" || pathname.startsWith("/staff/")) {
@@ -73,6 +72,29 @@ function canAccessRequestedPath(session: UserInfoDto, nextPath: string) {
   }
 
   return true;
+}
+
+/**
+ * Đích sau đăng nhập cho một `next`/`preferredRedirect`. Người không phải Admin
+ * mang URL `/admin/*` (link cũ, bookmark) được đổi sang trang tương ứng trên
+ * `/staff/*` (giữ query); không có trang tương ứng hoặc không đủ quyền → `null`
+ * để rơi về điểm vào mặc định theo role.
+ */
+function resolveRequestedPath(
+  session: UserInfoDto,
+  nextPath: string,
+): string | null {
+  const pathname = getPathname(nextPath);
+  if (isAdminPath(pathname) && !resolveAdminShellAccess(session).isAdmin) {
+    const staffPath = resolveStaffPathForAdminPath(pathname);
+    if (staffPath === ROLE_REDIRECT.staff) {
+      return null;
+    }
+    const candidate = `${staffPath}${nextPath.slice(pathname.length)}`;
+    return canAccessRequestedPath(session, candidate) ? candidate : null;
+  }
+
+  return canAccessRequestedPath(session, nextPath) ? nextPath : null;
 }
 
 export function getUserWorkspaceHref(
@@ -132,21 +154,24 @@ export function resolvePostLoginRedirect(
   }
 
   const safeNextPath = readSafeNextPath(requestedNextPath ?? null);
-  if (safeNextPath && canAccessRequestedPath(session, safeNextPath)) {
-    return safeNextPath;
+  const requestedPath = safeNextPath
+    ? resolveRequestedPath(session, safeNextPath)
+    : null;
+  if (requestedPath) {
+    return requestedPath;
   }
 
   const preferredRedirect = readSafeNextPath(session.preferredRedirect ?? null);
-  if (
-    preferredRedirect &&
-    preferredRedirect !== "/" &&
-    canAccessRequestedPath(session, preferredRedirect)
-  ) {
-    return preferredRedirect;
+  const preferredPath =
+    preferredRedirect && preferredRedirect !== "/"
+      ? resolveRequestedPath(session, preferredRedirect)
+      : null;
+  if (preferredPath) {
+    return preferredPath;
   }
 
   if (isPrimaryAdmin(session)) {
-    return getAdminShellEntryHref(session) ?? ROLE_REDIRECT.admin;
+    return ROLE_REDIRECT.admin;
   }
 
   if (session.roleType === Role.student) {

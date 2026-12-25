@@ -14,21 +14,18 @@ import {
   isGiftedLessonPlanRoute,
   useGiftedLessonPlanEnabled,
 } from "@/lib/gifted-lesson-plan";
-import {
-  ASSISTANT_VISIBLE_HREFS,
-  getAccountantVisibleAdminHrefs,
-  resolveAdminShellAccess,
-} from "@/lib/admin-shell-access";
+import { resolveAdminShellAccess } from "@/lib/admin-shell-access";
 import { clearLogoutScopedQueries } from "@/lib/query-invalidation";
 import UserAvatar from "@/components/ui/UserAvatar";
 import { BrandLogoLockup } from "@/components/BrandLogoLockup";
 import { LESSON_PLAN_LABEL } from "@/lib/staff.constants";
 
+// 25/12/2026 (mục 28): `/admin/*` chỉ dành cho Admin → menu không còn biến
+// thể cho role khác (nhân sự khác dùng `StaffSidebar` trên `/staff/*`).
 const MENU_ITEMS: {
   href: string;
   label: string;
   icon: React.ReactNode;
-  adminOnly?: boolean;
 }[] = [
   { href: "/admin/dashboard", label: "Dashboard", icon: <IconDashboard /> },
   {
@@ -48,13 +45,11 @@ const MENU_ITEMS: {
     href: "/admin/surveys",
     label: "Khảo sát",
     icon: <IconSurveys />,
-    adminOnly: true,
   },
   {
     href: "/admin/survey-deadline-extensions",
     label: "Yêu cầu dời báo cáo",
     icon: <IconSurveys />,
-    adminOnly: true,
   },
   { href: "/admin/students", label: "Học sinh", icon: <IconStudents /> },
   { href: "/admin/costs", label: "Chi phí", icon: <IconCosts /> },
@@ -72,7 +67,6 @@ const MENU_ITEMS: {
     href: "/admin/wallet-direct-topup-requests",
     label: "Duyệt nạp ví",
     icon: <IconWalletApproval />,
-    adminOnly: true,
   },
   { href: "/admin/history", label: "Lịch sử", icon: <IconHistory /> },
 ];
@@ -267,17 +261,7 @@ export default function AdminSidebar() {
     retry: false,
     staleTime: 60_000,
   });
-  const adminShellAccess =
-    resolveAdminShellAccess(fullProfile);
-  const { isAdmin, isAssistant, isAccountant, isLessonPlanHead } =
-    adminShellAccess;
-  // #267: trang quản trị mặc định đóng — non-admin chỉ thấy mục được liệt kê
-  // tường minh cho role của mình (Trợ lí: Học sinh + Thông báo).
-  const nonAdminVisibleHrefs = new Set<string>([
-    ...(isAssistant ? ASSISTANT_VISIBLE_HREFS : []),
-    ...(isAccountant ? getAccountantVisibleAdminHrefs(adminShellAccess) : []),
-    ...(isLessonPlanHead ? ["/admin/lesson-plans"] : []),
-  ]);
+  const { isAdmin } = resolveAdminShellAccess(fullProfile);
 
   const giftedLessonPlanEnabled = useGiftedLessonPlanEnabled();
 
@@ -285,9 +269,7 @@ export default function AdminSidebar() {
     ? []
     : isAdmin
       ? MENU_ITEMS
-      : MENU_ITEMS.filter(
-          (item) => !item.adminOnly && nonAdminVisibleHrefs.has(item.href),
-        );
+      : [];
   // Giáo án học sinh giỏi chỉ có trên IT.
   const menuItems = giftedLessonPlanEnabled === false
     ? roleMenuItems.filter((item) => !isGiftedLessonPlanRoute(item.href))

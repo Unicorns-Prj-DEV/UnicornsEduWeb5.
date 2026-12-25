@@ -87,7 +87,15 @@ describe('ClassCoverService', () => {
           id: 'class-1',
           OR: [
             { trainingManagerStaffId: 'staff-1' },
-            { teachers: { some: { teacherId: 'staff-1', status: 'active' } } },
+            // Phân công null coi như active; đã nghỉ dạy lớp (inactive) không khớp.
+            {
+              teachers: {
+                some: {
+                  teacherId: 'staff-1',
+                  OR: [{ status: null }, { status: 'active' }],
+                },
+              },
+            },
           ],
         },
         select: { id: true },

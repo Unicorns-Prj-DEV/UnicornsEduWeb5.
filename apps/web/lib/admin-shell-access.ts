@@ -1,6 +1,9 @@
 import { hasSaleCsHeadAccess } from "@/lib/sale-cs-head-access";
 import { Role, type UserInfoDto } from "@/dtos/Auth.dto";
 import type { FullProfileDto } from "@/dtos/profile.dto";
+import { isStaffSelfReadOnly } from "@/lib/staff-self-read-only";
+import { resolveStaffPathForAdminPath } from "@/lib/admin-shell-paths";
+import { resolveStaffShellRouteAccess } from "@/lib/staff-shell-access";
 
 export type AdminShellAccess = {
   isAdmin: boolean;
@@ -30,7 +33,17 @@ export type StudentAdminCapabilities = {
   canRequestDirectTopUp: boolean;
   canEditStudentClassTuition: boolean;
   canViewWalletHistory: boolean;
+  /**
+   * Buộc đăng xuất + quản trị thiết bị học sinh (`POST /auth/admin/students/:id/force-logout`,
+   * `/device/*`). Admin, Trưởng phòng Sale & CSKH, CSKH (backend giới hạn CSKH ở học sinh mình chăm sóc).
+   */
+  canManageStudentDevices: boolean;
   canDeleteStudent: boolean;
+  /**
+   * Bảng điểm học sinh (`GET /student/:id/gradebook`): Admin, Trưởng phòng Sale & CSKH
+   * (mọi học sinh) và CSKH ĐANG chăm sóc học sinh này. Kế toán thu không xem.
+   */
+  canViewStudentGradebook: boolean;
   /**
    * Tạo học sinh kèm tài khoản (`POST /users/student`) trên trang Học sinh.
    * 15/11: Trưởng phòng Sale & CSKH; 12/2026: thêm Admin và CSKH (khớp quyền backend).
@@ -43,114 +56,33 @@ export type StudentAdminCapabilities = {
   createStudentVariant: "customerCare" | "saleCsHead";
 };
 
+/**
+ * Ngữ cảnh một học sinh cụ thể (trang chi tiết). Có ngữ cảnh → quyền CSKH chỉ áp
+ * khi người xem ĐANG chăm sóc học sinh đó («Hợp quyền xem ≠ hợp quyền sửa»: CSKH
+ * kiêm Kế toán thu xem mọi học sinh nhưng chỉ sửa học sinh mình chăm sóc).
+ * Không truyền (trang danh sách) → giữ quyền theo role.
+ */
+export type StudentCapabilityContext = {
+  /** `StudentDetail.customerCare.staff.id`; `null`/`undefined` = chưa có CSKH. */
+  customerCareStaffId?: string | null;
+};
+
 export type UserAdminCapabilities = {
   canManageUsers: boolean;
   canDeleteUser: boolean;
   hideAdminRoleOptions: boolean;
 };
 
-export const ACCOUNTANT_INCOME_VISIBLE_HREFS = new Set([
-  "/admin/classes",
-  "/admin/students",
-]);
-
-export const ACCOUNTANT_EXPENSE_VISIBLE_HREFS = new Set([
-  "/admin/classes",
-  "/admin/staffs",
-  "/admin/costs",
-  "/admin/lesson-plans",
-]);
-
-/**
- * #267: trang quản trị mặc định đóng. Trợ lí (TP Sale & CSKH) chỉ còn Học sinh
- * (gồm ví học sinh) và Thông báo; mọi trang khác chỉ Admin.
- */
-export const ASSISTANT_VISIBLE_HREFS = new Set([
-  "/admin/students",
-  // #272: Trưởng phòng xem mọi lớp (không lương gia sư), sửa Học phí lớp.
-  "/admin/classes",
-  "/admin/notification",
-]);
-
-export const ACCOUNTANT_VISIBLE_HREFS = new Set([
-  ...ACCOUNTANT_INCOME_VISIBLE_HREFS,
-  ...ACCOUNTANT_EXPENSE_VISIBLE_HREFS,
-]);
-
-export function getAccountantVisibleAdminHrefs(
-  access: Pick<AdminShellAccess, "isAccountantIncome" | "isAccountantExpense">,
-): Set<string> {
-  const hrefs = new Set<string>();
-
-  if (access.isAccountantIncome) {
-    ACCOUNTANT_INCOME_VISIBLE_HREFS.forEach((href) => hrefs.add(href));
-  }
-
-  if (access.isAccountantExpense) {
-    ACCOUNTANT_EXPENSE_VISIBLE_HREFS.forEach((href) => hrefs.add(href));
-  }
-
-  return hrefs;
-}
-
-const ASSISTANT_ALLOWED_ROUTE_PATTERNS = [
-  /^\/admin\/students(?:\/[^/]+)?$/,
-  /^\/admin\/classes(?:\/[^/]+)?$/,
-  /^\/admin\/notification$/,
-] as const;
-
-const ACCOUNTANT_INCOME_ALLOWED_ROUTE_PATTERNS = [
-  /^\/admin\/classes(?:\/[^/]+)?$/,
-  /^\/admin\/students(?:\/[^/]+)?$/,
-  // #270: Kế toán thu không xem khoản chi nhân sự → bỏ trang trợ cấp kế toán.
-] as const;
-
-const ACCOUNTANT_EXPENSE_ALLOWED_ROUTE_PATTERNS = [
-  /^\/admin\/classes(?:\/[^/]+)?$/,
-  /^\/admin\/staffs(?:\/[^/]+)?$/,
-  /^\/admin\/costs$/,
-  /^\/admin\/lesson-plans$/,
-  /^\/admin\/lesson-plans\/tasks\/[^/]+$/,
-  /^\/admin\/accountant_detail$/,
-  /^\/admin\/assistant_detail$/,
-  /^\/admin\/communication_detail$/,
-  /^\/admin\/technical_detail$/,
-  /^\/admin\/training_detail$/,
-  /^\/admin\/training_head_detail$/,
-  /^\/admin\/sale_detail$/,
-  /^\/admin\/customer_care_detail\/[^/]+$/,
-  /^\/admin\/lesson_plan_detail\/[^/]+$/,
-] as const;
-
-const ACCOUNTANT_ALLOWED_ROUTE_PATTERNS = [
-  ...ACCOUNTANT_INCOME_ALLOWED_ROUTE_PATTERNS,
-  ...ACCOUNTANT_EXPENSE_ALLOWED_ROUTE_PATTERNS,
-] as const;
-
-export const LESSON_MANAGEMENT_ROUTE_PREFIXES = [
-  "/admin/lesson-plans",
-  "/admin/lesson-manage-details",
-  "/admin/lessons",
-] as const;
-
-export const STRICT_ADMIN_ROUTE_PREFIXES = [
-  "/admin/wallet-direct-topup-requests",
-  "/admin/surveys",
-  "/admin/survey-deadline-extensions",
-  "/admin/lesson-task-progress-reports",
-  // #269: Dashboard (kể cả /admin/dashboard/statistics), Báo cáo tháng,
-  // Thống kê học sinh chỉ Admin.
-  "/admin/dashboard",
-  "/admin/monthly-report",
-  "/admin/student-statistics",
-] as const;
-
 export function resolveAdminShellAccess(
   profile?: FullProfileDto | UserInfoDto | null,
 ): AdminShellAccess {
-  const staffRoles = Array.isArray((profile as UserInfoDto | undefined)?.staffRoles)
-    ? (profile as UserInfoDto).staffRoles ?? []
-    : (profile as FullProfileDto | undefined)?.staffInfo?.roles ?? [];
+  // Nhân sự ngừng hoạt động mất mọi quyền theo role (full profile vẫn còn
+  // `staffInfo.roles` nên phải tự bỏ).
+  const staffRoles = isStaffSelfReadOnly(profile)
+    ? []
+    : Array.isArray((profile as UserInfoDto | undefined)?.staffRoles)
+      ? (profile as UserInfoDto).staffRoles ?? []
+      : (profile as FullProfileDto | undefined)?.staffInfo?.roles ?? [];
   const effectiveRoleTypes =
     (profile as UserInfoDto | undefined)?.effectiveRoleTypes ?? [];
   const hasStaffProfile =
@@ -193,64 +125,33 @@ export function resolveAdminShellAccess(
   };
 }
 
-export function isAssistantAllowedAdminRoute(pathname: string): boolean {
-  return ASSISTANT_ALLOWED_ROUTE_PATTERNS.some((pattern) =>
-    pattern.test(pathname),
-  );
-}
-
-export function isAccountantAllowedAdminRoute(pathname: string): boolean {
-  return ACCOUNTANT_ALLOWED_ROUTE_PATTERNS.some((pattern) =>
-    pattern.test(pathname),
-  );
-}
-
-export function isAccountantIncomeAllowedAdminRoute(pathname: string): boolean {
-  return ACCOUNTANT_INCOME_ALLOWED_ROUTE_PATTERNS.some((pattern) =>
-    pattern.test(pathname),
-  );
-}
-
-export function isAccountantExpenseAllowedAdminRoute(pathname: string): boolean {
-  return ACCOUNTANT_EXPENSE_ALLOWED_ROUTE_PATTERNS.some((pattern) =>
-    pattern.test(pathname),
-  );
-}
-
-export function isLessonManagementRoute(pathname: string): boolean {
-  return LESSON_MANAGEMENT_ROUTE_PREFIXES.some((prefix) =>
-    pathname.startsWith(prefix),
-  );
-}
-
-export function isStrictAdminRoute(pathname: string): boolean {
-  // `/admin` render lại trang dashboard (#269: chỉ Admin).
-  if (pathname === "/admin" || pathname === "/admin/") {
-    return true;
-  }
-
-  return STRICT_ADMIN_ROUTE_PREFIXES.some((prefix) =>
-    pathname.startsWith(prefix),
-  );
-}
-
-export function canAccessAdminShellRoute(
-  access: AdminShellAccess,
+/**
+ * 25/12/2026 (mục 28): Trang quản trị `/admin/*` chỉ dành cho Admin (roleType
+ * `admin`, tier `full`, hoặc role staff `admin`). Mọi người khác mở URL admin
+ * được chuyển sang trang tương ứng trên Trang nhân sự (`/staff/*`, giữ query
+ * string); không có trang tương ứng hoặc không đủ quyền → điểm vào của Trang
+ * nhân sự (`/staff`, trang Cá nhân với nhân sự ngừng hoạt động, hoàn thiện hồ
+ * sơ…), người không phải nhân sự → `/`.
+ *
+ * Trả `null` khi được ở lại `/admin/*`.
+ */
+export function resolveAdminRouteRedirectHref(
+  profile: FullProfileDto | UserInfoDto | null | undefined,
   pathname: string,
-): boolean {
-  if (isStrictAdminRoute(pathname)) {
-    return access.isAdmin;
+  search = "",
+): string | null {
+  if (resolveAdminShellAccess(profile).isAdmin) {
+    return null;
   }
 
-  return (
-    access.isAdmin ||
-    (access.isAssistant && isAssistantAllowedAdminRoute(pathname)) ||
-    (access.isAccountantIncome &&
-      isAccountantIncomeAllowedAdminRoute(pathname)) ||
-    (access.isAccountantExpense &&
-      isAccountantExpenseAllowedAdminRoute(pathname)) ||
-    (access.isLessonPlanHead && isLessonManagementRoute(pathname))
-  );
+  const staffPath = resolveStaffPathForAdminPath(pathname);
+  const staffAccess = resolveStaffShellRouteAccess(profile, staffPath);
+  if (staffAccess.isAllowed) {
+    // Trang không có bản nhân sự → `/staff` (bỏ query của trang admin).
+    return staffPath === "/staff" ? staffPath : `${staffPath}${search}`;
+  }
+
+  return staffAccess.redirectHref ?? "/staff";
 }
 
 export function canManageAdminExtraAllowance(access: AdminShellAccess): boolean {
@@ -261,16 +162,24 @@ export function canManageAdminExtraAllowance(access: AdminShellAccess): boolean 
 export function resolveStudentAdminCapabilities(
   profile?: FullProfileDto | UserInfoDto | null,
   routeBase: string = "/admin",
+  student?: StudentCapabilityContext,
 ): StudentAdminCapabilities {
   const access = resolveAdminShellAccess(profile);
   const isStaffRoute = routeBase === "/staff";
-  const isCustomerCareStaff = isStaffRoute && access.isCustomerCare;
+  const isCustomerCareRole = isStaffRoute && access.isCustomerCare;
+  const ownStaffId = (profile as FullProfileDto | undefined)?.staffInfo?.id ?? null;
+  // Có ngữ cảnh học sinh: CSKH chỉ có quyền CSKH trên học sinh mình đang chăm sóc.
+  const isCurrentCarer =
+    student === undefined ||
+    (Boolean(ownStaffId) && ownStaffId === student.customerCareStaffId);
+  const isCustomerCareStaff = isCustomerCareRole && isCurrentCarer;
   const canManageStudent = access.isAdmin || access.isAssistant;
   const canEditStudentProfile = canManageStudent || isCustomerCareStaff;
 
   return {
+    // Staff kiêm Admin (StaffRole.admin) không bị coi là view CSKH dù có role customer_care.
     isCustomerCareReadOnlyView:
-      isStaffRoute && !access.isAssistant && access.isCustomerCare,
+      !access.isAdmin && !access.isAssistant && isCustomerCareStaff,
     canManageStudent,
     canEditStudentProfile,
     canEditStudentExamsAchievementsAndGallery: canEditStudentProfile,
@@ -285,11 +194,35 @@ export function resolveStudentAdminCapabilities(
     canEditStudentClassTuition:
       access.isAdmin || access.isAssistant || access.isAccountantIncome,
     // Quyết định 13/11: Kế toán thu xem lịch sử ví để đối soát (chỉ xem).
-    canViewWalletHistory: canManageStudent || access.isAccountantIncome,
+    // CSKH xem lịch sử ví học sinh mình chăm sóc (backend chặn học sinh khác bằng 404).
+    canViewWalletHistory:
+      canManageStudent || access.isAccountantIncome || isCustomerCareStaff,
+    canManageStudentDevices: canManageStudent || isCustomerCareStaff,
     canDeleteStudent: access.isAdmin || access.isAssistant,
-    canCreateStudent: canManageStudent || isCustomerCareStaff,
+    canViewStudentGradebook: canManageStudent || isCustomerCareStaff,
+    canCreateStudent: canManageStudent || isCustomerCareRole,
     createStudentVariant: canManageStudent ? "saleCsHead" : "customerCare",
   };
+}
+
+/**
+ * Màn chi tiết CSKH — tab Học sinh / Thanh toán (`/customer-care/staff/:staffId/students|summary|topup-history`).
+ * Khớp `resolveAccessibleStaffId` backend: Admin (kể cả staff kiêm Admin), Trưởng phòng Sale & CSKH
+ * xem mọi CSKH; CSKH chỉ xem chính mình. Kế toán chi chỉ được tab Hoa hồng (#270:
+ * hoa hồng là khoản chi nhân sự) nên các query học sinh / nạp ví phải tắt để khỏi dính 403.
+ * Chốt 24/12/2026: Kế toán thu đối soát theo học sinh/ví, không xem màn CSKH của nhân sự.
+ */
+export function canViewCustomerCareStudentData(
+  profile: FullProfileDto | UserInfoDto | null | undefined,
+  staffId: string,
+): boolean {
+  const access = resolveAdminShellAccess(profile);
+  if (access.isAdmin || access.isAssistant) {
+    return true;
+  }
+
+  const ownStaffId = (profile as FullProfileDto | undefined)?.staffInfo?.id;
+  return access.isCustomerCare && Boolean(ownStaffId) && ownStaffId === staffId;
 }
 
 export function resolveUserAdminCapabilities(
@@ -306,65 +239,4 @@ export function resolveUserAdminCapabilities(
     hideAdminRoleOptions:
       isStaffRoute && access.isAssistant && !access.isAdmin,
   };
-}
-
-export function resolveAdminShellFallbackHref(
-  access: AdminShellAccess,
-  pathname: string,
-): string {
-  if (pathname.startsWith("/admin/wallet-direct-topup-requests") && access.isAssistant) {
-    return "/admin/students";
-  }
-
-  if (access.isAdmin) {
-    return "/admin/dashboard";
-  }
-
-  // #269: Trợ lí không còn vào dashboard admin → đáp về trang Học sinh.
-  if (access.isAssistant) {
-    return "/admin/students";
-  }
-
-  if (access.isAccountantIncome) {
-    return "/admin/classes";
-  }
-
-  if (access.isAccountantExpense) {
-    return "/admin/classes";
-  }
-
-  if (access.isLessonPlanHead) {
-    return "/admin/lesson-plans";
-  }
-
-  return "/";
-}
-
-export function getAdminShellEntryHref(
-  profile?: FullProfileDto | UserInfoDto | null,
-): string | null {
-  const access = resolveAdminShellAccess(profile);
-
-  if (access.isAdmin) {
-    return "/admin/dashboard";
-  }
-
-  // #269: dashboard admin chỉ Admin.
-  if (access.isAssistant) {
-    return "/admin/students";
-  }
-
-  if (access.isAccountantIncome) {
-    return "/admin/classes";
-  }
-
-  if (access.isAccountantExpense) {
-    return "/admin/classes";
-  }
-
-  if (access.isLessonPlanHead) {
-    return "/admin/lesson-plans";
-  }
-
-  return null;
 }

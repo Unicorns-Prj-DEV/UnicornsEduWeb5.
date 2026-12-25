@@ -1233,6 +1233,176 @@ describe('AttemptService', () => {
     });
   });
 
+  describe('getStudentGradebook (Bảng điểm học sinh)', () => {
+    const at = (minute: number) =>
+      new Date(`2026-09-05T20:${String(minute).padStart(2, '0')}:00Z`);
+    const graded = (over: Record<string, unknown>) =>
+      makeAttempt({
+        status: AttemptStatus.submitted,
+        autoGradedScore: 50,
+        autoGradedMax: 50,
+        hasUngradedEssay: false,
+        answers: [
+          {
+            type: QuestionType.single_choice,
+            pointsPossible: 50,
+            pointsAwarded: 50,
+          },
+          { type: QuestionType.essay, pointsPossible: 50, pointsAwarded: 30 },
+        ],
+        ...over,
+      });
+    const item = (over: Record<string, unknown>) => ({
+      id: 'cci-1',
+      classId: 'cls-1',
+      sortOrder: 0,
+      openAt: null,
+      closeAt: null,
+      class: { name: '12A3' },
+      lesson: { title: 'Đề A' },
+      ...over,
+    });
+
+    beforeEach(() => {
+      prisma.studentInfo = {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 'stu-1', fullName: 'Học sinh A' }),
+      };
+      prisma.classContentItem.findMany = jest.fn().mockResolvedValue([]);
+    });
+
+    it('học sinh không tồn tại → 404', async () => {
+      prisma.studentInfo.findUnique.mockResolvedValue(null);
+      await expect(service.getStudentGradebook('nope')).rejects.toMatchObject({
+        status: 404,
+      });
+    });
+
+    it('lấy lần giao của lớp đang học + lần giao đã làm; bỏ lần giao đã gỡ, tiết lưu trữ', async () => {
+      prisma.studentClass.findMany.mockResolvedValue([
+        { classId: 'cls-1', status: 'active' },
+        { classId: 'cls-old', status: 'inactive' },
+      ]);
+      prisma.attempt.findMany.mockResolvedValue([
+        graded({ id: 'a1', assignmentId: 'cci-old', startedAt: at(0) }),
+      ]);
+
+      await service.getStudentGradebook('stu-1');
+
+      const where = prisma.classContentItem.findMany.mock.calls[0][0].where;
+      expect(where.removedAt).toBeNull();
+      expect(where.lesson).toEqual({
+        is: { kind: 'practice', archivedAt: null },
+      });
+      expect(where.OR).toEqual([
+        { classId: { in: ['cls-1'] }, hiddenAt: null },
+        { id: { in: ['cci-old'] } },
+      ]);
+    });
+
+    it('điểm = lượt đã chấm xong gần nhất; lượt mới còn tự luận chưa chấm → chờ chấm', async () => {
+      prisma.studentClass.findMany.mockResolvedValue([
+        { classId: 'cls-1', status: 'active' },
+      ]);
+      prisma.attempt.findMany.mockResolvedValue([
+        graded({
+          id: 'a1',
+          assignmentId: 'cci-1',
+          startedAt: at(0),
+          submittedAt: at(5),
+        }),
+        graded({
+          id: 'a2',
+          assignmentId: 'cci-1',
+          startedAt: at(10),
+          submittedAt: at(15),
+          hasUngradedEssay: true,
+          autoGradedScore: 0,
+        }),
+      ]);
+      prisma.classContentItem.findMany.mockResolvedValue([item({})]);
+
+      const result = await service.getStudentGradebook('stu-1');
+
+      expect(result).toMatchObject({
+        studentId: 'stu-1',
+        studentName: 'Học sinh A',
+      });
+      expect(result.rows).toHaveLength(1);
+      expect(result.rows[0]).toMatchObject({
+        assignmentId: 'cci-1',
+        title: 'Đề A',
+        className: '12A3',
+        inClass: true,
+        score: 80,
+        scoreMax: 100,
+        scoredAt: at(5),
+        attemptCount: 2,
+        status: 'pending_essay',
+      });
+    });
+
+    it('chưa làm → not_started, không điểm; đang làm → in_progress', async () => {
+      prisma.studentClass.findMany.mockResolvedValue([
+        { classId: 'cls-1', status: 'active' },
+      ]);
+      prisma.attempt.findMany.mockResolvedValue([
+        makeAttempt({
+          id: 'a1',
+          assignmentId: 'cci-2',
+          status: AttemptStatus.in_progress,
+        }),
+      ]);
+      prisma.classContentItem.findMany.mockResolvedValue([
+        item({ id: 'cci-1', sortOrder: 0 }),
+        item({ id: 'cci-2', sortOrder: 1, lesson: { title: 'Đề B' } }),
+      ]);
+
+      const { rows } = await service.getStudentGradebook('stu-1');
+
+      expect(rows.map((r) => [r.assignmentId, r.status, r.score])).toEqual([
+        ['cci-1', 'not_started', null],
+        ['cci-2', 'in_progress', null],
+      ]);
+      expect(rows[1].attemptCount).toBe(0);
+    });
+
+    it('lớp đang học trước, lớp đã rời sau (inClass=false); trong lớp theo thứ tự nội dung', async () => {
+      prisma.studentClass.findMany.mockResolvedValue([
+        { classId: 'cls-b', status: 'active' },
+        { classId: 'cls-a', status: 'inactive' },
+      ]);
+      prisma.attempt.findMany.mockResolvedValue([
+        graded({ id: 'a1', assignmentId: 'old-1', startedAt: at(0) }),
+      ]);
+      prisma.classContentItem.findMany.mockResolvedValue([
+        item({ id: 'old-1', classId: 'cls-a', class: { name: 'A cũ' } }),
+        item({
+          id: 'b-2',
+          classId: 'cls-b',
+          sortOrder: 2,
+          class: { name: 'B mới' },
+        }),
+        item({
+          id: 'b-1',
+          classId: 'cls-b',
+          sortOrder: 1,
+          class: { name: 'B mới' },
+        }),
+      ]);
+
+      const { rows } = await service.getStudentGradebook('stu-1');
+
+      expect(rows.map((r) => [r.assignmentId, r.inClass])).toEqual([
+        ['b-1', true],
+        ['b-2', true],
+        ['old-1', false],
+      ]);
+      expect(rows[2]).toMatchObject({ status: 'graded', score: 80 });
+    });
+  });
+
   describe('xem bài làm phía dạy', () => {
     const at = (minute: number) =>
       new Date(`2026-09-05T20:${String(minute).padStart(2, '0')}:00Z`);

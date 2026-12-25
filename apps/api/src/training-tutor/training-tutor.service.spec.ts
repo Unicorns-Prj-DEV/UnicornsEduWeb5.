@@ -43,7 +43,11 @@ import {
 } from '../../generated/enums';
 import { uploadStorageObject } from 'src/storage/supabase-storage';
 import type { Prisma } from '../../generated/client';
-import { TrainingTutorService } from './training-tutor.service';
+import {
+  canTrainingViewerEditAchievements,
+  TRAINING_ACHIEVEMENT_PROTECTED_MESSAGE,
+  TrainingTutorService,
+} from './training-tutor.service';
 
 type StaffFindManyArgs = {
   where: Prisma.StaffInfoWhereInput;
@@ -225,6 +229,13 @@ describe('TrainingTutorService', () => {
         service.assertTrainingViewer(trainingViewer),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
+
+    it('staff mang role admin (không kiêm Ban Đào Tạo) được xem như Admin', async () => {
+      mockViewer([StaffRole.admin]);
+      await expect(
+        service.assertTrainingViewer(trainingViewer),
+      ).resolves.toBeUndefined();
+    });
   });
 
   describe('listTutors', () => {
@@ -246,6 +257,7 @@ describe('TrainingTutorService', () => {
           university: 'ĐH A',
           highSchool: 'THPT B',
           achievementCount: 2,
+          canEditAchievements: true,
           currentClasses: [],
         },
       ]);
@@ -416,6 +428,16 @@ describe('TrainingTutorService', () => {
         service.listTutors(trainingViewer, { scope: 'all' }),
       ).rejects.toBeInstanceOf(ForbiddenException);
       expect(mockPrisma.staffInfo.findMany).not.toHaveBeenCalled();
+    });
+
+    it('scope=all: staff mang role admin kiêm Đào tạo thường vẫn được xem (Admin đầy đủ)', async () => {
+      mockViewer([StaffRole.admin, StaffRole.training]);
+      mockPrisma.staffInfo.count.mockResolvedValue(0);
+      mockPrisma.staffInfo.findMany.mockResolvedValue([]);
+
+      await expect(
+        service.listTutors(trainingViewer, { scope: 'all' }),
+      ).resolves.toEqual(expect.objectContaining({ data: [] }));
     });
 
     it('Trưởng ban mặc định vẫn chỉ thấy gia sư', async () => {
@@ -633,9 +655,19 @@ describe('TrainingTutorService', () => {
   describe('resolveAchievementEditor', () => {
     const viewer = { ...trainingViewer, email: 'bdt@example.com' };
 
+    function editTarget(
+      roles: StaffRole[],
+      roleType: UserRole = UserRole.staff,
+      id = 'UNISTAFF-0000000001',
+    ) {
+      return { id, roles, user: { roleType } };
+    }
+
     it('Ban Đào Tạo thường sửa được gia sư → editor other', async () => {
       mockViewer([StaffRole.training]);
-      mockPrisma.staffInfo.findFirst.mockResolvedValueOnce({ id: 'x' });
+      mockPrisma.staffInfo.findFirst.mockResolvedValueOnce(
+        editTarget([StaffRole.teacher]),
+      );
       mockAchievements.resolveOtherStaffAchievementEditor.mockResolvedValue({
         kind: 'other',
         actor: { userId: 'user-1' },
@@ -669,9 +701,15 @@ describe('TrainingTutorService', () => {
       ).not.toHaveBeenCalled();
     });
 
-    it('Trưởng ban sửa được nhân sự ba nhóm', async () => {
+    it('Trưởng ban sửa được cấp dưới ba nhóm', async () => {
       mockViewer([StaffRole.training_head]);
-      mockPrisma.staffInfo.findFirst.mockResolvedValueOnce({ id: 'x' });
+      mockPrisma.staffInfo.findFirst.mockResolvedValueOnce(
+        editTarget(
+          [StaffRole.lesson_plan],
+          UserRole.staff,
+          'UNISTAFF-0000000002',
+        ),
+      );
 
       await service.resolveAchievementEditor(viewer, 'UNISTAFF-0000000002');
 
@@ -696,6 +734,191 @@ describe('TrainingTutorService', () => {
       await expect(
         service.resolveAchievementEditor(viewer, 'UNISTAFF-0000000001'),
       ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    describe('phạm vi sửa thành tích theo role (mục 17 — 24/12/2026)', () => {
+      const protectedTargets: Array<[string, StaffRole[], UserRole]> = [
+        ['tài khoản Admin', [StaffRole.teacher], UserRole.admin],
+        ['role admin', [StaffRole.teacher, StaffRole.admin], UserRole.staff],
+        [
+          'Trưởng ban Đào tạo',
+          [StaffRole.teacher, StaffRole.training_head],
+          UserRole.staff,
+        ],
+        [
+          'Trưởng ban Chuyên môn',
+          [StaffRole.teacher, StaffRole.lesson_plan_head],
+          UserRole.staff,
+        ],
+        [
+          'Trưởng phòng Sale & CSKH',
+          [StaffRole.teacher, StaffRole.sale_customer_care_head],
+          UserRole.staff,
+        ],
+      ];
+
+      it.each(protectedTargets)(
+        'Ban Đào Tạo thường sửa thành tích gia sư là %s → 403',
+        async (_label, roles, roleType) => {
+          mockViewer([StaffRole.training], StaffStatus.active, 'UNISTAFF-BDT');
+          mockPrisma.staffInfo.findFirst.mockResolvedValueOnce(
+            editTarget(roles, roleType),
+          );
+          await expect(
+            service.resolveAchievementEditor(viewer, 'UNISTAFF-0000000001'),
+          ).rejects.toThrow(TRAINING_ACHIEVEMENT_PROTECTED_MESSAGE);
+          expect(
+            mockAchievements.resolveOtherStaffAchievementEditor,
+          ).not.toHaveBeenCalled();
+        },
+      );
+
+      it.each(protectedTargets)(
+        'Trưởng ban Đào tạo sửa thành tích của %s → 403',
+        async (_label, roles, roleType) => {
+          mockViewer([StaffRole.training_head]);
+          mockPrisma.staffInfo.findFirst.mockResolvedValueOnce(
+            editTarget(roles, roleType),
+          );
+          await expect(
+            service.resolveAchievementEditor(viewer, 'UNISTAFF-0000000001'),
+          ).rejects.toBeInstanceOf(ForbiddenException);
+          expect(
+            mockAchievements.resolveOtherStaffAchievementEditor,
+          ).not.toHaveBeenCalled();
+        },
+      );
+
+      it('Trưởng ban kiêm Đào tạo thường sửa gia sư thường → được (luật TB)', async () => {
+        mockViewer([StaffRole.training_head, StaffRole.training]);
+        mockPrisma.staffInfo.findFirst.mockResolvedValueOnce(
+          editTarget([StaffRole.teacher, StaffRole.accountant_income]),
+        );
+        mockAchievements.resolveOtherStaffAchievementEditor.mockResolvedValue({
+          kind: 'other',
+        });
+        await expect(
+          service.resolveAchievementEditor(viewer, 'UNISTAFF-0000000001'),
+        ).resolves.toEqual({ kind: 'other' });
+      });
+
+      it('Ban Đào Tạo thường sửa gia sư kiêm role vận hành → được', async () => {
+        mockViewer([StaffRole.training], StaffStatus.active, 'UNISTAFF-BDT');
+        mockPrisma.staffInfo.findFirst.mockResolvedValueOnce(
+          editTarget([StaffRole.teacher, StaffRole.accountant_expense]),
+        );
+        mockAchievements.resolveOtherStaffAchievementEditor.mockResolvedValue({
+          kind: 'other',
+        });
+        await expect(
+          service.resolveAchievementEditor(viewer, 'UNISTAFF-0000000001'),
+        ).resolves.toEqual({ kind: 'other' });
+      });
+
+      it('Admin (role_type admin) sửa thành tích người mang role trưởng → được', async () => {
+        mockPrisma.staffInfo.findFirst.mockResolvedValueOnce(
+          editTarget([StaffRole.teacher, StaffRole.training_head]),
+        );
+        mockAchievements.resolveOtherStaffAchievementEditor.mockResolvedValue({
+          kind: 'other',
+        });
+        await expect(
+          service.resolveAchievementEditor(
+            { id: 'admin', email: 'a@example.com', roleType: UserRole.admin },
+            'UNISTAFF-0000000001',
+          ),
+        ).resolves.toEqual({ kind: 'other' });
+      });
+
+      it('Trưởng ban sửa thành tích chính mình → chuyển cho luật hồ sơ cá nhân (403 ở AchievementService)', async () => {
+        mockViewer(
+          [StaffRole.training_head, StaffRole.teacher],
+          StaffStatus.active,
+          'UNISTAFF-0000000001',
+        );
+        mockPrisma.staffInfo.findFirst.mockResolvedValueOnce(
+          editTarget([StaffRole.teacher, StaffRole.training_head]),
+        );
+        mockAchievements.resolveOtherStaffAchievementEditor.mockRejectedValue(
+          new ForbiddenException(
+            'Thành tích của chính mình sửa ở trang hồ sơ cá nhân.',
+          ),
+        );
+        await expect(
+          service.resolveAchievementEditor(viewer, 'UNISTAFF-0000000001'),
+        ).rejects.toThrow(
+          'Thành tích của chính mình sửa ở trang hồ sơ cá nhân.',
+        );
+      });
+    });
+  });
+
+  describe('canTrainingViewerEditAchievements (cờ UI — mục 17)', () => {
+    const row = (
+      roles: StaffRole[],
+      roleType: UserRole = UserRole.staff,
+      id = 'UNISTAFF-T',
+    ) => ({ id, roles, user: { roleType } });
+    const plain = {
+      isAdmin: false,
+      headStaffId: null,
+      viewerStaffId: 'UNISTAFF-BDT',
+    };
+    const head = {
+      isAdmin: false,
+      headStaffId: 'UNISTAFF-HEAD',
+      viewerStaffId: 'UNISTAFF-HEAD',
+    };
+    const admin = { isAdmin: true, headStaffId: null, viewerStaffId: null };
+
+    it.each([
+      ['Admin → gia sư', admin, row([StaffRole.teacher]), true],
+      [
+        'Admin → người mang role trưởng',
+        admin,
+        row([StaffRole.lesson_plan_head]),
+        true,
+      ],
+      [
+        'staff Admin → chính mình',
+        { isAdmin: true, headStaffId: null, viewerStaffId: 'UNISTAFF-T' },
+        row([StaffRole.teacher]),
+        false,
+      ],
+      ['Đào tạo thường → gia sư', plain, row([StaffRole.teacher]), true],
+      [
+        'Đào tạo thường → gia sư kiêm TB',
+        plain,
+        row([StaffRole.teacher, StaffRole.training_head]),
+        false,
+      ],
+      [
+        'Đào tạo thường → tài khoản Admin',
+        plain,
+        row([StaffRole.teacher], UserRole.admin),
+        false,
+      ],
+      [
+        'Đào tạo thường → chính mình',
+        plain,
+        row([StaffRole.teacher], UserRole.staff, 'UNISTAFF-BDT'),
+        false,
+      ],
+      ['TB → cấp dưới', head, row([StaffRole.training]), true],
+      [
+        'TB → TBCM',
+        head,
+        row([StaffRole.lesson_plan, StaffRole.lesson_plan_head]),
+        false,
+      ],
+      [
+        'TB → chính mình',
+        head,
+        row([StaffRole.training_head], UserRole.staff, 'UNISTAFF-HEAD'),
+        false,
+      ],
+    ])('%s → %s', (_label, context, target, expected) => {
+      expect(canTrainingViewerEditAchievements(context, target)).toBe(expected);
     });
   });
 

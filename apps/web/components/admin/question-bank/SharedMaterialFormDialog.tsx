@@ -26,10 +26,12 @@ import { useAppConfig } from "@/lib/hooks/useAppConfig";
 import { invalidateQuestionScopedQueries } from "@/lib/query-invalidation";
 import { getMutationErrorMessage } from "@/lib/mutation-feedback";
 import { DeleteQuestionSetButton } from "./DeleteQuestionSetButton";
+import LockedSetHeader from "./LockedSetHeader";
 import SetQuestionList from "./SetQuestionList";
 import { formatLessonUsage } from "./lesson-usage";
 import { questionExcerpt } from "@/lib/question-excerpt";
 import { useCourseModules } from "@/lib/hooks/useCourseModules";
+import { useSharedMaterials } from "@/lib/hooks/useSharedMaterials";
 import type { AudioRef } from "@/dtos/audio-asset.dto";
 import {
   SHARED_MATERIAL_TITLE_MAX,
@@ -84,6 +86,15 @@ export default function SharedMaterialFormDialog({
   const [form, setForm] = useState(initial);
   const [gapQuestionId, setGapQuestionId] = useState("");
   const contentEditorRef = useRef<MathRichTextEditorHandle>(null);
+  // Bản mới nhất của bộ trong list (cờ quyền đổi khi câu vào / ra bộ); chưa có → bản đang giữ.
+  const { data: materials } = useSharedMaterials(courseId);
+  const current = saved
+    ? (materials?.find((m) => m.id === saved.id) ?? saved)
+    : null;
+  // Luật Bộ câu hỏi (BE tính `viewerCanModify`): bộ có câu của người khác → gia sư /
+  // Trưởng ban Đào tạo chỉ xem phần đầu bộ, không đổi thứ tự / xoá bộ; vẫn thêm câu và
+  // chuyển câu của mình vào / ra bộ. Bộ chưa lưu → soạn tự do.
+  const canModifySet = current?.viewerCanModify ?? true;
 
   // Câu của bộ theo thứ tự bộ — danh sách câu + nối vị trí trống.
   const attachedFilter = { courseId, sharedMaterialId: saved?.id };
@@ -172,7 +183,11 @@ export default function SharedMaterialFormDialog({
             id="shared-material-form-title"
             className="text-lg font-bold text-text-primary"
           >
-            {saved ? "Sửa bộ câu hỏi" : "Thêm bộ câu hỏi"}
+            {saved
+              ? canModifySet
+                ? "Sửa bộ câu hỏi"
+                : "Bộ câu hỏi"
+              : "Thêm bộ câu hỏi"}
           </h2>
         </div>
         {/* Form rỗng, các ô/nút gắn qua thuộc tính `form`: thân dialog chứa
@@ -181,127 +196,139 @@ export default function SharedMaterialFormDialog({
         <form id={formId} onSubmit={handleSubmit} className="hidden" />
         <div className="flex min-h-0 flex-1 flex-col">
           <ResponsiveDialogBody className="space-y-4">
-            <label className="block">
-              <span className="mb-1 block text-xs font-medium text-text-muted">
-                Tên (chỉ người soạn thấy)
-              </span>
-              <input
-                form={formId}
-                value={form.title}
-                maxLength={SHARED_MATERIAL_TITLE_MAX}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, title: e.target.value }))
+            {canModifySet ? (
+              <>
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-text-muted">
+                    Tên (chỉ người soạn thấy)
+                  </span>
+                  <input
+                    form={formId}
+                    value={form.title}
+                    maxLength={SHARED_MATERIAL_TITLE_MAX}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, title: e.target.value }))
+                    }
+                    placeholder="Vd: Bài đọc お花見"
+                    className="min-h-11 w-full rounded-md border border-border-default bg-bg-surface px-3 py-2 text-base text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:text-sm"
+                  />
+                </label>
+                <div>
+                  <span className="mb-1 block text-xs font-medium text-text-muted">
+                    Chuyên đề
+                  </span>
+                  <UpgradedSelect
+                    value={form.moduleId}
+                    onValueChange={(moduleId) =>
+                      setForm((prev) => ({ ...prev, moduleId }))
+                    }
+                    options={modules.map((m) => ({ value: m.id, label: m.title }))}
+                    placeholder="Chọn chuyên đề"
+                    ariaLabel="Chuyên đề của bộ"
+                  />
+                  {saved && form.moduleId !== saved.moduleId ? (
+                    <p className="mt-1 text-xs text-warning">
+                      Mọi câu trong bộ chuyển sang chuyên đề mới.
+                    </p>
+                  ) : null}
+                </div>
+                <div>
+                  <span className="mb-1 block text-xs font-medium text-text-muted">
+                    Phần đầu bộ (đoạn văn, ảnh) — cần ít nhất văn bản, ảnh hoặc
+                    audio
+                  </span>
+                  <MathRichTextEditor
+                    handleRef={contentEditorRef}
+                    value={form.content}
+                    onChange={(next) =>
+                      setForm((prev) => ({ ...prev, content: next }))
+                    }
+                    ariaLabel="Phần đầu bộ"
+                    onUploadImage={uploadImage}
+                    placeholder="Dán đoạn văn hoặc chèn ảnh..."
+                    minHeight="min-h-[200px]"
+                  />
+                </div>
+                {audioEnabled ? (
+                  <AudioUploadField
+                    courseId={courseId}
+                    value={form.audio}
+                    onChange={(audio) => setForm((prev) => ({ ...prev, audio }))}
+                    label="Audio của bộ (bài nghe cho cả bộ)"
+                  />
+                ) : null}
+                <div className="space-y-2 rounded-lg border border-border-default p-3">
+                  <span className="block text-xs font-medium text-text-muted">
+                    Vị trí trống (đoạn văn điền số câu)
+                  </span>
+                  {saved && attached.length > 0 ? (
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <div className="min-w-0 flex-1">
+                        <UpgradedSelect
+                          searchable
+                          value={gapQuestionId}
+                          onValueChange={setGapQuestionId}
+                          options={attached.map((q) => ({
+                            value: q.id,
+                            label: questionExcerpt(q.content),
+                          }))}
+                          placeholder="Chọn câu nối tới vị trí trống"
+                          ariaLabel="Câu nối tới vị trí trống"
+                          noResultsLabel="Không tìm thấy câu."
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!gapQuestionId}
+                        onClick={() => {
+                          contentEditorRef.current?.insertTextAtCursor(
+                            materialGapMarker(gapQuestionId),
+                          );
+                          setGapQuestionId("");
+                        }}
+                        className="inline-flex min-h-11 items-center justify-center rounded-md border border-border-default px-3 text-sm text-primary hover:border-primary/50 disabled:opacity-50 sm:min-h-10"
+                      >
+                        Chèn vị trí trống
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-text-muted">
+                      Thêm câu vào bộ trước rồi chèn vị trí trống.
+                    </p>
+                  )}
+                  <p className="text-xs text-text-muted">
+                    Đặt con trỏ trong phần đầu bộ tại chỗ trống, chọn câu rồi bấm
+                    chèn — dấu <code>[[#…]]</code> vào đúng chỗ đó. Học sinh thấy số
+                    câu trong lượt làm, vd （27）.
+                  </p>
+                  {gapIds.length > 0 && !(saved && attachedPending) ? (
+                    <ol className="space-y-1 text-xs">
+                      {gapIds.map((id) => {
+                        const q = attachedById.get(id);
+                        return (
+                          <li
+                            key={id}
+                            className={q ? "text-text-secondary" : "text-warning"}
+                          >
+                            {q
+                              ? `Nối tới: ${questionExcerpt(q.content)}`
+                              : "Nối tới câu không còn trong bộ — học sinh thấy ô không số. Xoá dấu hoặc thêm lại câu."}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : null}
+                </div>
+              </>
+            ) : current ? (
+              <LockedSetHeader
+                set={current}
+                moduleTitle={
+                  modules.find((m) => m.id === current.moduleId)?.title
                 }
-                placeholder="Vd: Bài đọc お花見"
-                className="min-h-11 w-full rounded-md border border-border-default bg-bg-surface px-3 py-2 text-base text-text-primary placeholder:text-text-muted focus:border-border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:text-sm"
-              />
-            </label>
-            <div>
-              <span className="mb-1 block text-xs font-medium text-text-muted">
-                Chuyên đề
-              </span>
-              <UpgradedSelect
-                value={form.moduleId}
-                onValueChange={(moduleId) =>
-                  setForm((prev) => ({ ...prev, moduleId }))
-                }
-                options={modules.map((m) => ({ value: m.id, label: m.title }))}
-                placeholder="Chọn chuyên đề"
-                ariaLabel="Chuyên đề của bộ"
-              />
-              {saved && form.moduleId !== saved.moduleId ? (
-                <p className="mt-1 text-xs text-warning">
-                  Mọi câu trong bộ chuyển sang chuyên đề mới.
-                </p>
-              ) : null}
-            </div>
-            <div>
-              <span className="mb-1 block text-xs font-medium text-text-muted">
-                Phần đầu bộ (đoạn văn, ảnh) — cần ít nhất văn bản, ảnh hoặc
-                audio
-              </span>
-              <MathRichTextEditor
-                handleRef={contentEditorRef}
-                value={form.content}
-                onChange={(next) =>
-                  setForm((prev) => ({ ...prev, content: next }))
-                }
-                ariaLabel="Phần đầu bộ"
-                onUploadImage={uploadImage}
-                placeholder="Dán đoạn văn hoặc chèn ảnh..."
-                minHeight="min-h-[200px]"
-              />
-            </div>
-            {audioEnabled ? (
-              <AudioUploadField
-                courseId={courseId}
-                value={form.audio}
-                onChange={(audio) => setForm((prev) => ({ ...prev, audio }))}
-                label="Audio của bộ (bài nghe cho cả bộ)"
+                questions={attached}
               />
             ) : null}
-            <div className="space-y-2 rounded-lg border border-border-default p-3">
-              <span className="block text-xs font-medium text-text-muted">
-                Vị trí trống (đoạn văn điền số câu)
-              </span>
-              {saved && attached.length > 0 ? (
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <div className="min-w-0 flex-1">
-                    <UpgradedSelect
-                      searchable
-                      value={gapQuestionId}
-                      onValueChange={setGapQuestionId}
-                      options={attached.map((q) => ({
-                        value: q.id,
-                        label: questionExcerpt(q.content),
-                      }))}
-                      placeholder="Chọn câu nối tới vị trí trống"
-                      ariaLabel="Câu nối tới vị trí trống"
-                      noResultsLabel="Không tìm thấy câu."
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    disabled={!gapQuestionId}
-                    onClick={() => {
-                      contentEditorRef.current?.insertTextAtCursor(
-                        materialGapMarker(gapQuestionId),
-                      );
-                      setGapQuestionId("");
-                    }}
-                    className="inline-flex min-h-11 items-center justify-center rounded-md border border-border-default px-3 text-sm text-primary hover:border-primary/50 disabled:opacity-50 sm:min-h-10"
-                  >
-                    Chèn vị trí trống
-                  </button>
-                </div>
-              ) : (
-                <p className="text-xs text-text-muted">
-                  Thêm câu vào bộ trước rồi chèn vị trí trống.
-                </p>
-              )}
-              <p className="text-xs text-text-muted">
-                Đặt con trỏ trong phần đầu bộ tại chỗ trống, chọn câu rồi bấm
-                chèn — dấu <code>[[#…]]</code> vào đúng chỗ đó. Học sinh thấy số
-                câu trong lượt làm, vd （27）.
-              </p>
-              {gapIds.length > 0 && !(saved && attachedPending) ? (
-                <ol className="space-y-1 text-xs">
-                  {gapIds.map((id) => {
-                    const q = attachedById.get(id);
-                    return (
-                      <li
-                        key={id}
-                        className={q ? "text-text-secondary" : "text-warning"}
-                      >
-                        {q
-                          ? `Nối tới: ${questionExcerpt(q.content)}`
-                          : "Nối tới câu không còn trong bộ — học sinh thấy ô không số. Xoá dấu hoặc thêm lại câu."}
-                      </li>
-                    );
-                  })}
-                </ol>
-              ) : null}
-            </div>
             {usageText ? (
               <p
                 role="note"
@@ -317,6 +344,7 @@ export default function SharedMaterialFormDialog({
                 set={saved}
                 questions={attached}
                 loading={attachedPending}
+                canReorder={canModifySet}
               />
             ) : (
               <p className="text-xs text-text-muted">
@@ -328,11 +356,13 @@ export default function SharedMaterialFormDialog({
                 <p className="text-xs text-text-muted">
                   Bài làm đã bắt đầu giữ nội dung cũ của bộ.
                 </p>
-                <DeleteQuestionSetButton
-                  courseId={courseId}
-                  set={saved}
-                  onDeleted={onClose}
-                />
+                {canModifySet ? (
+                  <DeleteQuestionSetButton
+                    courseId={courseId}
+                    set={saved}
+                    onDeleted={onClose}
+                  />
+                ) : null}
               </div>
             ) : null}
           </ResponsiveDialogBody>
@@ -344,18 +374,20 @@ export default function SharedMaterialFormDialog({
             >
               {saved && !isDirty ? "Đóng" : "Huỷ"}
             </button>
-            <button
-              type="submit"
-              form={formId}
-              disabled={saveMutation.isPending}
-              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-text-inverse hover:bg-primary/90 disabled:opacity-50"
-            >
-              {saveMutation.isPending
-                ? "Đang lưu..."
-                : saved
-                  ? "Lưu"
-                  : "Tạo bộ"}
-            </button>
+            {canModifySet ? (
+              <button
+                type="submit"
+                form={formId}
+                disabled={saveMutation.isPending}
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-text-inverse hover:bg-primary/90 disabled:opacity-50"
+              >
+                {saveMutation.isPending
+                  ? "Đang lưu..."
+                  : saved
+                    ? "Lưu"
+                    : "Tạo bộ"}
+              </button>
+            ) : null}
           </ResponsiveActionFooter>
         </div>
       </ResponsiveDialog>

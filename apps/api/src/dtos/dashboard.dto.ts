@@ -833,6 +833,11 @@ export interface StaffDashboardClassItemDto {
   studentCount: number;
   scheduleCount: number;
   surveyCount: number;
+  /**
+   * `true` khi gia sư đã nghỉ dạy lớp này (row `class_teachers` không còn
+   * active) — lớp chỉ xem được read-only (thông tin lớp + buổi mình đã dạy).
+   */
+  isFormerTeacher: boolean;
 }
 
 export interface StaffDashboardClassAlertItemDto {

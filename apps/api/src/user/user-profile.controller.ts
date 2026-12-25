@@ -18,6 +18,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { InactiveStaffAccess } from 'src/auth/decorators/inactive-staff-access.decorator';
 import {
   redactLessonVideo,
   redactSessionRecording,
@@ -34,6 +35,7 @@ import {
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { BonusService } from 'src/bonus/bonus.service';
+import { redactSessionTrainingManagerAllowance } from 'src/common/accountant-finance-redaction.util';
 import { PaymentStatus, StaffRole } from 'generated/enums';
 import { ExtraAllowanceService } from 'src/extra-allowance/extra-allowance.service';
 import { LessonService } from 'src/lesson/lesson.service';
@@ -87,7 +89,30 @@ import {
 } from 'src/dtos/course-content.dto';
 
 import { withSessionOrdinals } from '../session/session-ordinal.util';
+
+/**
+ * Tự khai thưởng (`allowSelf`) chỉ được sửa / xoá khoản của chính mình và còn
+ * «Chờ thanh toán». Khoản đã thanh toán là lương đã chi — đổi được là vi phạm
+ * Luật 1 (không tự sửa lương của mình), nên chỉ Admin / Kế toán chi đụng tới.
+ */
+function assertSelfServiceBonusMutable(
+  bonus: { staffId: string; status: PaymentStatus },
+  staffId: string,
+): void {
+  if (bonus.staffId !== staffId) {
+    throw new NotFoundException('Bonus not found');
+  }
+  if (bonus.status !== PaymentStatus.pending) {
+    throw new ForbiddenException(
+      'Khoản thưởng đã thanh toán — chỉ Admin hoặc Kế toán chi được sửa / xoá.',
+    );
+  }
+}
+
 @ApiTags('users')
+// 24/12/2026: nhân sự ngừng hoạt động chỉ đọc phần của mình — mặc định chặn,
+// handler nào mở phải gắn @InactiveStaffAccess('self-read' | 'student').
+@InactiveStaffAccess('deny')
 @Controller('users/me')
 @ApiCookieAuth('access_token')
 @UseGuards(VerifiedEmailGuard)
@@ -106,6 +131,7 @@ export class UserProfileController {
   ) {}
 
   @Get('full')
+  @InactiveStaffAccess('self-read')
   @ApiOperation({
     summary: 'Get full profile',
     description:
@@ -121,6 +147,7 @@ export class UserProfileController {
   }
 
   @Get('staff-detail')
+  @InactiveStaffAccess('self-read')
   @ApiOperation({
     summary: 'Get current staff detail',
     description:
@@ -138,6 +165,7 @@ export class UserProfileController {
   }
 
   @Get('staff-income-summary')
+  @InactiveStaffAccess('self-read')
   @ApiOperation({
     summary: 'Get current staff income summary',
     description:
@@ -259,6 +287,7 @@ export class UserProfileController {
   }
 
   @Get('staff-bonuses')
+  @InactiveStaffAccess('self-read')
   @ApiOperation({
     summary: 'List current staff bonuses',
     description:
@@ -355,7 +384,7 @@ export class UserProfileController {
   @ApiOperation({
     summary: 'Update current staff bonus',
     description:
-      'Updates a bonus record belonging to the current linked staff profile. Self-service can edit work type, month, amount and note, but cannot change payment status.',
+      'Updates a pending bonus record belonging to the current linked staff profile. Self-service can edit work type, month, amount and note, but cannot change payment status; paid bonuses return 403.',
   })
   @ApiBody({ type: UpdateMyBonusDto })
   @ApiResponse({
@@ -368,6 +397,11 @@ export class UserProfileController {
   })
   @ApiResponse({ status: 401, description: 'Unauthorized.' })
   @ApiResponse({
+    status: 403,
+    description:
+      'Bonus already paid — only Admin / Kế toán chi can edit it (Luật 1).',
+  })
+  @ApiResponse({
     status: 404,
     description: 'Bonus not found for current staff.',
   })
@@ -377,10 +411,7 @@ export class UserProfileController {
   ) {
     const staffId = await this.userService.getLinkedStaffId(user.id);
     const bonus = await this.bonusService.getBonusOwnershipById(body.id);
-
-    if (bonus.staffId !== staffId) {
-      throw new NotFoundException('Bonus not found');
-    }
+    assertSelfServiceBonusMutable(bonus, staffId);
 
     return this.bonusService.updateBonus(
       {
@@ -403,7 +434,7 @@ export class UserProfileController {
   @ApiOperation({
     summary: 'Delete current staff bonus',
     description:
-      'Deletes a bonus record belonging to the current linked staff profile.',
+      'Deletes a pending bonus record belonging to the current linked staff profile; paid bonuses return 403.',
   })
   @ApiParam({ name: 'id', description: 'Bonus id' })
   @ApiResponse({
@@ -416,6 +447,11 @@ export class UserProfileController {
   })
   @ApiResponse({ status: 401, description: 'Unauthorized.' })
   @ApiResponse({
+    status: 403,
+    description:
+      'Bonus already paid — only Admin / Kế toán chi can delete it (Luật 1).',
+  })
+  @ApiResponse({
     status: 404,
     description: 'Bonus not found for current staff.',
   })
@@ -425,10 +461,7 @@ export class UserProfileController {
   ) {
     const staffId = await this.userService.getLinkedStaffId(user.id);
     const bonus = await this.bonusService.getBonusOwnershipById(id);
-
-    if (bonus.staffId !== staffId) {
-      throw new NotFoundException('Bonus not found');
-    }
+    assertSelfServiceBonusMutable(bonus, staffId);
 
     return this.bonusService.deleteBonus(
       id,
@@ -442,6 +475,7 @@ export class UserProfileController {
   }
 
   @Get('staff-sessions')
+  @InactiveStaffAccess('self-read')
   @ApiOperation({
     summary: 'List current staff sessions by month/year',
     description:
@@ -476,10 +510,18 @@ export class UserProfileController {
     @Query('year') year: string,
   ) {
     const staffId = await this.userService.getLinkedStaffId(user.id);
-    return this.sessionService.getSessionsByTeacherId(staffId, month, year);
+    const sessions = await this.sessionService.getSessionsByTeacherId(
+      staffId,
+      month,
+      year,
+    );
+    // 25/12/2026: tiền Quản lý lớp từng buổi không phải của gia sư — trang hồ
+    // sơ không hiện, nên không trả (Admin / Kế toán chi xem qua route admin).
+    return sessions.map(redactSessionTrainingManagerAllowance);
   }
 
   @Get('staff-extra-allowances')
+  @InactiveStaffAccess('self-read')
   @ApiOperation({
     summary: 'List current staff extra allowances',
     description:
@@ -664,6 +706,7 @@ export class UserProfileController {
   }
 
   @Get('staff-lesson-output-stats')
+  @InactiveStaffAccess('self-read')
   @ApiOperation({
     summary: 'Get current staff lesson output stats',
     description:
@@ -696,6 +739,7 @@ export class UserProfileController {
   }
 
   @Get('student-detail')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get current student detail',
     description:
@@ -713,6 +757,7 @@ export class UserProfileController {
   }
 
   @Get('student-wallet-history')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get current student wallet history',
     description:
@@ -740,6 +785,7 @@ export class UserProfileController {
   }
 
   @Get('student-exam-schedules')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get current student exam schedules',
     description:
@@ -758,6 +804,7 @@ export class UserProfileController {
   }
 
   @Put('student-exam-schedules')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Replace current student exam schedules',
     description:
@@ -788,6 +835,7 @@ export class UserProfileController {
   }
 
   @Patch('student-account-balance')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Legacy blocked student wallet balance update',
     description:
@@ -812,6 +860,7 @@ export class UserProfileController {
   }
 
   @Get('student-wallet-sepay-static-qr')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get static SePay QR for current student wallet top-up',
     description:
@@ -840,6 +889,7 @@ export class UserProfileController {
   }
 
   @Post('student-wallet-sepay-topup-order')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Create SePay top-up order with QR for current student',
     description:
@@ -880,6 +930,7 @@ export class UserProfileController {
   }
 
   @Patch()
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Update my profile',
     description:
@@ -904,6 +955,7 @@ export class UserProfileController {
   }
 
   @Post('avatar')
+  @InactiveStaffAccess('student')
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
     FileInterceptor('avatar', {
@@ -958,6 +1010,7 @@ export class UserProfileController {
   }
 
   @Delete('avatar')
+  @InactiveStaffAccess('student')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Delete my avatar',
@@ -1002,6 +1055,7 @@ export class UserProfileController {
     });
   }
   @Patch('student')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Update my student profile',
     description:
@@ -1023,6 +1077,7 @@ export class UserProfileController {
   }
 
   @Get('student-classes')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get my enrolled class cards',
     description:
@@ -1042,6 +1097,7 @@ export class UserProfileController {
   }
 
   @Get('student-classes/:classId/detail')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get my enrolled class detail',
     description:
@@ -1063,6 +1119,7 @@ export class UserProfileController {
   }
 
   @Get('student-classes/:classId/sessions')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get sessions for my class',
     description:
@@ -1110,6 +1167,7 @@ export class UserProfileController {
   }
 
   @Get('student-classes/:classId/surveys')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get surveys for my class',
     description: 'Returns class surveys with the current student assessment.',
@@ -1139,6 +1197,7 @@ export class UserProfileController {
   }
 
   @Get('student-classes/:classId/lessons')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get class-owned lessons for my class',
     description: 'Returns paginated class-owned lessons for a class.',
@@ -1186,6 +1245,7 @@ export class UserProfileController {
   }
 
   @Get('student-classes/:classId/lessons/:lessonId')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get lesson detail for my class',
     description:
@@ -1215,6 +1275,7 @@ export class UserProfileController {
   }
 
   @Post('student-classes/:classId/lessons/:lessonId/view')
+  @InactiveStaffAccess('student')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Record that I opened a theory lesson page',
@@ -1240,6 +1301,7 @@ export class UserProfileController {
   }
 
   @Get('student-classes/:classId/lessons/:lessonId/quizzes')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get quiz questions for a theory lesson',
     description:
@@ -1265,6 +1327,7 @@ export class UserProfileController {
   }
 
   @Post('student-classes/:classId/lessons/:lessonId/quizzes/answers')
+  @InactiveStaffAccess('student')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Submit quiz answers for a theory lesson',
@@ -1294,6 +1357,7 @@ export class UserProfileController {
   }
 
   @Get('student-classes/:classId/lessons/:lessonId/quizzes/answers')
+  @InactiveStaffAccess('student')
   @ApiOperation({
     summary: 'Get my quiz answers for a theory lesson',
     description:

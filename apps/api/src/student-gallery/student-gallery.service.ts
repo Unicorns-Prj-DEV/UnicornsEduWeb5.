@@ -6,6 +6,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import {
   assertCanManageStudentAccount,
+  assertCanViewStudentDetail,
   type StudentAccountScopeActor,
 } from '../common/student-account-scope';
 import {
@@ -112,6 +113,14 @@ export class StudentGalleryService {
     actor: StudentAccountScopeActor,
   ) {
     await assertCanManageStudentAccount(this.prisma, actor, studentId);
+  }
+
+  /** Phạm vi xem = phạm vi xem hồ sơ học sinh (`assertCanViewStudentDetail`). */
+  async assertCanViewStudentGallery(
+    studentId: string,
+    actor: StudentAccountScopeActor,
+  ) {
+    await assertCanViewStudentDetail(this.prisma, actor, studentId);
   }
 
   async list(studentId: string) {

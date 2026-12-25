@@ -10,7 +10,12 @@ jest.mock('../prisma/prisma.service', () => ({
 
 import { StaffRole, UserRole } from '../../generated/enums';
 import {
+  FORMER_CLASS_TEACHER_READONLY_MESSAGE,
+  FormerClassTeacherForbiddenException,
+} from '../class/standing-teacher-filter';
+import {
   StaffOperationsAccessService,
+  assertNotFormerTeacherView,
   canEditClassSessionCoefficient,
   canManageClassTeachersAndPay,
   canWorkOnClassSession,
@@ -32,12 +37,17 @@ describe('StaffOperationsAccessService', () => {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
     },
+    session: {
+      findFirst: jest.fn(),
+    },
   };
 
   let service: StaffOperationsAccessService;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // Mặc định: không có buổi nào do actor dạy trên lớp (không phải gia sư cũ).
+    mockPrisma.session.findFirst.mockResolvedValue(null);
     service = new StaffOperationsAccessService(mockPrisma as never);
   });
 
@@ -170,7 +180,12 @@ describe('StaffOperationsAccessService', () => {
     ).resolves.toEqual({
       id: 'training-1',
       roles: [StaffRole.training],
-      calendarAccessMode: 'training',
+      calendarScope: {
+        isAdmin: false,
+        seesAllClasses: false,
+        teacherStaffId: null,
+        trainingManagerStaffId: 'training-1',
+      },
     });
 
     await expect(
@@ -181,17 +196,96 @@ describe('StaffOperationsAccessService', () => {
     });
   });
 
-  it('rejects non-teacher non-training staff from calendar access', async () => {
+  it('treats staff role admin as full calendar admin, kể cả khi kiêm Đào tạo (24/12/2026)', async () => {
     mockPrisma.staffInfo.findFirst.mockResolvedValue({
-      id: 'assistant-1',
-      roles: [StaffRole.sale_customer_care_head],
+      id: 'staff-admin-1',
+      roles: [StaffRole.admin, StaffRole.training],
     });
 
     await expect(
-      service.resolveCalendarActor('assistant-user', UserRole.staff),
+      service.resolveCalendarActor('staff-admin-user', UserRole.staff),
+    ).resolves.toEqual({
+      id: 'staff-admin-1',
+      roles: [StaffRole.admin, StaffRole.training],
+      calendarScope: {
+        isAdmin: true,
+        seesAllClasses: true,
+        teacherStaffId: null,
+        trainingManagerStaffId: null,
+      },
+    });
+  });
+
+  it('gia sư kiêm Quản lý lớp: trang Lịch hợp lớp dạy ∪ lớp quản lý (24/12/2026)', async () => {
+    mockPrisma.staffInfo.findFirst.mockResolvedValue({
+      id: 'staff-1',
+      roles: [StaffRole.teacher, StaffRole.training],
+    });
+
+    await expect(
+      service.resolveCalendarActor('teacher-training-user', UserRole.staff),
+    ).resolves.toMatchObject({
+      calendarScope: {
+        isAdmin: false,
+        seesAllClasses: false,
+        teacherStaffId: 'staff-1',
+        trainingManagerStaffId: 'staff-1',
+      },
+    });
+  });
+
+  it('Trưởng ban Đào tạo thấy mọi lớp trên trang Lịch, kiêm gia sư giữ phạm vi dạy', async () => {
+    mockPrisma.staffInfo.findFirst.mockResolvedValue({
+      id: 'head-1',
+      roles: [StaffRole.training_head, StaffRole.teacher],
+    });
+
+    await expect(
+      service.resolveCalendarActor('head-user', UserRole.staff),
+    ).resolves.toMatchObject({
+      calendarScope: {
+        isAdmin: false,
+        seesAllClasses: true,
+        teacherStaffId: 'head-1',
+        trainingManagerStaffId: 'head-1',
+      },
+    });
+  });
+
+  it('Trưởng phòng Sale & CSKH kiêm gia sư vẫn có trang Lịch theo lớp mình dạy', async () => {
+    mockPrisma.staffInfo.findFirst.mockResolvedValue({
+      id: 'tp-1',
+      roles: [StaffRole.sale_customer_care_head, StaffRole.teacher],
+    });
+
+    await expect(
+      service.resolveCalendarActor('tp-teacher-user', UserRole.staff),
+    ).resolves.toMatchObject({
+      calendarScope: {
+        isAdmin: false,
+        seesAllClasses: false,
+        teacherStaffId: 'tp-1',
+        trainingManagerStaffId: null,
+      },
+    });
+  });
+
+  it.each([
+    [[StaffRole.sale_customer_care_head]],
+    [[StaffRole.accountant_income]],
+    [[StaffRole.accountant_expense]],
+    [[StaffRole.customer_care, StaffRole.sale]],
+  ])('không có trang Lịch: %j → 403', async (roles) => {
+    mockPrisma.staffInfo.findFirst.mockResolvedValue({
+      id: 'staff-x',
+      roles,
+    });
+
+    await expect(
+      service.resolveCalendarActor('staff-x-user', UserRole.staff),
     ).rejects.toThrow(
       new ForbiddenException(
-        'Lịch staff hiện chỉ mở cho teacher hoặc Đào Tạo.',
+        'Trang Lịch chỉ mở cho gia sư, Ban Đào tạo hoặc Admin.',
       ),
     );
   });
@@ -228,6 +322,15 @@ describe('StaffOperationsAccessService', () => {
 
     await expect(service.resolveSingleTeacherForClass('class-1')).resolves.toBe(
       'teacher-7',
+    );
+    // Gia sư đã nghỉ dạy lớp không tính là «gia sư duy nhất» của lớp.
+    expect(mockPrisma.classTeacher.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          classId: 'class-1',
+          OR: [{ status: null }, { status: 'active' }],
+        },
+      }),
     );
   });
 
@@ -594,6 +697,7 @@ describe('StaffOperationsAccessService', () => {
         isClassTeacher: true,
         isClassManager: true,
         isTrainingHead: false,
+        isFormerClassTeacher: false,
       });
     });
 
@@ -629,6 +733,7 @@ describe('StaffOperationsAccessService', () => {
         isClassTeacher: false,
         isClassManager: false,
         isTrainingHead: true,
+        isFormerClassTeacher: false,
       });
     });
 
@@ -671,6 +776,248 @@ describe('StaffOperationsAccessService', () => {
           'class-2',
         ),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+  describe('Nghỉ dạy theo lớp — gia sư đã nghỉ chỉ xem (24/12/2026)', () => {
+    const teacherActor = { id: 'teacher-1', roles: [StaffRole.teacher] };
+    const staff = (id: string, roles: StaffRole[]) =>
+      mockPrisma.staffInfo.findFirst.mockResolvedValue({ id, roles });
+
+    beforeEach(() => {
+      mockPrisma.class.findFirst.mockResolvedValue(null);
+      mockPrisma.class.findUnique.mockResolvedValue({ id: 'class-1' });
+      mockPrisma.customerCareService.findFirst.mockResolvedValue(null);
+    });
+
+    it.each([null, 'active'])(
+      'phân công status=%s → gia sư đứng lớp (mode teacher)',
+      async (status) => {
+        mockPrisma.classTeacher.findUnique.mockResolvedValue({
+          teacherId: 'teacher-1',
+          status,
+        });
+
+        await expect(
+          service.resolveClassAccess(teacherActor, 'class-1'),
+        ).resolves.toMatchObject({
+          mode: 'teacher',
+          isClassTeacher: true,
+          isFormerClassTeacher: false,
+        });
+      },
+    );
+
+    it('phân công inactive → mode former_teacher, không cờ gia sư', async () => {
+      mockPrisma.classTeacher.findUnique.mockResolvedValue({
+        teacherId: 'teacher-1',
+        status: 'inactive',
+      });
+
+      await expect(
+        service.resolveClassAccess(teacherActor, 'class-1'),
+      ).resolves.toEqual({
+        mode: 'former_teacher',
+        isAdmin: false,
+        isClassTeacher: false,
+        isClassManager: false,
+        isTrainingHead: false,
+        isFormerClassTeacher: true,
+      });
+    });
+
+    it('không còn dòng phân công nhưng có buổi mình dạy → former_teacher', async () => {
+      mockPrisma.classTeacher.findUnique.mockResolvedValue(null);
+      mockPrisma.session.findFirst.mockResolvedValue({ id: 'session-1' });
+
+      await expect(
+        service.resolveClassAccess(teacherActor, 'class-1'),
+      ).resolves.toMatchObject({ mode: 'former_teacher' });
+      expect(mockPrisma.session.findFirst).toHaveBeenCalledWith({
+        where: { classId: 'class-1', teacherId: 'teacher-1' },
+        select: { id: true },
+      });
+    });
+
+    it('chưa từng dạy (không dòng, không buổi) → 404', async () => {
+      mockPrisma.classTeacher.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.resolveClassAccess(teacherActor, 'class-1'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('phân công inactive nhưng đã bỏ role gia sư → 404', async () => {
+      mockPrisma.classTeacher.findUnique.mockResolvedValue({
+        teacherId: 'teacher-1',
+        status: 'inactive',
+      });
+
+      await expect(
+        service.resolveClassAccess(
+          { id: 'teacher-1', roles: [StaffRole.communication] },
+          'class-1',
+        ),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockPrisma.classTeacher.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('đã nghỉ dạy + Quản lý lớp → mode training_manager (hợp quyền)', async () => {
+      mockPrisma.classTeacher.findUnique.mockResolvedValue({
+        teacherId: 'teacher-1',
+        status: 'inactive',
+      });
+      mockPrisma.class.findFirst.mockResolvedValue({ id: 'class-1' });
+
+      await expect(
+        service.resolveClassAccess(
+          { id: 'teacher-1', roles: [StaffRole.teacher, StaffRole.training] },
+          'class-1',
+        ),
+      ).resolves.toMatchObject({
+        mode: 'training_manager',
+        isClassTeacher: false,
+        isClassManager: true,
+        isFormerClassTeacher: true,
+      });
+    });
+
+    it('đã nghỉ dạy + Trưởng ban Đào tạo → mode training_head (hợp quyền)', async () => {
+      mockPrisma.classTeacher.findUnique.mockResolvedValue({
+        teacherId: 'teacher-1',
+        status: 'inactive',
+      });
+
+      await expect(
+        service.resolveClassAccess(
+          {
+            id: 'teacher-1',
+            roles: [StaffRole.teacher, StaffRole.training_head],
+          },
+          'class-1',
+        ),
+      ).resolves.toMatchObject({
+        mode: 'training_head',
+        isClassTeacher: false,
+        isFormerClassTeacher: true,
+      });
+    });
+
+    it('đã nghỉ dạy + staff role admin → mode admin', async () => {
+      mockPrisma.classTeacher.findUnique.mockResolvedValue({
+        teacherId: 'teacher-1',
+        status: 'inactive',
+      });
+
+      await expect(
+        service.resolveClassAccess(
+          { id: 'teacher-1', roles: [StaffRole.teacher, StaffRole.admin] },
+          'class-1',
+        ),
+      ).resolves.toMatchObject({ mode: 'admin', isAdmin: true });
+    });
+
+    it('work access: gia sư đã nghỉ dạy → 403 có lý do riêng', async () => {
+      staff('teacher-1', [StaffRole.teacher]);
+      mockPrisma.classTeacher.findUnique.mockResolvedValue({
+        teacherId: 'teacher-1',
+        status: 'inactive',
+      });
+
+      const promise = service.resolveClassWorkAccess(
+        'user-1',
+        UserRole.staff,
+        'class-1',
+      );
+      await expect(promise).rejects.toBeInstanceOf(
+        FormerClassTeacherForbiddenException,
+      );
+      await expect(promise).rejects.toThrow(
+        FORMER_CLASS_TEACHER_READONLY_MESSAGE,
+      );
+    });
+
+    it('work access: gia sư đang dạy (status null) → isClassTeacher', async () => {
+      staff('teacher-1', [StaffRole.teacher]);
+      mockPrisma.classTeacher.findUnique.mockResolvedValue({
+        teacherId: 'teacher-1',
+        status: null,
+      });
+
+      await expect(
+        service.resolveClassWorkAccess('user-1', UserRole.staff, 'class-1'),
+      ).resolves.toMatchObject({ isClassTeacher: true, isClassManager: false });
+    });
+
+    it('work access: đã nghỉ dạy + Quản lý lớp → quyền Quản lý lớp, không cờ gia sư', async () => {
+      staff('teacher-1', [StaffRole.teacher, StaffRole.training]);
+      mockPrisma.classTeacher.findUnique.mockResolvedValue({
+        teacherId: 'teacher-1',
+        status: 'inactive',
+      });
+      mockPrisma.class.findFirst.mockResolvedValue({ id: 'class-1' });
+
+      const access = await service.resolveClassWorkAccess(
+        'user-1',
+        UserRole.staff,
+        'class-1',
+      );
+      expect(access).toMatchObject({
+        isClassTeacher: false,
+        isClassManager: true,
+      });
+      expect(canWorkOnClassSession(access, 'teacher-other')).toBe(true);
+    });
+
+    it('work access: chưa từng dạy → 403 chung (không phải lý do nghỉ dạy)', async () => {
+      staff('teacher-1', [StaffRole.teacher]);
+      mockPrisma.classTeacher.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.resolveClassWorkAccess('user-1', UserRole.staff, 'class-1'),
+      ).rejects.toThrow(
+        'Chỉ Admin, gia sư của lớp hoặc Quản lý lớp mới được thao tác trên lớp này.',
+      );
+    });
+
+    it('assertClassTeachingAccess giữ lý do nghỉ dạy, người ngoài nhận message của route', async () => {
+      staff('teacher-1', [StaffRole.teacher]);
+      mockPrisma.classTeacher.findUnique.mockResolvedValueOnce({
+        teacherId: 'teacher-1',
+        status: 'inactive',
+      });
+      await expect(
+        service.assertClassTeachingAccess(
+          'user-1',
+          UserRole.staff,
+          'class-1',
+          'Không được chấm.',
+        ),
+      ).rejects.toThrow(FORMER_CLASS_TEACHER_READONLY_MESSAGE);
+
+      mockPrisma.classTeacher.findUnique.mockResolvedValueOnce(null);
+      await expect(
+        service.assertClassTeachingAccess(
+          'user-1',
+          UserRole.staff,
+          'class-1',
+          'Không được chấm.',
+        ),
+      ).rejects.toThrow('Không được chấm.');
+    });
+
+    it('assertNotFormerTeacherView chỉ chặn mode former_teacher', () => {
+      expect(() => assertNotFormerTeacherView('former_teacher')).toThrow(
+        FORMER_CLASS_TEACHER_READONLY_MESSAGE,
+      );
+      for (const mode of [
+        'admin',
+        'teacher',
+        'customer_care',
+        'training_manager',
+        'training_head',
+      ] as const) {
+        expect(() => assertNotFormerTeacherView(mode)).not.toThrow();
+      }
     });
   });
 });

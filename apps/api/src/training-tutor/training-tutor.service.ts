@@ -196,12 +196,14 @@ type TargetRow = Prisma.StaffInfoGetPayload<{ select: typeof TARGET_SELECT }>;
 export type TrainingTutorViewer = Pick<JwtPayload, 'id' | 'roleType'>;
 export type TrainingHeadActor = Pick<JwtPayload, 'id' | 'email' | 'roleType'>;
 
-interface TrainingViewerContext {
+export interface TrainingViewerContext {
   isAdmin: boolean;
   /** Trưởng ban Đào tạo (và admin) xem nhân sự ba nhóm; Ban Đào Tạo thường chỉ gia sư. */
   canViewAllStaff: boolean;
   /** Staff id nếu người xem là Trưởng ban Đào tạo đang hoạt động. */
   headStaffId: string | null;
+  /** Staff id của người xem (null: tài khoản admin hệ thống không cần tra hồ sơ). */
+  viewerStaffId: string | null;
 }
 
 function normalizeOptionalText(value: string | null | undefined) {
@@ -269,6 +271,39 @@ export function buildTrainingHeadManagement(
   };
 }
 
+export const TRAINING_ACHIEVEMENT_PROTECTED_MESSAGE =
+  'Thành tích của Admin và người mang role trưởng chỉ Admin hoặc chính họ sửa.';
+
+/**
+ * Sửa thành tích qua đường Ban Đào Tạo (CONTEXT «Xem thành tích (danh sách
+ * nhân sự)», 24/12/2026 — mục 17):
+ * - Admin: mọi nhân sự trừ chính mình.
+ * - Trưởng ban Đào tạo: chỉ **Cấp dưới của Trưởng ban Đào tạo**.
+ * - Ban Đào Tạo thường: người mình xem được (gia sư), trừ chính mình, Admin
+ *   (role `admin` hoặc tài khoản `role_type = admin`) và người mang role trưởng.
+ * Người kiêm TB + Đào tạo thường theo luật TB (phạm vi TB bao trùm: gia sư
+ * không giữ role trưởng / Admin luôn là cấp dưới).
+ */
+export function canTrainingViewerEditAchievements(
+  context: Pick<
+    TrainingViewerContext,
+    'isAdmin' | 'headStaffId' | 'viewerStaffId'
+  >,
+  row: {
+    id: string;
+    roles: StaffRole[];
+    user?: { roleType?: UserRole | null } | null;
+  },
+): boolean {
+  if (context.viewerStaffId && context.viewerStaffId === row.id) return false;
+  if (context.isAdmin) return true;
+  if (context.headStaffId) {
+    return isTrainingHeadSubordinate(toPolicyTarget(context.headStaffId, row));
+  }
+  if (row.user?.roleType === UserRole.admin) return false;
+  return !row.roles.some((role) => PRIVILEGED_STAFF_ROLES.includes(role));
+}
+
 function clampPaging(query: PaginationQueryDto) {
   const page = Math.max(1, query.page ?? 1);
   const limit = Math.min(MAX_LIMIT, Math.max(1, query.limit ?? DEFAULT_LIMIT));
@@ -299,13 +334,32 @@ export class TrainingTutorService {
     viewer: TrainingTutorViewer,
   ): Promise<TrainingViewerContext> {
     if (viewer.roleType === UserRole.admin) {
-      return { isAdmin: true, canViewAllStaff: true, headStaffId: null };
+      return {
+        isAdmin: true,
+        canViewAllStaff: true,
+        headStaffId: null,
+        viewerStaffId: null,
+      };
     }
 
     const staff = await this.prisma.staffInfo.findFirst({
       where: { userId: viewer.id },
       select: { id: true, roles: true, status: true },
     });
+
+    const isHead = Boolean(staff?.roles.includes(StaffRole.training_head));
+    // ADR staff-role-union: staff mang role `admin` là Admin đầy đủ như
+    // `roleType=admin` (trước đây bị 403 nếu không kiêm Ban Đào Tạo, và chỉ xem
+    // được gia sư nếu kiêm Đào tạo thường). Kiêm Trưởng ban thì giữ
+    // `headStaffId` để màn staff shell vẫn có khối quản lý cấp dưới.
+    if (staff?.roles.includes(StaffRole.admin)) {
+      return {
+        isAdmin: true,
+        canViewAllStaff: true,
+        headStaffId: isHead ? (staff.id ?? null) : null,
+        viewerStaffId: staff.id ?? null,
+      };
+    }
 
     if (
       !staff ||
@@ -316,11 +370,11 @@ export class TrainingTutorService {
         'Chỉ Ban Đào Tạo mới được xem hồ sơ gia sư.',
       );
     }
-    const isHead = staff.roles.includes(StaffRole.training_head);
     return {
-      isAdmin: staff.roles.includes(StaffRole.admin),
+      isAdmin: false,
       canViewAllStaff: isHead,
       headStaffId: isHead ? (staff.id ?? null) : null,
+      viewerStaffId: staff.id ?? null,
     };
   }
 
@@ -485,16 +539,37 @@ export class TrainingTutorService {
   }
 
   /**
-   * Ban Đào Tạo sửa thành tích của người mình xem được (gia sư; Trưởng ban:
-   * mọi nhân sự), không bị ràng buộc minh chứng như admin. Hồ sơ của chính
-   * mình → 403 (sửa ở trang hồ sơ cá nhân).
+   * Ban Đào Tạo sửa thành tích của người mình xem được, không bị ràng buộc
+   * minh chứng như admin (mục 17 — 24/12/2026):
+   * - ngoài phạm vi xem → 404;
+   * - Trưởng ban Đào tạo: target không phải cấp dưới → 403;
+   * - Ban Đào Tạo thường: target là Admin / người mang role trưởng → 403;
+   * - hồ sơ của chính mình → 403 (sửa ở trang hồ sơ cá nhân).
    */
   async resolveAchievementEditor(
     viewer: Pick<JwtPayload, 'id' | 'email' | 'roleType'>,
     staffId: string,
   ): Promise<StaffAchievementEditor> {
-    const { canViewAllStaff } = await this.resolveTrainingViewer(viewer);
-    await this.assertProfileExists(staffId, canViewAllStaff);
+    const context = await this.resolveTrainingViewer(viewer);
+    const target = await this.prisma.staffInfo.findFirst({
+      where: { ...this.profileWhere(context.canViewAllStaff), id: staffId },
+      select: {
+        id: true,
+        roles: true,
+        user: { select: { roleType: true } },
+      },
+    });
+    if (!target) throw new NotFoundException('Không tìm thấy gia sư.');
+    if (!context.isAdmin && target.id !== context.viewerStaffId) {
+      if (context.headStaffId) {
+        assertTrainingHeadSubordinate(
+          toPolicyTarget(context.headStaffId, target),
+          'sửa thành tích',
+        );
+      } else if (!canTrainingViewerEditAchievements(context, target)) {
+        throw new ForbiddenException(TRAINING_ACHIEVEMENT_PROTECTED_MESSAGE);
+      }
+    }
     return this.achievementService.resolveOtherStaffAchievementEditor(
       viewer,
       staffId,
@@ -528,6 +603,7 @@ export class TrainingTutorService {
       university: row.university,
       highSchool: row.highSchool,
       achievementCount: row._count.achievements,
+      canEditAchievements: canTrainingViewerEditAchievements(context, row),
       ...(context.headStaffId
         ? { management: buildTrainingHeadManagement(context.headStaffId, row) }
         : {}),

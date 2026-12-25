@@ -357,14 +357,27 @@ export class SaleCsTeamService {
     }));
   }
 
-  /** Thưởng của thành viên, có số tiền (biên bản mục 9). Ghi qua `assertCanManageBonuses`. */
+  /**
+   * Thưởng của thành viên, có số tiền (biên bản mục 9). Ghi qua `assertCanManageBonuses`.
+   *
+   * 12/2026: phạm vi **xem** = phạm vi **quản lý** thưởng — ngoài đội → 404;
+   * trong đội nhưng là chính mình / Admin / người giữ role trưởng (kể cả khi
+   * kiêm sale / CSKH) → 403. Trưởng phòng xem thưởng của mình ở thu nhập cá nhân.
+   */
   async listBonuses(
     viewer: SaleCsTeamViewer,
     staffId: string,
     query: SaleCsTeamMonthQueryDto,
   ): Promise<SaleCsTeamBonusDto[]> {
-    await this.resolveHead(viewer);
+    const headStaffId = await this.resolveHead(viewer);
     await this.assertTeamMember(staffId);
+    const target = await this.findTarget(staffId);
+    assertSaleCsHeadCanManageBonuses({
+      actorStaffId: headStaffId,
+      targetStaffId: target.id,
+      targetRoles: target.roles,
+      targetIsAdminAccount: target.user?.roleType === UserRole.admin,
+    });
     const month = normalizeMonth(query.month);
 
     const rows = await this.prisma.bonus.findMany({

@@ -22,6 +22,10 @@ import {
 import { assertAudioAttachable, withAudioRefs } from './audio-asset.service';
 import { linkQuestionToSetLessons } from './set-lesson-sync';
 import {
+  assertCanModifyQuestion,
+  type QuestionWriteAccess,
+} from './question-author';
+import {
   CreateQuestionDto,
   UpdateQuestionDto,
   QuestionFilterDto,
@@ -43,10 +47,14 @@ export class QuestionService {
     private readonly lmsProfile: LmsProfileService = new LmsProfileService(),
   ) {}
 
+  /**
+   * Quyền ghi ngân hàng câu hỏi của khoá; trả phạm vi (`all` / `own`) và hồ sơ nhân sự
+   * của người ghi để ghi **tác giả câu hỏi** khi tạo và kiểm tra khi sửa / xoá.
+   */
   private async assertWriteAccess(
     actor: QuestionActor,
     courseId: string,
-  ): Promise<void> {
+  ): Promise<QuestionWriteAccess> {
     const userId = actor.userId;
     if (!userId) {
       throw new BadRequestException('Missing actor for question write');
@@ -55,10 +63,11 @@ export class QuestionService {
       userId,
       actor.roleType ?? UserRole.staff,
     );
-    await this.courseAccess.assertCanWriteCourseQuestions(
+    const scope = await this.courseAccess.assertCanWriteCourseQuestions(
       courseActor,
       courseId,
     );
+    return { scope, staffId: courseActor.staffId };
   }
 
   async list(filter: QuestionFilterDto, skip = 0, take = 20) {
@@ -125,7 +134,7 @@ export class QuestionService {
     setId: string | null,
     actor: QuestionActor,
   ) {
-    await this.assertWriteAccess(actor, dto.courseId);
+    const access = await this.assertWriteAccess(actor, dto.courseId);
     assertQuestionShape(dto, this.lmsProfile.config);
     assertQuestionSkills(dto.skills ?? [], this.lmsProfile.config);
 
@@ -157,6 +166,7 @@ export class QuestionService {
           blankExplanations: dto.blankExplanations ?? undefined,
           sharedMaterialId: setId,
           setPosition: setId ? await nextSetPosition(tx, setId) : null,
+          createdByStaffId: access.staffId,
         },
       });
       if (setId) {
@@ -180,7 +190,12 @@ export class QuestionService {
     });
     if (!existing || existing.deletedAt)
       throw new NotFoundException('Question not found');
-    await this.assertWriteAccess(actor, existing.courseId);
+    // Gia sư / Trưởng ban Đào tạo: chỉ câu mình là tác giả — sửa được cả khi câu đang
+    // nằm trong tiết hay đã có học sinh làm (lượt cũ giữ snapshot).
+    assertCanModifyQuestion(
+      await this.assertWriteAccess(actor, existing.courseId),
+      existing.createdByStaffId,
+    );
 
     assertQuestionShape(
       {
@@ -311,6 +326,8 @@ export class QuestionService {
               ? Prisma.DbNull
               : dto.blankExplanations,
           sharedMaterialId: undefined,
+          // Tác giả là người tạo, không đổi theo người sửa gần nhất.
+          createdByStaffId: undefined,
         },
       });
       // Sửa đáp án → chấm lại mọi Bài làm chứa câu (ADR it-absolute-scoring).
@@ -336,9 +353,16 @@ export class QuestionService {
     return withAudio;
   }
 
-  async delete(id: string, actor: { userId?: string; userEmail?: string }) {
+  async delete(id: string, actor: QuestionActor) {
     const q = await this.prisma.question.findUnique({ where: { id } });
     if (!q || q.deletedAt) throw new NotFoundException('Question not found');
+    // 24/12/2026: xoá cùng phạm vi khoá với create/update — trước đây Ban CM /
+    // Trưởng ban xoá được câu của khoá không được giao. Gia sư / Trưởng ban Đào tạo
+    // chỉ xoá câu mình là tác giả; câu lẻ đang trong tiết vẫn phải gỡ trước (409).
+    assertCanModifyQuestion(
+      await this.assertWriteAccess(actor, q.courseId),
+      q.createdByStaffId,
+    );
 
     const usage = await this.prisma.questionLink.findMany({
       where: { questionId: id },
@@ -375,7 +399,7 @@ export class QuestionService {
   }
 
   async bulkCreate(dto: BulkCreateQuestionDto, actor: QuestionActor) {
-    await this.assertWriteAccess(actor, dto.courseId);
+    const access = await this.assertWriteAccess(actor, dto.courseId);
     // Validate cross-course for shared module + difficulty
     await this.assertModuleBelongsToCourse(dto.moduleId, dto.courseId);
 
@@ -418,6 +442,7 @@ export class QuestionService {
             blankAnswerKey: item.blankAnswerKey ?? undefined,
             blankChoices: item.blankChoices ?? undefined,
             blankExplanations: item.blankExplanations ?? undefined,
+            createdByStaffId: access.staffId,
           },
         });
         await this.actionHistory.recordCreate(tx, {

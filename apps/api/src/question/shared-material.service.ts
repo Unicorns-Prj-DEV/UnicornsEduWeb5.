@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -18,12 +19,30 @@ import {
 } from '../dtos/shared-material.dto';
 import { assertAudioAttachable, withAudioRefs } from './audio-asset.service';
 import { linkQuestionToSetLessons } from './set-lesson-sync';
+import {
+  assertCanModifyQuestion,
+  type QuestionWriteAccess,
+} from './question-author';
 
 type MaterialActor = {
   userId?: string;
   userEmail?: string;
   roleType?: UserRole;
 };
+
+export const QUESTION_SET_AUTHOR_ONLY_MESSAGE =
+  'Gia sư và Trưởng ban Đào tạo chỉ sửa phần đầu bộ, đổi thứ tự câu hoặc xoá Bộ câu hỏi khi mọi câu còn trong bộ do chính mình tạo. Bộ có câu của người khác do đội chuyên môn của khoá hoặc Admin sửa.';
+
+/** Câu chưa xoá không do `staffId` tạo — của người khác hoặc của đội (tác giả null). */
+function notAuthoredBy(staffId: string | null): Prisma.QuestionWhereInput {
+  return {
+    deletedAt: null,
+    OR: [
+      { createdByStaffId: null },
+      { createdByStaffId: { not: staffId ?? '' } },
+    ],
+  };
+}
 
 /** Tư liệu dùng chung của ngân hàng câu hỏi (ADR 2026-10-09-shared-material). */
 @Injectable()
@@ -46,7 +65,7 @@ export class SharedMaterialService {
   private async assertWriteAccess(
     actor: MaterialActor,
     courseId: string,
-  ): Promise<void> {
+  ): Promise<QuestionWriteAccess> {
     if (!actor.userId) {
       throw new BadRequestException('Missing actor for shared material write');
     }
@@ -54,10 +73,65 @@ export class SharedMaterialService {
       actor.userId,
       actor.roleType ?? UserRole.staff,
     );
-    await this.courseAccess.assertCanWriteCourseQuestions(
+    const scope = await this.courseAccess.assertCanWriteCourseQuestions(
       courseActor,
       courseId,
     );
+    return { scope, staffId: courseActor.staffId };
+  }
+
+  /**
+   * Luật Bộ câu hỏi (CONTEXT «Tác giả câu hỏi», 25/12/2026): bộ không có tác giả riêng.
+   * Phạm vi `own` (gia sư, Trưởng ban Đào tạo) sửa phần đầu bộ, đổi thứ tự câu hay xoá
+   * bộ chỉ khi mọi câu còn trong bộ do chính mình tạo — bộ chưa có câu thì được. Phạm vi
+   * `all` (đội chuyên môn của khoá, Admin) không kiểm. Người ghi đã trong phạm vi xem
+   * ngân hàng nên báo thiếu quyền (403), không 404.
+   */
+  private async assertCanModifySet(
+    access: QuestionWriteAccess,
+    setId: string,
+  ): Promise<void> {
+    if (access.scope === 'all') return;
+    const foreign = await this.prisma.question.count({
+      where: { sharedMaterialId: setId, ...notAuthoredBy(access.staffId) },
+    });
+    if (foreign > 0) {
+      throw new ForbiddenException(
+        `${QUESTION_SET_AUTHOR_ONLY_MESSAGE} Bộ này có ${foreign} câu của người khác.`,
+      );
+    }
+  }
+
+  /**
+   * `viewerCanModify` của từng bộ trong list — cùng luật `assertCanModifySet`, một truy
+   * vấn cho cả danh sách. Không ghi được ngân hàng của khoá → mọi bộ `false`.
+   */
+  private async setsViewerCanModify(
+    actor: MaterialActor,
+    courseId: string,
+    setIds: string[],
+  ): Promise<(setId: string) => boolean> {
+    if (!actor.userId || setIds.length === 0) return () => false;
+    const courseActor = await this.courseAccess.resolveActor(
+      actor.userId,
+      actor.roleType ?? UserRole.staff,
+    );
+    const scope = await this.courseAccess.resolveCourseQuestionWriteScope(
+      courseActor,
+      courseId,
+    );
+    if (scope === 'all') return () => true;
+    if (scope !== 'own') return () => false;
+    const locked = await this.prisma.question.findMany({
+      where: {
+        sharedMaterialId: { in: setIds },
+        ...notAuthoredBy(courseActor.staffId),
+      },
+      distinct: ['sharedMaterialId'],
+      select: { sharedMaterialId: true },
+    });
+    const lockedIds = new Set(locked.map((q) => q.sharedMaterialId));
+    return (setId) => !lockedIds.has(setId);
   }
 
   private async assertModuleInCourse(
@@ -89,7 +163,10 @@ export class SharedMaterialService {
     });
   }
 
-  async list(courseId: string): Promise<SharedMaterialResponseDto[]> {
+  async list(
+    courseId: string,
+    actor: MaterialActor,
+  ): Promise<SharedMaterialResponseDto[]> {
     this.assertEnabled();
     const rows = await this.prisma.sharedMaterial.findMany({
       where: { courseId, deletedAt: null },
@@ -98,11 +175,17 @@ export class SharedMaterialService {
         _count: { select: { questions: { where: { deletedAt: null } } } },
       },
     });
+    const viewerCanModify = await this.setsViewerCanModify(
+      actor,
+      courseId,
+      rows.map((m) => m.id),
+    );
     return withAudioRefs(
       this.prisma,
       rows.map(({ _count, ...m }) => ({
         ...m,
         questionCount: _count.questions,
+        viewerCanModify: viewerCanModify(m.id),
       })),
     );
   }
@@ -140,8 +223,9 @@ export class SharedMaterialService {
       });
       return created;
     });
+    // Bộ mới chưa có câu → người tạo (đã có quyền ghi) sửa / xoá được.
     const [withAudio] = await withAudioRefs(this.prisma, [
-      { ...created, questionCount: 0 },
+      { ...created, questionCount: 0, viewerCanModify: true },
     ]);
     return withAudio;
   }
@@ -153,7 +237,8 @@ export class SharedMaterialService {
   ): Promise<SharedMaterialResponseDto> {
     this.assertEnabled();
     const existing = await this.findOrThrow(id);
-    await this.assertWriteAccess(actor, existing.courseId);
+    const access = await this.assertWriteAccess(actor, existing.courseId);
+    await this.assertCanModifySet(access, id);
     assertSetHeader(
       dto.content ?? existing.content,
       dto.audioId !== undefined ? dto.audioId : existing.audioId,
@@ -200,8 +285,13 @@ export class SharedMaterialService {
       });
       return row;
     });
+    // Vừa qua `assertCanModifySet`, sửa phần đầu không đổi câu trong bộ.
     const [withAudio] = await withAudioRefs(this.prisma, [
-      { ...updated, questionCount: await this.activeQuestionCount(id) },
+      {
+        ...updated,
+        questionCount: await this.activeQuestionCount(id),
+        viewerCanModify: true,
+      },
     ]);
     return withAudio;
   }
@@ -251,7 +341,8 @@ export class SharedMaterialService {
 
   /**
    * Sắp lại thứ tự câu trong bộ: `questionIds` phải đúng là mọi câu (chưa xoá)
-   * của bộ, mỗi câu một lần; vị trí = thứ tự trong danh sách.
+   * của bộ, mỗi câu một lần; vị trí = thứ tự trong danh sách. Luật Bộ câu hỏi
+   * (`assertCanModifySet`) áp trước khi kiểm danh sách.
    */
   async reorderQuestions(
     id: string,
@@ -260,7 +351,8 @@ export class SharedMaterialService {
   ): Promise<void> {
     this.assertEnabled();
     const existing = await this.findOrThrow(id);
-    await this.assertWriteAccess(actor, existing.courseId);
+    const access = await this.assertWriteAccess(actor, existing.courseId);
+    await this.assertCanModifySet(access, id);
     const members = await this.prisma.question.findMany({
       where: { sharedMaterialId: id, deletedAt: null },
       select: { id: true },
@@ -297,7 +389,7 @@ export class SharedMaterialService {
   ): Promise<void> {
     this.assertEnabled();
     const set = await this.findOrThrow(id);
-    await this.assertWriteAccess(actor, set.courseId);
+    const access = await this.assertWriteAccess(actor, set.courseId);
     const question = await this.prisma.question.findUnique({
       where: { id: questionId },
     });
@@ -307,6 +399,8 @@ export class SharedMaterialService {
     if (question.courseId !== set.courseId) {
       throw new BadRequestException('Câu phải cùng khoá với bộ.');
     }
+    // Chuyển câu vào bộ là sửa câu (gỡ khỏi tiết, đổi chuyên đề): luật tác giả câu hỏi.
+    assertCanModifyQuestion(access, question.createdByStaffId);
     if (question.sharedMaterialId) {
       throw new BadRequestException(
         question.sharedMaterialId === id
@@ -348,13 +442,14 @@ export class SharedMaterialService {
   ): Promise<void> {
     this.assertEnabled();
     const set = await this.findOrThrow(id);
-    await this.assertWriteAccess(actor, set.courseId);
+    const access = await this.assertWriteAccess(actor, set.courseId);
     const question = await this.prisma.question.findUnique({
       where: { id: questionId },
     });
     if (!question || question.deletedAt || question.sharedMaterialId !== id) {
       throw new NotFoundException('Câu không thuộc bộ này.');
     }
+    assertCanModifyQuestion(access, question.createdByStaffId);
     await this.prisma.$transaction(async (tx) => {
       await tx.questionLink.deleteMany({ where: { questionId } });
       await tx.lessonQuiz.deleteMany({ where: { questionId } });
@@ -379,7 +474,9 @@ export class SharedMaterialService {
   async delete(id: string, actor: MaterialActor) {
     this.assertEnabled();
     const existing = await this.findOrThrow(id);
-    await this.assertWriteAccess(actor, existing.courseId);
+    const access = await this.assertWriteAccess(actor, existing.courseId);
+    // Xoá bộ là xoá mọi câu của bộ: luật Bộ câu hỏi.
+    await this.assertCanModifySet(access, id);
     const now = new Date();
     return this.prisma.$transaction(async (tx) => {
       const inSet = { question: { sharedMaterialId: id } };

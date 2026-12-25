@@ -233,7 +233,9 @@ export default function TrainingStaffList() {
   ) => (
     <StaffAchievementsButton
       count={staff.achievementCount}
-      editable={staff.id !== viewer.staffId}
+      // Mục 17 (24/12/2026): cờ backend — TB chỉ cấp dưới; Ban Đào Tạo
+      // thường trừ chính mình, Admin và người mang role trưởng.
+      editable={staff.canEditAchievements}
       className={className}
       onOpen={() => setAchievementsTarget(staff)}
     />
@@ -601,7 +603,7 @@ export default function TrainingStaffList() {
           mode="training"
           staffId={achievementsTarget.id}
           staffName={staffName(achievementsTarget)}
-          editable={achievementsTarget.id !== viewer.staffId}
+          editable={achievementsTarget.canEditAchievements}
           onClose={() => {
             setAchievementsTarget(null);
             // Số thành tích trên danh sách đổi theo chỉnh sửa trong popup.

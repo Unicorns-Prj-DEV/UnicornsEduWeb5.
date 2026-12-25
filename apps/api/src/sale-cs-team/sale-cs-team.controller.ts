@@ -347,12 +347,15 @@ export class SaleCsTeamController {
   @ApiOperation({
     summary: 'Trưởng phòng: thưởng của thành viên (có số tiền)',
     description:
-      'Thêm/sửa/xoá thưởng/phạt chờ thanh toán qua POST/PATCH/DELETE cùng prefix; thanh toán vẫn chỉ Admin và Kế toán chi.',
+      'Phạm vi xem = phạm vi quản lý thưởng (12/2026): chỉ nhân sự dưới cấp — không phải chính mình, Admin hay người giữ role trưởng (kể cả khi kiêm sale / CSKH). Trưởng phòng xem thưởng của mình ở thu nhập cá nhân. Thêm/sửa/xoá thưởng/phạt chờ thanh toán qua POST/PATCH/DELETE cùng prefix; thanh toán vẫn chỉ Admin và Kế toán chi.',
   })
   @ApiParam({ name: 'staffId', description: 'Staff id (UNISTAFF-…)' })
   @ApiResponse({ status: 200, description: 'Danh sách thưởng.' })
   @ApiResponse({ status: 400, description: 'Tháng sai định dạng.' })
-  @ApiResponse({ status: 403, description: FORBIDDEN_NOT_HEAD })
+  @ApiResponse({
+    status: 403,
+    description: `${FORBIDDEN_NOT_HEAD} Hoặc target là chính mình / Admin / người giữ role trưởng (ngoài phạm vi quản lý thưởng).`,
+  })
   @ApiResponse({ status: 404, description: 'Không thuộc đội Sale & CSKH.' })
   listBonuses(
     @CurrentUser() user: JwtPayload,

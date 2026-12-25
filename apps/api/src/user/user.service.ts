@@ -1169,7 +1169,7 @@ export class UserService {
 
     // Chặn quyền trước khi tạo user pending, tránh tạo xong mới 403.
     const policyActor = await resolveStaffPolicyActor(this.prisma, auditActor);
-    assertStaffCreateAllowed(policyActor, {});
+    assertStaffCreateAllowed(policyActor, { roles: data.roles });
     assertStaffRoleChangeAllowed(policyActor, {
       targetStaffId: null,
       previousRoles: [],

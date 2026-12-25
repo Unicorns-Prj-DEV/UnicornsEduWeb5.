@@ -87,8 +87,10 @@ function AdminStaffPageContent() {
     retry: false,
     staleTime: 60_000,
   });
-  const { isAccountant, isAdmin } = resolveAdminShellAccess(fullProfile);
-  const canDeleteStaff = !isAccountant;
+  const { isAdmin } = resolveAdminShellAccess(fullProfile);
+  // `DELETE /staff/:id` chỉ Admin (allowlist staff rỗng) — trưởng / Kế toán chi
+  // vào trang này qua `/staff/staffs` không được thấy nút xoá.
+  const canDeleteStaff = isAdmin;
   /**
    * 28/11: người vừa Kế toán chi vừa là role trưởng được `/staff/staffs` cho
    * vào trang này (ưu tiên hơn danh sách Ban Đào tạo / Sale & CSKH / Ban

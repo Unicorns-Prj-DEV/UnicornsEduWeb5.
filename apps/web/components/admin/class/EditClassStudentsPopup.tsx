@@ -32,6 +32,8 @@ type Props = {
   onClose: () => void;
   classDetail: ClassDetail;
   mode?: "roster" | "tuition";
+  /** Gọi sau khi lưu xong (vd. workspace staff làm mới query staff-ops). */
+  onSaved?: () => Promise<unknown> | void;
 };
 
 type SelectedStudent = {
@@ -124,6 +126,7 @@ export default function EditClassStudentsPopup({
   onClose,
   classDetail,
   mode = "roster",
+  onSaved,
 }: Props) {
   if (!open) return null;
 
@@ -132,6 +135,7 @@ export default function EditClassStudentsPopup({
       onClose={onClose}
       classDetail={classDetail}
       mode={mode}
+      onSaved={onSaved}
     />
   );
 }
@@ -140,6 +144,7 @@ function EditClassStudentsDialog({
   onClose,
   classDetail,
   mode = "roster",
+  onSaved,
 }: Omit<Props, "open">) {
   const queryClient = useQueryClient();
   const studentSearchRef = useRef<HTMLDivElement>(null);
@@ -267,6 +272,7 @@ function EditClassStudentsDialog({
           queryClient.invalidateQueries({ queryKey: ["class", "detail", classDetail.id] }),
           queryClient.invalidateQueries({ queryKey: ["class", "list"] }),
         ]);
+        await onSaved?.();
       },
     });
   };

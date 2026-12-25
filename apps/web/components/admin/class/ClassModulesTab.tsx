@@ -5,9 +5,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Layers, Plus } from "lucide-react";
 import { classKeys } from "@/lib/query-keys";
 import type {
+  ClassContentAccessDto,
   ClassContentRemovalTarget,
   TheoryProgressTarget,
 } from "@/dtos/class-content.dto";
+import { useClassContentAccess } from "@/hooks/use-class-content-access";
+import { Skeleton } from "@/components/ui/skeleton";
 import ClassContentManager from "@/components/admin/ClassContentManager";
 import ClassModulesDialog from "@/components/admin/ClassModulesDialog";
 import ClassModuleGroups from "@/components/admin/class/ClassModuleGroups";
@@ -17,51 +20,79 @@ import RemoveClassContentItemDialog from "@/components/admin/class/RemoveClassCo
 const TOOLBAR_BUTTON_CLASS =
   "inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-semibold text-text-primary hover:bg-bg-secondary";
 
+const NO_ACCESS_MESSAGE =
+  "Nội dung chuyên đề chỉ hiển thị cho Admin, gia sư của lớp, Quản lý lớp, Trưởng ban Đào tạo và Trưởng phòng Sale & CSKH.";
+
 /**
  * Tab **Chuyên đề** trang lớp admin/staff: thêm/gỡ chuyên đề, thêm/gỡ lẻ tiết,
- * nhóm nội dung theo thứ tự của lớp (kéo-thả khi `canManageContent`).
+ * nhóm nội dung theo thứ tự của lớp (kéo-thả khi quản lý được).
  *
- * Nội dung lớp chỉ Admin, gia sư của lớp và Quản lý lớp vào được (BE
- * `validateStaffClassAccess`); role khác thấy thông báo, không gọi API.
+ * Quyền theo lớp lấy từ `GET /class/:id/content/access` (hợp quyền theo role,
+ * 24/12/2026): **quản lý** = Admin, gia sư đang dạy lớp, Quản lý lớp, Trưởng
+ * ban Đào tạo; **chỉ xem** = Trưởng phòng Sale & CSKH (xem tiết, Tiến độ, Kết
+ * quả, In đề; không thêm/gỡ/ẩn/sắp thứ tự, không chấm). 404 → thông báo.
  */
 export default function ClassModulesTab({
   classId,
-  canManageContent,
+  canViewContent,
   practiceActionsBasePath,
 }: {
   classId: string;
   /**
-   * Admin / gia sư của lớp / Quản lý lớp: thêm/gỡ chuyên đề, thêm/gỡ lẻ tiết,
-   * sắp thứ tự, xem tiến độ lý thuyết. `false` → chỉ hiện thông báo.
+   * Gợi ý theo role (`mayReachClassContent`): `false` → hiện thông báo, không
+   * gọi API. Quyền thật (xem / quản lý / chấm) do server trả.
    */
-  canManageContent: boolean;
-  /** Có thì hiện nút Kết quả / Chấm bài cho tiết thực hành. */
+  canViewContent: boolean;
+  /** Có thì hiện nút Kết quả / Chấm bài / In đề cho tiết thực hành. */
   practiceActionsBasePath?: string | null;
 }) {
-  if (!canManageContent) {
+  const accessQuery = useClassContentAccess(classId, canViewContent);
+
+  if (!canViewContent) {
+    return <NoContentAccess />;
+  }
+
+  if (accessQuery.isLoading) {
     return (
-      <div className="rounded-xl border border-dashed border-border-default p-6 text-center text-sm text-text-muted">
-        Nội dung chuyên đề chỉ hiển thị cho Admin, gia sư của lớp và Quản lý
-        lớp.
+      <div className="space-y-2">
+        {[1, 2].map((i) => (
+          <Skeleton key={i} className="h-14 w-full rounded-xl" />
+        ))}
       </div>
     );
+  }
+
+  if (!accessQuery.data) {
+    return <NoContentAccess />;
   }
 
   return (
     <ClassModulesWorkspace
       classId={classId}
+      access={accessQuery.data}
       practiceActionsBasePath={practiceActionsBasePath}
     />
   );
 }
 
+function NoContentAccess() {
+  return (
+    <div className="rounded-xl border border-dashed border-border-default p-6 text-center text-sm text-text-muted">
+      {NO_ACCESS_MESSAGE}
+    </div>
+  );
+}
+
 function ClassModulesWorkspace({
   classId,
+  access,
   practiceActionsBasePath,
 }: {
   classId: string;
+  access: ClassContentAccessDto;
   practiceActionsBasePath?: string | null;
 }) {
+  const canManage = access.canManage;
   const queryClient = useQueryClient();
   const [practiceAddOpen, setPracticeAddOpen] = useState(false);
   const [modulesOpen, setModulesOpen] = useState(false);
@@ -76,37 +107,48 @@ function ClassModulesWorkspace({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setModulesOpen(true)}
-          className={TOOLBAR_BUTTON_CLASS}
-        >
-          <Layers className="size-3.5" />
-          Chuyên đề
-        </button>
-        <button
-          type="button"
-          onClick={() => setPracticeAddOpen(true)}
-          className={TOOLBAR_BUTTON_CLASS}
-        >
-          <Plus className="size-3.5" />
-          Thêm tiết
-        </button>
-      </div>
+      {canManage ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setModulesOpen(true)}
+            className={TOOLBAR_BUTTON_CLASS}
+          >
+            <Layers className="size-3.5" />
+            Chuyên đề
+          </button>
+          <button
+            type="button"
+            onClick={() => setPracticeAddOpen(true)}
+            className={TOOLBAR_BUTTON_CLASS}
+          >
+            <Plus className="size-3.5" />
+            Thêm tiết
+          </button>
+        </div>
+      ) : (
+        <p className="rounded-xl border border-border-default bg-bg-secondary/40 px-3 py-2 text-xs text-text-secondary">
+          Bạn đang xem nội dung lớp ở chế độ chỉ xem. Thêm, gỡ, ẩn tiết, đổi
+          lịch lần giao hay chấm bài cần Admin, gia sư của lớp, Quản lý lớp hoặc
+          Trưởng ban Đào tạo.
+        </p>
+      )}
 
       <ClassModuleGroups
         classId={classId}
-        canReorder
+        canReorder={canManage}
+        canGrade={access.canGrade}
         practiceActionsBasePath={practiceActionsBasePath}
         onOpenItem={(id) => setOpenContent({ id, token: Date.now() })}
         onOpenTheoryProgress={setTheoryProgressItem}
-        onRemoveItem={setRemoveItem}
+        onRemoveItem={canManage ? setRemoveItem : undefined}
       />
 
       <ClassContentManager
         classId={classId}
-        canManage
+        canManage={canManage}
+        canGrade={access.canGrade}
+        canEditCourseContent={access.canEditCourseContent}
         practiceActionsBasePath={practiceActionsBasePath}
         addOnly
         addOpen={practiceAddOpen}
@@ -120,18 +162,20 @@ function ClassModulesWorkspace({
         }}
       />
 
-      {modulesOpen ? (
+      {canManage && modulesOpen ? (
         <ClassModulesDialog
           classId={classId}
           onClose={() => setModulesOpen(false)}
         />
       ) : null}
 
-      <RemoveClassContentItemDialog
-        classId={classId}
-        target={removeItem}
-        onClose={() => setRemoveItem(null)}
-      />
+      {canManage ? (
+        <RemoveClassContentItemDialog
+          classId={classId}
+          target={removeItem}
+          onClose={() => setRemoveItem(null)}
+        />
+      ) : null}
 
       {theoryProgressItem ? (
         <TheoryProgressDialog

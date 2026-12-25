@@ -15,6 +15,10 @@ import * as authApi from "@/lib/apis/auth.api";
 import * as staffOpsApi from "@/lib/apis/staff-ops.api";
 import { canPublishNotifications } from "@/lib/notification-publisher-access";
 import { resolveStaffLessonWorkspace } from "@/lib/staff-lesson-workspace";
+import {
+  STAFF_SELF_READ_ONLY_HOME,
+  isStaffSelfReadOnly,
+} from "@/lib/staff-self-read-only";
 import { clearLogoutScopedQueries } from "@/lib/query-invalidation";
 import { SidebarNotificationTray, SidebarThemePicker } from "@/components/shell";
 import UserAvatar from "@/components/ui/UserAvatar";
@@ -167,7 +171,8 @@ const DEFAULT_MENU_ITEMS: MenuItem[] = [
     },
     {
       href: "/staff/calendar",
-      label: ({ isTraining }) => (isTraining ? "Lịch lớp" : "Lịch dạy"),
+      // 24/12/2026: một nhãn «Lịch» cho mọi role (lớp mình dạy + lớp mình quản lý).
+      label: "Lịch",
       icon: <IconCalendar />,
       isActive: (pathname) =>
         pathname === "/staff/calendar" || pathname.startsWith("/staff/calendar/"),
@@ -623,27 +628,31 @@ export default function StaffSidebar() {
     staleTime: 60_000,
   });
 
-  const staffRoles = fullProfile?.staffInfo?.roles ?? [];
+  // 24/12/2026: nhân sự ngừng hoạt động mất mọi quyền theo role — chỉ còn «Cá nhân».
+  const isSelfReadOnly = isStaffSelfReadOnly(fullProfile);
+  const staffRoles = isSelfReadOnly ? [] : (fullProfile?.staffInfo?.roles ?? []);
   const hasStaffProfile = Boolean(fullProfile?.staffInfo?.id);
   const isFullAdmin =
     fullProfile?.roleType === "admin" || staffRoles.includes("admin");
   const isAssistant = hasStaffProfile && hasSaleCsHeadAccess(staffRoles);
-  const canAccessClassWorkspace =
-    fullProfile?.roleType === "admin" || staffRoles.includes("teacher");
+  // 24/12/2026: staff role `admin` = Admin toàn quyền → có menu Lịch như user admin
+  // (guard `/staff/calendar` và `resolveCalendarActor` cho qua).
+  const canAccessClassWorkspace = isFullAdmin || staffRoles.includes("teacher");
   const isTraining = hasTrainingAccess(staffRoles);
   const canAccessCustomerCareSelf =
     hasStaffProfile && staffRoles.includes("customer_care");
   const lessonWorkspace = resolveStaffLessonWorkspace(fullProfile);
-  const isAccountantIncome =
-    staffRoles.includes("accountant_income") || staffRoles.includes("accountant");
+  const isAccountantIncome = staffRoles.includes("accountant_income");
   const isAccountantExpense = staffRoles.includes("accountant_expense");
   const isAccountant = isAccountantIncome || isAccountantExpense;
   // `scope=managed`: chỉ đếm lớp mình quản lý, kể cả khi kiêm gia sư; chỉ cần biết có hay không.
+  // 24/12/2026: bật cho mọi Ban Đào tạo (hợp quyền) — trước đó tắt khi kiêm Kế toán /
+  // Trưởng phòng / Admin nên Quản lý lớp kiêm role đó mất menu «Yêu cầu dời báo cáo».
   const { data: managedClassPage } = useQuery({
     queryKey: ["staff-sidebar", "training-managed-classes"],
     queryFn: () =>
       staffOpsApi.getClasses({ page: 1, limit: 1, scope: "managed" }),
-    enabled: isTraining && !isAccountant && !isFullAdmin && !isAssistant,
+    enabled: isTraining,
     staleTime: 5 * 60_000,
   });
   const hasManagedClasses = (managedClassPage?.meta.total ?? 0) > 0;
@@ -696,6 +705,7 @@ export default function StaffSidebar() {
   const menuItems = dedupeMenuItems(baseMenuItems).filter((item) =>
     // Giáo án học sinh giỏi chỉ có trên IT.
     !(giftedLessonPlanEnabled === false && isGiftedLessonPlanRoute(item.href)) &&
+    (!isSelfReadOnly || item.href === STAFF_SELF_READ_ONLY_HOME) &&
     item.isVisible(menuVisibility),
   );
   const activeMenuHref = resolveActiveMenuHref(pathname, menuItems);
@@ -951,7 +961,10 @@ export default function StaffSidebar() {
 
             <SidebarThemePicker compact={compact} onMobileClose={handleMobileClose} />
 
-            <SidebarNotificationTray compact={compact} enableUnreadWarning />
+            {/* Ngừng hoạt động: feed thông báo là route nhân sự → ẩn. */}
+            {isSelfReadOnly ? null : (
+              <SidebarNotificationTray compact={compact} enableUnreadWarning />
+            )}
 
             <div className={`min-w-0 flex-1 ${compact ? "hidden" : ""}`} aria-hidden />
 

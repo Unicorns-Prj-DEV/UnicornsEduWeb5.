@@ -12,6 +12,10 @@ export { default as EditStudentClassesPopup } from "./EditStudentClassesPopup";
 export { default as StudentBalancePopup } from "./StudentBalancePopup";
 export { default as StudentWalletHistoryPopup } from "./StudentWalletHistoryPopup";
 export { default as StudentExamCard } from "./StudentExamCard";
+export {
+    default as StudentGradebookCard,
+    STUDENT_DETAIL_GRADEBOOK_OPEN_KEY,
+} from "./StudentGradebookCard";
 export { default as StudentClassTuitionPopup } from "./StudentClassTuitionPopup";
 export { default as StudentDevicePopup } from "./StudentDevicePopup";
 export { default as LinkUniojAccountPopup } from "./LinkUniojAccountPopup";

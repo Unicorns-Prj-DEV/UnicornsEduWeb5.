@@ -278,6 +278,8 @@ export default function PracticeResultsView({
     queryFn: () => getPracticeStats(classId, assignmentId),
   });
   useQueryErrorToast(isError, "Không tải được kết quả lần giao.");
+  /** Trưởng phòng Sale & CSKH chỉ xem (BE trả `canGrade: false`). */
+  const canGrade = data?.canGrade !== false;
 
   const counts = useMemo(() => resultsFilterCounts(data?.students ?? []), [data?.students]);
   const visibleStudents = useMemo(
@@ -312,7 +314,7 @@ export default function PracticeResultsView({
       ? {}
       : rowLink(
           studentAttemptHref(routeBase, assignmentId, row.studentId, {
-            grading: filter === "cho-cham",
+            grading: canGrade && filter === "cho-cham",
             filter,
           }),
           `Mở bài làm của ${row.studentName}`,
@@ -415,7 +417,7 @@ export default function PracticeResultsView({
           </span>
           {data.pendingEssayCount > 0 ? (
             <span className="inline-flex items-center gap-0.5 text-sm font-medium text-warning">
-              Chấm bài
+              {canGrade ? "Chấm bài" : "Xem bài"}
               <ChevronRight className="size-4" />
             </span>
           ) : (

@@ -33,6 +33,8 @@ export interface AuthProfileDto {
     staff: {
       canAccess: boolean;
       profileComplete: boolean;
+      /** Nhân sự ngừng hoạt động: chỉ xem phần của mình ở Trang nhân sự. */
+      selfReadOnly: boolean;
     };
     student: {
       canAccess: boolean;

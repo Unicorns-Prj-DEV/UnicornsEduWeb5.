@@ -76,7 +76,16 @@ export class StudentGalleryController {
     status: 200,
     description: 'Gallery items ordered by sortOrder.',
   })
-  list(@Param('studentId', new ParseStudentIdPipe()) studentId: string) {
+  @ApiResponse({ status: 404, description: 'Student out of CSKH scope.' })
+  async list(
+    @CurrentUser() user: JwtPayload,
+    @Param('studentId', new ParseStudentIdPipe()) studentId: string,
+  ) {
+    // Cùng phạm vi với GET /student/:id: CSKH chỉ học sinh mình chăm sóc.
+    await this.galleryService.assertCanViewStudentGallery(studentId, {
+      userId: user.id,
+      roleType: user.roleType,
+    });
     return this.galleryService.list(studentId);
   }
 

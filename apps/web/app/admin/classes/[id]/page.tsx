@@ -22,7 +22,11 @@ import * as classApi from "@/lib/apis/class.api";
 import * as sessionApi from "@/lib/apis/session.api";
 import * as staffOpsApi from "@/lib/apis/staff-ops.api";
 import * as surveysApi from "@/lib/apis/surveys.api";
-import { buildEndClassConfirmMessage, formatCurrency } from "@/lib/class.helpers";
+import { buildEndClassConfirmMessage } from "@/lib/class.helpers";
+import {
+  buildStopLearningRosterPayload,
+  getStudentPackageSummary,
+} from "@/lib/class-student-roster-payload";
 import {
   ClassCard,
   ClassStudentCaretakerCell,
@@ -46,6 +50,7 @@ import StudentClassTuitionPopup from "@/components/admin/student/StudentClassTui
 import QueryRefreshStrip from "@/components/ui/query-refresh-strip";
 import MonthNav from "@/components/admin/MonthNav";
 import ClassModulesTab from "@/components/admin/class/ClassModulesTab";
+import { mayReachClassContent } from "@/lib/class-content-access";
 import ClassTrainingManagerAssignDialog from "@/components/admin/class/ClassTrainingManagerAssignDialog";
 import ClassUniojLinkCard from "@/components/admin/class/ClassUniojLinkCard";
 import ClassMoodleLinkCard from "@/components/admin/class/ClassMoodleLinkCard";
@@ -59,7 +64,6 @@ import {
   ClassStatus,
   ClassDetail,
   ClassStudent,
-  UpdateClassStudentsPayload,
 } from "@/dtos/class.dto";
 import type {
   CreateClassSurveyPayload,
@@ -112,41 +116,11 @@ const STATUS_LABELS: Record<ClassStatus, string> = {
 };
 
 
-function getStudentPackageSummary(
-  student: ClassStudent,
-): string | null {
-  const effectivePackageTotal = student.effectiveTuitionPackageTotal;
-  const effectivePackageSession = student.effectiveTuitionPackageSession;
-
-  if (effectivePackageTotal == null && effectivePackageSession == null) {
-    return null;
-  }
-
-  return `${formatCurrency(effectivePackageTotal)} / ${effectivePackageSession ?? "—"} buổi`;
-}
-
 function getStudentEffectiveTuitionPerSession(student: ClassStudent): number {
   return typeof student.effectiveTuitionPerSession === "number" &&
     Number.isFinite(student.effectiveTuitionPerSession)
     ? student.effectiveTuitionPerSession
     : 0;
-}
-
-function toClassStudentRosterPayload(
-  student: ClassStudent,
-): UpdateClassStudentsPayload["students"][number] {
-  return {
-    id: student.id,
-    ...(student.customTuitionPerSession != null
-      ? { custom_tuition_per_session: student.customTuitionPerSession }
-      : {}),
-    ...(student.customTuitionPackageTotal != null
-      ? { custom_tuition_package_total: student.customTuitionPackageTotal }
-      : {}),
-    ...(student.customTuitionPackageSession != null
-      ? { custom_tuition_package_session: student.customTuitionPackageSession }
-      : {}),
-  };
 }
 
 function isClassStudentActive(student: ClassStudent): boolean {
@@ -233,8 +207,9 @@ export default function AdminClassDetailPage() {
     adminAccess.isCustomerCare;
   /**
    * #272: Trưởng phòng chỉ xem Thông tin lớp, Học phí lớp, gia sư (không lương),
-   * lịch, học sinh và lịch bù. Khảo sát / cảnh báo thiếu buổi vẫn là route của
-   * Admin + kế toán nên không gọi để tránh 403. 15/11: lịch sử buổi mở riêng
+   * lịch, học sinh và lịch bù. Khảo sát vẫn là route của Admin + kế toán nên
+   * không gọi để tránh 403 (24/12/2026: Cảnh báo chưa dạy mở riêng —
+   * `canViewMissedTeachingAlerts`). 15/11: lịch sử buổi mở riêng
    * (`usesSaleCsHeadSessionView`).
    */
   const canViewClassOperations = isAdmin || isAccountant;
@@ -248,12 +223,24 @@ export default function AdminClassDetailPage() {
     canViewClassOperations || usesStaffOpsClassOperations;
   /**
    * 15/11: Trưởng phòng Sale & CSKH xem lịch sử buổi (route admin, backend che
-   * lương gia sư) để xoá buổi. Không có khảo sát / cảnh báo thiếu buổi.
+   * lương gia sư) để xoá buổi. Không có khảo sát.
    */
   const usesSaleCsHeadSessionView =
     !canViewClassSurveysAndAlerts && isSaleCsHead;
   const canViewSessionHistory =
     canViewClassSurveysAndAlerts || usesSaleCsHeadSessionView;
+  /**
+   * 24/12/2026: «Cảnh báo chưa dạy» mọi lớp qua route admin
+   * `GET /sessions/class/:id/missed-teaching-alerts` — Admin, Kế toán chi (chỉ
+   * xem), Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH (giải trình vắng / xếp
+   * lịch bù). Kế toán thu không xem (backend 403). Gồm cả cảnh báo của khung
+   * giờ «Chưa có gia sư».
+   */
+  const canViewMissedTeachingAlerts =
+    isAdmin ||
+    adminAccess.isAccountantExpense ||
+    isSaleCsHead ||
+    isTrainingHead;
   /** 15/11: role trưởng xoá buổi chưa thanh toán / ghi cọc (Admin xoá mọi buổi). */
   const canDeleteSessionsAsHeadRole =
     !isAdmin && canDeleteSessionsAsHead(adminAccess.staffRoles);
@@ -291,6 +278,15 @@ export default function AdminClassDetailPage() {
   const canEditTeacherRoster = isAdmin;
   /** POST /sessions chỉ Admin trên route admin; giữ CTA khớp backend. */
   const canCreateSession = isAdmin;
+  /**
+   * Tab Chuyên đề (24/12/2026): gợi ý theo role để khỏi gọi API cho Kế toán /
+   * CSKH thuần. Quản lý (Admin, gia sư / Quản lý lớp của lớp, Trưởng ban Đào
+   * tạo) hay chỉ xem (Trưởng phòng Sale & CSKH) do `GET /class/:id/content/access`.
+   */
+  const canReachClassContent = mayReachClassContent({
+    isAdmin,
+    staffRoles: adminAccess.staffRoles,
+  });
   const canManageSurveys = isAdmin;
   /** Thêm/bớt học sinh (PATCH /class/:id/students): Admin + Trưởng phòng (#273). */
   const canManageClassStudents = isAdmin || isSaleCsHead;
@@ -393,10 +389,13 @@ export default function AdminClassDetailPage() {
       }));
   /**
    * 12/2026: Trưởng phòng Sale & CSKH giao / gỡ Quản lý lớp (kể cả chính mình)
-   * + % mức lớp, qua `PATCH /class/:id/training-manager`. Chỉ hiện nút riêng khi
-   * không có form «Gia sư & quản lý» (Admin / Trưởng ban đã có trong form đó).
+   * + % mức lớp trên mọi lớp, qua `PATCH /class/:id/training-manager` (BE
+   * `canAssignClassManager`). Hiện nút riêng khi form gia sư đang dùng không có
+   * ô Quản lý lớp — chỉ form Admin và form Trưởng ban có; form lương gia sư
+   * (Kế toán chi / Quản lý lớp kiêm Trưởng phòng) thì không (24/12/2026).
    */
-  const canAssignManagerOnly = isSaleCsHead && !canEditTeacherCompensation;
+  const teachersPopupHasManagerPicker = canEditTeacherRoster || isTrainingHead;
+  const canAssignManagerOnly = isSaleCsHead && !teachersPopupHasManagerPicker;
 
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
@@ -407,10 +406,8 @@ export default function AdminClassDetailPage() {
   const { data: missedTeachingAlerts = [] } = useQuery<MissedTeachingAlert[]>({
     queryKey: missedAlertsQueryKey,
     queryFn: () =>
-      (usesStaffOpsClassOperations
-        ? staffOpsApi.getMissedTeachingAlertsByClassId
-        : sessionApi.getMissedTeachingAlertsByClassId)(id, { days: 31 }),
-    enabled: !!id && canViewClassSurveysAndAlerts,
+      sessionApi.getMissedTeachingAlertsByClassId(id, { days: 31 }),
+    enabled: !!id && canViewMissedTeachingAlerts,
     placeholderData: keepPreviousData,
   });
 
@@ -670,9 +667,7 @@ export default function AdminClassDetailPage() {
     mutationFn: async (student: ClassStudent) => {
       setStopLearningPendingStudentId(student.id);
       return classApi.updateClassStudents(id, {
-        students: activeClassStudents
-          .filter((item) => item.id !== student.id)
-          .map(toClassStudentRosterPayload),
+        students: buildStopLearningRosterPayload(activeClassStudents, student.id),
       });
     },
     onSuccess: async (_data, student) => {
@@ -1008,6 +1003,12 @@ export default function AdminClassDetailPage() {
           classDetail={classDetail}
           teachers={popupTeachers}
           defaultTeacherId={currentClassTeacherId}
+          // 24/12/2026: «Ngày hiệu lực» chỉ Admin + Trưởng ban Đào tạo —
+          // Trưởng phòng Sale & CSKH sửa lịch nhưng không thấy ô ngày.
+          allowEffectiveFromEdit={classWriteAccess.canSetScheduleEffectiveFrom}
+          // 25/12/2026: Trưởng phòng (không kiêm Trưởng ban / Admin) sửa ngày / giờ
+          // nhưng không gán gia sư — khung giờ mới «Chưa có gia sư» (BE 403 nếu gán).
+          lockTeacherAssignment={!classWriteAccess.canAssignScheduleTeacher}
         />
       ) : null}
       {canOpenClassStudentsPopup ? (
@@ -1090,22 +1091,27 @@ export default function AdminClassDetailPage() {
             onStopTeaching={handleStopTeaching}
             stopTeachingPendingTeacherId={stopTeachingPendingTeacherId}
             action={
-              canEditTeacherCompensation ? (
-                <button
-                  type="button"
-                  onClick={() => setTeachersPopupOpen(true)}
-                  className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors duration-200 hover:bg-bg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:min-h-0 sm:w-auto"
-                >
-                  Chỉnh sửa
-                </button>
-              ) : canAssignManagerOnly ? (
-                <button
-                  type="button"
-                  onClick={() => setManagerAssignDialogOpen(true)}
-                  className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors duration-200 hover:bg-bg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:min-h-0 sm:w-auto"
-                >
-                  Quản lý lớp
-                </button>
+              canEditTeacherCompensation || canAssignManagerOnly ? (
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                  {canAssignManagerOnly ? (
+                    <button
+                      type="button"
+                      onClick={() => setManagerAssignDialogOpen(true)}
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors duration-200 hover:bg-bg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:min-h-0 sm:w-auto"
+                    >
+                      Quản lý lớp
+                    </button>
+                  ) : null}
+                  {canEditTeacherCompensation ? (
+                    <button
+                      type="button"
+                      onClick={() => setTeachersPopupOpen(true)}
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-medium text-text-primary transition-colors duration-200 hover:bg-bg-tertiary focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus sm:min-h-0 sm:w-auto"
+                    >
+                      Chỉnh sửa
+                    </button>
+                  ) : null}
+                </div>
               ) : null
             }
           />
@@ -1561,21 +1567,16 @@ export default function AdminClassDetailPage() {
           onChanged={handleMakeupScheduleChanged}
         />
 
-        {canViewClassSurveysAndAlerts ? (
+        {canViewMissedTeachingAlerts ? (
           <MissedTeachingAlertsCard
             alerts={missedTeachingAlerts}
             canCreateMakeup={canCreateMakeupSchedule}
             createMakeupFn={classApi.createClassMakeupEvent}
-            saveExplanationFn={
-              usesStaffOpsClassOperations
-                ? staffOpsApi.createMissedTeachingExplanation
-                : sessionApi.createMissedTeachingExplanation
-            }
-            updateExplanationFn={
-              usesStaffOpsClassOperations
-                ? staffOpsApi.updateMissedTeachingExplanation
-                : sessionApi.updateMissedTeachingExplanation
-            }
+            // 24/12/2026: giải trình đi route admin (Admin + hai trưởng, mọi
+            // lớp) như MakeupScheduleCard. Route staff-ops chỉ cho gia sư /
+            // Quản lý lớp của lớp → Trưởng ban ở lớp không quản lý bị 403.
+            saveExplanationFn={sessionApi.createMissedTeachingExplanation}
+            updateExplanationFn={sessionApi.updateMissedTeachingExplanation}
             onChanged={handleMakeupScheduleChanged}
           />
         ) : null}
@@ -1649,12 +1650,16 @@ export default function AdminClassDetailPage() {
                     label="Đang tải lại dữ liệu…"
                     className="mb-3"
                   />
-                  <ClassSurveyDeadlineExtensionsSection
-                    classId={classDetail.id}
-                    className={classDetail.name}
-                    openSurveys={availableSurveys}
-                    canRequest={false}
-                  />
+                  {/* 24/12/2026: route dời hạn khảo sát dùng `resolveClassViewerActor`
+                      (Trưởng phòng thuần bị 403) → chỉ hiện cho nhóm xem khảo sát. */}
+                  {canViewClassSurveysAndAlerts ? (
+                    <ClassSurveyDeadlineExtensionsSection
+                      classId={classDetail.id}
+                      className={classDetail.name}
+                      openSurveys={availableSurveys}
+                      canRequest={false}
+                    />
+                  ) : null}
                   <ClassSurveyPanel
                     className={classDetail.name}
                     surveys={surveysInMonth}
@@ -1712,10 +1717,16 @@ export default function AdminClassDetailPage() {
                             }
                             allowAttendanceTuitionEdits={canEditSessions}
                             allowPaymentStatusEdit={canEditSessionPaymentStatus}
-                            readOnlySessionDetails={!canEditSessions && !canEditSessionPaymentStatus}
+                            // 24/12/2026: Kế toán chi chỉ đổi thanh toán + Dạy thử;
+                            // phần khác chỉ đọc (backend 403 khi đổi field khác).
+                            readOnlySessionDetails={!canEditSessions}
+                            paymentAndTrialEditOnly={
+                              !canEditSessions && canEditSessionPaymentStatus
+                            }
+                            // 24/12/2026: Admin kiêm Kế toán vẫn xoá được buổi
+                            // (backend `DELETE /sessions/:id` cho mọi Admin).
                             allowDeleteSession={
-                              (canEditSessions && !isAccountant) ||
-                              canDeleteSessionsAsHeadRole
+                              isAdmin || canDeleteSessionsAsHeadRole
                             }
                             canDeleteSessionItem={
                               canDeleteSessionsAsHeadRole
@@ -1745,7 +1756,7 @@ export default function AdminClassDetailPage() {
               ) : (
                 <ClassModulesTab
                   classId={id}
-                  canManageContent={canCreateSession}
+                  canViewContent={canReachClassContent}
                   practiceActionsBasePath={`${routeBase}/classes/${id}`}
                 />
               )}

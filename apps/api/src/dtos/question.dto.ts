@@ -19,6 +19,7 @@ import {
   ValidatorConstraintInterface,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { MAX_BLANKS } from 'src/attempt/fill-blank';
 import { CONTENT_LIMITS } from './content-limits';
 
 /** Độ dài tối đa một đáp án hợp lệ của ô trống. */
@@ -132,6 +133,11 @@ export interface QuestionResponseDto {
   audioId: string | null;
   /** Audio kèm signed URL ngắn hạn. */
   audio: AudioRefDto | null;
+  /**
+   * Tác giả câu hỏi (hồ sơ nhân sự đã tạo câu); null = câu của đội (không truy được).
+   * Gia sư / Trưởng ban Đào tạo chỉ sửa / xoá câu có `createdByStaffId` = chính mình.
+   */
+  createdByStaffId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -277,7 +283,7 @@ export class CreateQuestionDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_BLANKS)
   @Validate(BlankAcceptedAnswersConstraint, { each: true })
   blankAnswerKey?: string[][];
 
@@ -291,7 +297,7 @@ export class CreateQuestionDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_BLANKS)
   @Validate(BlankChoiceOptionsConstraint, { each: true })
   blankChoices?: string[][] | null;
 
@@ -305,7 +311,7 @@ export class CreateQuestionDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_BLANKS)
   @IsString({ each: true })
   @MaxLength(5000, { each: true })
   blankExplanations?: string[] | null;
@@ -445,7 +451,7 @@ export class UpdateQuestionDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_BLANKS)
   @Validate(BlankAcceptedAnswersConstraint, { each: true })
   blankAnswerKey?: string[][];
 
@@ -459,7 +465,7 @@ export class UpdateQuestionDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_BLANKS)
   @Validate(BlankChoiceOptionsConstraint, { each: true })
   blankChoices?: string[][] | null;
 
@@ -473,7 +479,7 @@ export class UpdateQuestionDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_BLANKS)
   @IsString({ each: true })
   @MaxLength(5000, { each: true })
   blankExplanations?: string[] | null;
@@ -610,7 +616,7 @@ export class BulkCreateQuestionItemDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_BLANKS)
   @Validate(BlankAcceptedAnswersConstraint, { each: true })
   blankAnswerKey?: string[][];
 
@@ -624,7 +630,7 @@ export class BulkCreateQuestionItemDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_BLANKS)
   @Validate(BlankChoiceOptionsConstraint, { each: true })
   blankChoices?: string[][] | null;
 
@@ -638,7 +644,7 @@ export class BulkCreateQuestionItemDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_BLANKS)
   @IsString({ each: true })
   @MaxLength(5000, { each: true })
   blankExplanations?: string[] | null;

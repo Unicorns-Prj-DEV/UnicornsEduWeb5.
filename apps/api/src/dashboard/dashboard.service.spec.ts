@@ -1319,3 +1319,94 @@ describe('formatCostStaffName', () => {
     ).toBe('An (Đã nghỉ)');
   });
 });
+
+describe('DashboardService teacher section — gia sư đã nghỉ dạy lớp (24/12/2026)', () => {
+  const prisma = {
+    class: { findMany: jest.fn() },
+    session: { findMany: jest.fn() },
+    survey: { findMany: jest.fn() },
+    classSurvey: { groupBy: jest.fn(), findMany: jest.fn() },
+  };
+  const dashboardCacheService = {
+    wrapJson: jest.fn(
+      async <T>(options: { loader: () => Promise<T> }): Promise<T> =>
+        options.loader(),
+    ),
+  };
+  const surveyRoundService = {
+    getCurrentRound: jest.fn(() => Promise.resolve(1)),
+  };
+  let service: DashboardService;
+
+  const classRow = (
+    id: string,
+    name: string,
+    teacherStatus: string | null,
+  ) => ({
+    id,
+    name,
+    sessions: [{ date: new Date('2026-01-05T00:00:00.000Z') }],
+    teachers: [
+      {
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        status: teacherStatus,
+      },
+    ],
+    _count: { surveys: 0, students: 5, scheduleEntries: 0 },
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.session.findMany.mockResolvedValue([]);
+    prisma.survey.findMany.mockResolvedValue([
+      {
+        id: 'survey-1',
+        name: 'Khảo sát 1',
+        createdAt: new Date('2026-02-01T00:00:00.000Z'),
+        excludedClasses: [],
+      },
+    ]);
+    prisma.classSurvey.groupBy.mockResolvedValue([]);
+    prisma.classSurvey.findMany.mockResolvedValue([]);
+    service = new DashboardService(
+      prisma as never,
+      dashboardCacheService as never,
+      surveyRoundService as never,
+    );
+  });
+
+  it('flags former classes, sorts them last and skips schedule/survey alerts for them', async () => {
+    prisma.class.findMany.mockResolvedValue([
+      classRow('class-a', 'A lớp đã nghỉ', 'inactive'),
+      classRow('class-b', 'B lớp đang dạy', null),
+      classRow('class-c', 'C lớp đang dạy', 'active'),
+    ]);
+
+    const dashboard = await service.getStaffDashboard({
+      staffId: 'teacher-1',
+      staffRoles: [StaffRole.teacher],
+      query: {},
+    });
+
+    expect(
+      dashboard.teacher?.assignedClasses.map((item) => [
+        item.id,
+        item.isFormerTeacher,
+      ]),
+    ).toEqual([
+      ['class-b', false],
+      ['class-c', false],
+      ['class-a', true],
+    ]);
+    expect(
+      dashboard.teacher?.missingScheduleOrSurvey.map((item) => item.classId),
+    ).toEqual(['class-b', 'class-c']);
+    const [findManyArgs] = prisma.class.findMany.mock.calls[0] as [
+      { select: { teachers: unknown } },
+    ];
+    expect(findManyArgs.select.teachers).toEqual({
+      where: { teacherId: 'teacher-1' },
+      select: { createdAt: true, status: true },
+    });
+  });
+});

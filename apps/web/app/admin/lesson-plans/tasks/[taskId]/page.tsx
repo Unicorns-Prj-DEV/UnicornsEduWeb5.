@@ -14,7 +14,10 @@ import { toast } from "sonner";
 import LessonOutputFormPopup from "@/components/admin/lesson-plans/LessonOutputFormPopup";
 import LessonOutputQuickPopup from "@/components/admin/lesson-plans/LessonOutputQuickPopup";
 import LessonResourceFormPopup from "@/components/admin/lesson-plans/LessonResourceFormPopup";
-import { LessonTaskDetailSkeleton } from "@/components/admin/lesson-plans/LessonOverviewSkeleton";
+import {
+  LessonTaskDetailPageSkeleton,
+  LessonTaskDetailSkeleton,
+} from "@/components/admin/lesson-plans/LessonOverviewSkeleton";
 import LessonTaskFormPopup from "@/components/admin/lesson-plans/LessonTaskFormPopup";
 import {
   formatLessonDateOnly,
@@ -33,7 +36,9 @@ import type {
   LessonResourceOption,
   LessonTaskDetail,
 } from "@/dtos/lesson.dto";
+import { getFullProfile } from "@/lib/apis/auth.api";
 import * as lessonApi from "@/lib/apis/lesson.api";
+import { resolveStaffLessonWorkspace } from "@/lib/staff-lesson-workspace";
 import { LESSON_PLAN_LABEL } from "@/lib/staff.constants";
 
 function normalizePositiveInt(value: string | null, fallback = 1) {
@@ -859,7 +864,39 @@ export function LessonTaskDetailPage({
 }
 
 function AdminLessonTaskDetailPageContent() {
-  return <LessonTaskDetailPage />;
+  // 24/12/2026: route admin cũng mở cho Trưởng ban Chuyên môn / Kế toán chi
+  // (admin-shell-access) → props theo role thật như bản staff, không mặc định
+  // quyền Admin (sửa thanh toán, chi phí…).
+  const { data: profile, isLoading: isProfileLoading } = useQuery({
+    queryKey: ["auth", "full-profile"],
+    queryFn: getFullProfile,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const {
+    accountantMode,
+    canAccessTaskDetail,
+    canDeleteLessonWork,
+    canEditOutputPaymentStatus,
+    participantMode,
+  } = resolveStaffLessonWorkspace(profile);
+
+  if (isProfileLoading && !profile) {
+    return <LessonTaskDetailPageSkeleton />;
+  }
+
+  if (!canAccessTaskDetail) {
+    return null;
+  }
+
+  return (
+    <LessonTaskDetailPage
+      participantMode={participantMode}
+      accountantMode={accountantMode}
+      allowPaymentStatusEdit={canEditOutputPaymentStatus}
+      allowDelete={canDeleteLessonWork}
+    />
+  );
 }
 
 export default function AdminLessonTaskDetailPage() {

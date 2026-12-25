@@ -57,16 +57,29 @@ export class TrainingManagerController {
   })
   @ApiQuery({ name: 'search', required: false, type: String })
   @ApiQuery({ name: 'limit', required: false, type: Number })
-  @ApiResponse({ status: 200, description: 'Training staff options.' })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Danh sách `{ id, fullName }` cho dropdown Quản lý lớp (không trả role / trạng thái).',
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Chỉ Admin, Trưởng ban Đào tạo và Trưởng phòng Sale & CSKH (người được giao / gỡ Quản lý lớp) xem danh sách này (12/2026).',
+  })
   async searchTrainingManagerOptions(
+    @CurrentUser() user: JwtPayload,
     @Query('search') search?: string,
     @Query('limit') limit?: string,
   ): Promise<TrainingManagerStaffOptionDto[]> {
     const parsedLimit = limit ? parseInt(limit, 10) : undefined;
-    return this.trainingManagerService.searchTrainingManagerOptions({
-      search,
-      limit: Number.isFinite(parsedLimit) ? parsedLimit : undefined,
-    });
+    return this.trainingManagerService.searchTrainingManagerOptions(
+      { userId: user.id, roleType: user.roleType },
+      {
+        search,
+        limit: Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+      },
+    );
   }
 
   @Patch('class/:id/training-manager')
@@ -153,7 +166,7 @@ export class TrainingManagerController {
   @ApiOperation({
     summary: 'Adjust training manager rate percent of one unpaid session',
     description:
-      'Admin và Trưởng ban Đào tạo; Trưởng ban không sửa buổi mà chính mình là Quản lý lớp.',
+      'Chỉ Admin (24/12/2026 — thu lại quyền Trưởng ban Đào tạo mở ngày 09/12). % mức lớp vẫn sửa qua `PATCH /class/:id/training-manager` (Admin, Trưởng ban Đào tạo, Trưởng phòng Sale & CSKH).',
   })
   @ApiParam({ name: 'staffId', description: 'Training staff ID' })
   @ApiParam({ name: 'sessionId', description: 'Session ID' })
@@ -165,7 +178,8 @@ export class TrainingManagerController {
   @ApiResponse({ status: 400, description: 'Invalid rate or session paid.' })
   @ApiResponse({
     status: 403,
-    description: 'Chỉ Admin được sửa % trợ cấp quản lý lớp (#276).',
+    description:
+      'Không phải Admin → «Chỉ Admin được sửa % trợ cấp quản lý lớp trên từng buổi.» (kể cả Trưởng ban Đào tạo, Kế toán chi).',
   })
   async updateSessionRatePercent(
     @CurrentUser() user: JwtPayload,

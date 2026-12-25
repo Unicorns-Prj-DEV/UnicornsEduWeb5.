@@ -52,8 +52,9 @@ import type {
 import { normalizeMakeupScheduleEvent, normalizeMakeupScheduleFeedResponse } from "./class-schedule.api";
 import { api } from "../client";
 import { contentApiPaths } from "@/lib/content-api-paths";
-import type { ClassContentItemDto, ClassContentCreatePayload, ClassContentModuleGroupDto, ClassContentScheduleUpdatePayload } from "@/dtos/class-content.dto";
+import type { ClassContentAccessDto, ClassContentItemDto, ClassContentCreatePayload, ClassContentModuleGroupDto, ClassContentScheduleUpdatePayload } from "@/dtos/class-content.dto";
 import type { ClassTheoryProgressDto } from "@/dtos/class-theory-progress.dto";
+import type { ClassLessonView } from "@/dtos/course-content.dto";
 import type {
   ClassTimelineItemDto,
   ClassTimelinePageDto,
@@ -468,6 +469,19 @@ export async function getClassTheoryProgress(
   return response.data;
 }
 
+/** Xem tiết trên lớp: đủ câu + đáp án, Đề lệch của lần giao (chỉ đọc). */
+export async function getClassLessonView(
+  classId: string,
+  itemId: string,
+): Promise<ClassLessonView> {
+  const safeClassId = encodeURIComponent(classId);
+  const safeItemId = encodeURIComponent(itemId);
+  const response = await api.get<ClassLessonView>(
+    `/class/${safeClassId}/content/${safeItemId}/lesson-view`,
+  );
+  return response.data;
+}
+
 export async function deleteClassContentItem(
   classId: string,
   itemId: string,
@@ -618,6 +632,17 @@ export async function reorderClassModules(
 export async function getCourseLessonsForClass(classId: string): Promise<CourseLessonForClassDto[]> {
   const response = await api.get<CourseLessonForClassDto[]>(
     contentApiPaths.classCourseLessons(classId),
+  );
+  return response.data;
+}
+
+/** Quyền xem / quản lý nội dung lớp của người đang đăng nhập; 404 = ngoài phạm vi xem. */
+export async function getClassContentAccess(
+  classId: string,
+): Promise<ClassContentAccessDto> {
+  const safeId = encodeURIComponent(classId);
+  const response = await api.get<ClassContentAccessDto>(
+    `/class/${safeId}/content/access`,
   );
   return response.data;
 }

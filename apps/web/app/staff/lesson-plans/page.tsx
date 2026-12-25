@@ -19,6 +19,7 @@ export default function StaffLessonPlansPage() {
     workspacePolicy,
     workAccessMode,
     createOutputAccessMode,
+    canEditOutputPaymentStatus,
   } = resolveStaffLessonWorkspace(profile);
 
   if (isProfileLoading && !profile) {
@@ -39,6 +40,7 @@ export default function StaffLessonPlansPage() {
         workspacePolicy={workspacePolicy}
         workAccessMode={workAccessMode ?? undefined}
         createOutputAccessMode={createOutputAccessMode}
+        canEditOutputPaymentStatus={canEditOutputPaymentStatus}
         currentUserId={profile?.id ?? null}
       />
     </Suspense>

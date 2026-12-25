@@ -74,8 +74,10 @@ import {
   redactStudentClassRowsForAccountantView,
   redactStudentClassRowsWalletBalance,
   resolveAdminClassFinanceView,
+  resolveAdminClassRedactionOptions,
 } from 'src/common/accountant-finance-redaction.util';
 import { StaffOperationsAccessService } from 'src/staff-ops/staff-operations-access.service';
+import { stripScheduleEffectiveFromUnlessAllowed } from './class-write-field-policy';
 
 /**
  * Response route admin của lớp theo người xem: bỏ học phí / lương gia sư
@@ -91,6 +93,9 @@ function redactAdminClassResponse<T>(
   let redacted = redactClassForAccountantView(
     classRecord,
     resolveAdminClassFinanceView(roleType, staffRoles),
+    // 24/12/2026: Trưởng phòng Sale & CSKH thấy % trợ cấp quản lý mức lớp
+    // (giao Quản lý lớp + nhập % là quyền của họ).
+    resolveAdminClassRedactionOptions(staffRoles),
   );
   if (!canSeeClassStudentWalletOnAdminRoutes(roleType, staffRoles)) {
     redacted = redactClassStudentWalletBalances(redacted, { mode: 'none' });
@@ -199,6 +204,7 @@ export class ClassController {
     return redactClassListForAccountantView(
       classes,
       resolveAdminClassFinanceView(user.roleType, req.resolvedStaffRoles ?? []),
+      resolveAdminClassRedactionOptions(req.resolvedStaffRoles ?? []),
     );
   }
 
@@ -256,7 +262,7 @@ export class ClassController {
   @ApiOperation({
     summary: 'Cập nhật Thông tin lớp',
     description:
-      'Thông tin lớp (tên, khoá, trạng thái, sĩ số, không điểm danh, hạn xem nội dung) + lương gia sư mặc định của lớp. KHÔNG nhận học phí (#272: dùng PATCH /class/:id/tuition; trường học phí gửi lên bị bỏ qua). Changing allowance_per_session_per_student updates only the class default; per-teacher class_teachers.custom_allowance overrides are not modified. #274: Admin sửa mọi trường; Trưởng ban Đào tạo và Trưởng phòng Sale & CSKH chỉ được gửi name, course_id (môn/loại lớp), max_students và status (chỉ để mở lại lớp: ended → running; kết thúc lớp vẫn qua POST /class/:id/end) — gửi trường khác → 403 liệt kê trường bị từ chối. Kế toán thu/chi bị 403. Response bỏ học phí/lương gia sư theo role người xem.',
+      'Thông tin lớp (tên, khoá, trạng thái, sĩ số, không điểm danh, hạn xem nội dung) + lương gia sư mặc định của lớp. KHÔNG nhận học phí (#272: dùng PATCH /class/:id/tuition; trường học phí gửi lên bị bỏ qua). Changing allowance_per_session_per_student updates only the class default; per-teacher class_teachers.custom_allowance overrides are not modified. #274: Admin sửa mọi trường; Trưởng ban Đào tạo và Trưởng phòng Sale & CSKH chỉ được gửi name, course_id (môn/loại lớp), max_students, no_attendance (24/12/2026) và status (chỉ để mở lại lớp: ended → running; kết thúc lớp vẫn qua POST /class/:id/end) — gửi trường khác → 403 liệt kê trường bị từ chối. Kế toán thu/chi bị 403. Response bỏ học phí/lương gia sư theo role người xem.',
   })
   @ApiParam({ name: 'id', description: 'Class id' })
   @ApiBody({ type: UpdateClassBasicInfoDto })
@@ -265,7 +271,7 @@ export class ClassController {
   @ApiResponse({
     status: 403,
     description:
-      'Role không được sửa Thông tin lớp, hoặc role trưởng gửi trường ngoài tên/khoá học/sĩ số/trạng thái (#274).',
+      'Role không được sửa Thông tin lớp, hoặc role trưởng gửi trường ngoài tên/khoá học/sĩ số/không điểm danh/trạng thái (#274).',
   })
   @ApiResponse({ status: 404, description: 'Class not found.' })
   // #274: Admin + Trưởng ban Đào tạo + Trưởng phòng; giới hạn trường ở service.
@@ -393,7 +399,7 @@ export class ClassController {
   @ApiOperation({
     summary: 'Đổi chế độ tính tiền của lớp',
     description:
-      'Theo buổi (mặc định), theo block 30 phút, hoặc một lần (one_time: học phí cả khoá ở buổi tính phí đầu tiên). Giữa per_session và per_block, buổi unpaid được tính lại học phí/trợ cấp/snapshot; buổi paid, deposit hoặc cọc không đổi. Đổi có dính one_time không tính lại buổi nào, để không đụng ví. Từ chối bật theo block nếu không suy được số block chuẩn từ lịch cố định.',
+      'Theo buổi (mặc định), theo block 30 phút, hoặc một lần (one_time: học phí cả khoá ở buổi tính phí đầu tiên). Giữa per_session và per_block, buổi unpaid được tính lại học phí/trợ cấp/snapshot; buổi paid, deposit hoặc cọc không đổi. Đổi có dính one_time không tính lại buổi nào, để không đụng ví. Từ chối bật theo block nếu không suy được số block chuẩn từ lịch cố định. 24/12/2026: Admin + Trưởng ban Đào tạo + Trưởng phòng Sale & CSKH (trước đó chỉ Admin). Response lọc học phí/lương gia sư theo người xem.',
   })
   @ApiParam({ name: 'id', description: 'Class id' })
   @ApiBody({ type: UpdateClassPricingModeDto })
@@ -402,19 +408,32 @@ export class ClassController {
     status: 400,
     description: 'Không suy được số block chuẩn, hoặc payload không hợp lệ.',
   })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Role khác Admin / Trưởng ban Đào tạo / Trưởng phòng Sale & CSKH.',
+  })
   @ApiResponse({ status: 404, description: 'Class not found.' })
-  // #267: chỉ Admin (không kế thừa danh sách staff role cấp class).
-  @AllowStaffRolesOnAdminRoutes()
+  // 24/12/2026: Admin + hai role trưởng (trước đó #267 chỉ Admin).
+  @AllowStaffRolesOnAdminRoutes(...CLASS_LIFECYCLE_HEAD_ROLES)
   async updateClassPricingMode(
     @CurrentUser() user: JwtPayload,
+    @Req() req: RequestWithResolvedAuthContext,
     @Param('id', new ParseClassIdPipe()) id: string,
     @Body() dto: UpdateClassPricingModeDto,
   ) {
-    return this.classService.updateClassPricingMode(id, dto, {
+    const updated = await this.classService.updateClassPricingMode(id, dto, {
       userId: user.id,
       userEmail: user.email,
       roleType: user.roleType,
     });
+    // Mở cho role trưởng → response phải lọc như các route ghi khác
+    // (Trưởng phòng không thấy lương gia sư, Trưởng ban không thấy học phí).
+    return redactAdminClassResponse(
+      updated,
+      user.roleType,
+      req.resolvedStaffRoles ?? [],
+    );
   }
 
   @Patch(':id/teachers')
@@ -499,12 +518,24 @@ export class ClassController {
     description:
       'Upsert schedule slots (array of { dayOfWeek, from, to, teacherId } in HH:mm:ss). ' +
       'Slot đang active nhưng không có trong `schedule` sẽ được GIỮ NGUYÊN — muốn xoá phải liệt kê id trong `removedEntryIds`. ' +
+      '`teacherId` bỏ trống / null = Slot chưa có gia sư (hợp lệ); đã gắn thì phải là gia sư đang dạy lớp, ngược lại 400. ' +
+      '`effectiveFrom` (Ngày hiệu lực, kể cả lùi ngày) chỉ Admin và Trưởng ban Đào tạo đặt được; Trưởng phòng Sale & CSKH gửi lên bị bỏ qua (tính từ hôm nay). ' +
+      'Gắn / đổi / gỡ gia sư của slot chỉ Admin, Trưởng ban Đào tạo hoặc Quản lý lớp của lớp; Trưởng phòng Sale & CSKH sửa ngày giờ slot (giữ nguyên gia sư), thêm slot «Chưa có gia sư», xoá slot được, còn đụng tới gia sư → 403 (25/12/2026). ' +
       'Truyền `expectedUpdatedAt` (lấy từ response GET class gần nhất) để bật optimistic lock, tránh ghi đè thay đổi của người khác.',
   })
   @ApiParam({ name: 'id', description: 'Class id' })
   @ApiBody({ type: UpdateClassScheduleDto })
   @ApiResponse({ status: 200, description: 'Class updated.' })
-  @ApiResponse({ status: 400, description: 'Validation error.' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Validation error, hoặc gia sư gắn vào slot không phải gia sư đang dạy lớp (chưa thuộc lớp / đã nghỉ dạy).',
+  })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Không phải Admin / Trưởng ban Đào tạo / Trưởng phòng Sale & CSKH, hoặc Trưởng phòng (không kiêm Trưởng ban / Quản lý lớp) gắn, đổi, gỡ gia sư của slot — «Bạn không có quyền gán gia sư cho khung giờ».',
+  })
   @ApiResponse({ status: 404, description: 'Class not found.' })
   @ApiResponse({
     status: 409,
@@ -519,11 +550,31 @@ export class ClassController {
     @Param('id', new ParseClassIdPipe()) id: string,
     @Body() dto: UpdateClassScheduleDto,
   ) {
-    const updated = await this.classService.updateClassSchedule(id, dto, {
-      userId: user.id,
-      userEmail: user.email,
-      roleType: user.roleType,
-    });
+    // Ngày hiệu lực (kể cả lùi ngày): chỉ Admin + Trưởng ban Đào tạo
+    // (24/12/2026). Trưởng phòng Sale & CSKH gửi lên → bỏ qua, tính từ hôm nay.
+    const staffRoles = req.resolvedStaffRoles ?? [];
+    dto = {
+      ...dto,
+      schedule: stripScheduleEffectiveFromUnlessAllowed(
+        {
+          isAdmin:
+            user.roleType === UserRole.admin ||
+            staffRoles.includes(StaffRole.admin),
+          roles: staffRoles,
+        },
+        dto.schedule ?? [],
+      ),
+    };
+    const updated = await this.classService.updateClassSchedule(
+      id,
+      dto,
+      {
+        userId: user.id,
+        userEmail: user.email,
+        roleType: user.roleType,
+      },
+      { enforceSlotTeacherRights: true },
+    );
     // Service trả `{ class, warnings }` — redact phải chạy trên `class` bên
     // trong, không phải lớp vỏ, kẻo lộ lương gia sư cho Trưởng.
     return {
@@ -540,7 +591,7 @@ export class ClassController {
   @ApiOperation({
     summary: 'Update class students',
     description:
-      'Replace the list of students in the class (thêm/bớt học sinh). Admin + Trưởng phòng Sale & CSKH (#273). ' +
+      'Replace the list of students in the class (thêm/bớt học sinh). Admin + Trưởng phòng Sale & CSKH (#273). Response bỏ lương gia sư / % Quản lý lớp theo role người xem (24/12/2026 — trước đó trả nguyên snapshot). ' +
       'Lớp đang chưa có học sinh đang học mà chưa có Học phí lớp theo cách thu đang chọn → 400 (0đ tính là đã điền; học phí riêng của học sinh không thay được).',
   })
   @ApiParam({ name: 'id', description: 'Class id' })
@@ -560,14 +611,22 @@ export class ClassController {
   @AllowStaffRolesOnAdminRoutes(SALE_CS_HEAD_ROLE)
   async updateClassStudents(
     @CurrentUser() user: JwtPayload,
+    @Req() req: RequestWithResolvedAuthContext,
     @Param('id', new ParseClassIdPipe()) id: string,
     @Body() dto: UpdateClassStudentsDto,
   ) {
-    return this.classService.updateClassStudents(id, dto, {
+    const updated = await this.classService.updateClassStudents(id, dto, {
       userId: user.id,
       userEmail: user.email,
       roleType: user.roleType,
     });
+    // Snapshot chứa lương gia sư (custom allowance, scale, % vận hành, % QLL):
+    // Trưởng phòng chỉ được xem view income — redact như các route head khác.
+    return redactAdminClassResponse(
+      updated,
+      user.roleType,
+      req.resolvedStaffRoles ?? [],
+    );
   }
 
   @Post(':id/end')
@@ -778,12 +837,15 @@ export class ClassController {
   @ApiOperation({
     summary: 'List classes missing a standard 30-minute block count',
     description:
-      'Classes without a unique active class_schedule_entries duration (to − from) that is a whole multiple of 30 minutes. Admin must enter per-block rates by hand for these classes.',
+      'Classes without a unique active class_schedule_entries duration (to − from) that is a whole multiple of 30 minutes. Admin must enter per-block rates by hand for these classes. Chỉ Admin.',
   })
   @ApiResponse({
     status: 200,
     description: 'Classes that could not be backfilled with per-block rates.',
   })
+  @ApiResponse({ status: 403, description: 'Chỉ Admin.' })
+  // Admin-only: không thừa hưởng allowlist Kế toán ở mức controller (24/12/2026).
+  @AllowStaffRolesOnAdminRoutes()
   listClassesMissingStandardBlockCount() {
     return this.classService.listClassesMissingStandardBlockCount();
   }
@@ -821,19 +883,19 @@ export class ClassController {
   @ApiOperation({
     summary: 'Create class',
     description:
-      'Create a new class record. Class id is auto-generated by backend. Optional student_tuition_per_block stores the class / 30 phút tuition rate as typed; omit or null to derive from student_tuition_per_session. The block field never writes student_tuition_per_session. #274: Admin gửi mọi trường. Trưởng ban Đào tạo: thông tin lớp (name, course_id, max_students) + gia sư (teacher_ids/teachers) + Quản lý lớp (training_manager_staff_id + training_manager_rate_percent bắt buộc > 0; được gán chính mình và tự nhập %) + lương gia sư (allowance_per_session_per_student, max_allowance_per_session, scale_amount, trợ cấp riêng/scale riêng/% vận hành từng gia sư); không học phí, không học sinh, không tự gán mình làm gia sư. Trưởng phòng Sale & CSKH: thông tin lớp + học phí (tuỳ chọn) + student_ids + Quản lý lớp (như Trưởng ban, 12/2026). Mang cả hai role → hợp hai tập trường. schedule, pricing_mode, no_attendance và status khác running chỉ Admin. Gửi trường ngoài quyền → 403 liệt kê trường bị từ chối. Response bỏ học phí/lương gia sư theo role người xem.',
+      'Create a new class record. Class id is auto-generated by backend. Optional student_tuition_per_block stores the class / 30 phút tuition rate as typed; omit or null to derive from student_tuition_per_session. The block field never writes student_tuition_per_session. #274: Admin gửi mọi trường. Trưởng ban Đào tạo: thông tin lớp (name, course_id, max_students) + gia sư (teacher_ids/teachers) + Quản lý lớp (training_manager_staff_id + training_manager_rate_percent bắt buộc > 0; được gán chính mình và tự nhập %) + lương gia sư (allowance_per_session_per_student, max_allowance_per_session, scale_amount, trợ cấp riêng/scale riêng/% vận hành từng gia sư); không học phí, không học sinh, không tự gán mình làm gia sư. Trưởng phòng Sale & CSKH: thông tin lớp + học phí (tuỳ chọn) + student_ids + Quản lý lớp (như Trưởng ban, 12/2026). Mang cả hai role → hợp hai tập trường. schedule, pricing_mode, no_attendance: Admin + hai role trưởng (24/12/2026); slot `schedule` được để trống gia sư (Slot chưa có gia sư); gắn gia sư vào slot chỉ role có quyền gia sư (Admin, Trưởng ban Đào tạo) — Trưởng phòng gửi slot có gia sư → 403, gia sư không có trong teacher_ids → 400 với mọi role (25/12/2026); `effectiveFrom` của slot chỉ Admin + Trưởng ban Đào tạo (Trưởng phòng gửi lên bị bỏ qua). status khác running chỉ Admin. Gửi trường ngoài quyền → 403 liệt kê trường bị từ chối. Response bỏ học phí/lương gia sư theo role người xem.',
   })
   @ApiBody({ type: CreateClassDto, description: 'Class create payload' })
   @ApiResponse({ status: 201, description: 'Class created.' })
   @ApiResponse({
     status: 400,
     description:
-      'Validation error, hoặc có student_ids mà lớp chưa có học phí theo cách thu (#273), hoặc Quản lý lớp không phải nhân sự Đào Tạo/gia sư đang hoạt động.',
+      'Validation error, hoặc có student_ids mà lớp chưa có học phí theo cách thu (#273), hoặc Quản lý lớp không phải nhân sự Đào Tạo/gia sư đang hoạt động, hoặc slot `schedule` gắn gia sư không có trong teacher_ids.',
   })
   @ApiResponse({
     status: 403,
     description:
-      'Role không được tạo lớp, gửi trường ngoài quyền, hoặc tự gán mình làm gia sư (#274/#265).',
+      'Role không được tạo lớp, gửi trường ngoài quyền, tự gán mình làm gia sư (#274/#265), hoặc Trưởng phòng Sale & CSKH gửi slot có gia sư («Bạn không có quyền gán gia sư cho khung giờ»).',
   })
   // #274: Admin + Trưởng ban Đào tạo + Trưởng phòng; giới hạn trường ở service.
   @AllowStaffRolesOnAdminRoutes(StaffRole.training_head, SALE_CS_HEAD_ROLE)

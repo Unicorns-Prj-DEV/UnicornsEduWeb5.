@@ -58,6 +58,11 @@ export interface PracticeStatsDto {
   /** Điểm tối đa của đề (lượt chấm xong gần nhất); null nếu chưa ai làm. */
   scoreMax: number | null;
   pendingEssayCount: number;
+  /**
+   * `false` = người xem chỉ xem được (Trưởng phòng Sale & CSKH): ẩn «Chấm bài».
+   * Thiếu = coi như chấm được (server cũ).
+   */
+  canGrade?: boolean;
   questions: PracticeStatsQuestionRateDto[];
   /** Thống kê cấp câu lớn (rỗng khi tiết không có câu lớn). */
   compounds: PracticeStatsCompoundRateDto[];
@@ -103,6 +108,8 @@ export interface StaffStudentAttemptsDto {
   scoring: AttemptScoringDto;
   /** Học sinh đang làm dở lượt mới. */
   inProgress: boolean;
+  /** `false` = chỉ xem (mọi lượt `gradable: false`); ẩn công tắc Chấm điểm. */
+  canGrade?: boolean;
   attempts: StaffAttemptOptionDto[];
 }
 

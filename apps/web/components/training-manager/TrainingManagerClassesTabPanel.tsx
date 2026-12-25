@@ -61,6 +61,22 @@ const SESSION_GRID_CLASS =
 const SESSION_GRID_WITH_SELECTION_CLASS =
   "grid-cols-[2.75rem_7.5rem_minmax(0,1fr)_7.5rem_6.5rem_8.5rem_8.5rem]";
 
+// Học phí cơ sở chỉ Admin thấy (BE trả `sessionTuitionTotal: null`) → bỏ hẳn cột.
+const SESSION_GRID_NO_TUITION_CLASS =
+  "grid-cols-[7.5rem_minmax(0,1fr)_6.5rem_8.5rem_8.5rem]";
+
+const SESSION_GRID_NO_TUITION_WITH_SELECTION_CLASS =
+  "grid-cols-[2.75rem_7.5rem_minmax(0,1fr)_6.5rem_8.5rem_8.5rem]";
+
+function resolveSessionGridClass(canEdit: boolean, showTuition: boolean) {
+  if (showTuition) {
+    return canEdit ? SESSION_GRID_WITH_SELECTION_CLASS : SESSION_GRID_CLASS;
+  }
+  return canEdit
+    ? SESSION_GRID_NO_TUITION_WITH_SELECTION_CLASS
+    : SESSION_GRID_NO_TUITION_CLASS;
+}
+
 type SessionRateEditTarget = {
   classId: string;
   className: string;
@@ -157,6 +173,12 @@ function SessionAllowanceRows({
     );
   }
 
+  // BE chỉ trả học phí cơ sở cho Admin; role khác nhận null → không hiện cột/nhãn.
+  const showTuition = sessions.some(
+    (session) => typeof session.sessionTuitionTotal === "number",
+  );
+  const sessionGridClass = resolveSessionGridClass(canEdit, showTuition);
+
   return (
     <div className="space-y-3">
       <div className="space-y-3 lg:hidden">
@@ -175,12 +197,14 @@ function SessionAllowanceRows({
                   <p className="font-semibold text-text-primary">
                     {formatSessionDate(session.date)}
                   </p>
-                  <p className="mt-1 text-text-secondary">
-                    Học phí buổi:{" "}
-                    <span className="tabular-nums font-medium">
-                      {formatCurrency(session.sessionTuitionTotal)}
-                    </span>
-                  </p>
+                  {typeof session.sessionTuitionTotal === "number" ? (
+                    <p className="mt-1 text-text-secondary">
+                      Học phí buổi:{" "}
+                      <span className="tabular-nums font-medium">
+                        {formatCurrency(session.sessionTuitionTotal)}
+                      </span>
+                    </p>
+                  ) : null}
                 </div>
                 {canEdit ? (
                   <SelectionCheckbox
@@ -222,9 +246,7 @@ function SessionAllowanceRows({
         <div
           className={cn(
             "grid gap-2 border-b border-border-default px-2 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-muted",
-            canEdit
-              ? SESSION_GRID_WITH_SELECTION_CLASS
-              : SESSION_GRID_CLASS,
+            sessionGridClass,
           )}
         >
           {canEdit ? (
@@ -234,7 +256,7 @@ function SessionAllowanceRows({
             </span>
           ) : null}
           <span>Ngày</span>
-          <span>Học phí buổi</span>
+          {showTuition ? <span>Học phí buổi</span> : null}
           <span className="text-right">% QLL</span>
           <span className="text-right">Trợ cấp</span>
           <span>Trạng thái</span>
@@ -250,9 +272,7 @@ function SessionAllowanceRows({
                   canEdit && isSelected
                     ? "bg-primary/5"
                     : "hover:bg-bg-secondary/40",
-                  canEdit
-                    ? SESSION_GRID_WITH_SELECTION_CLASS
-                    : SESSION_GRID_CLASS,
+                  sessionGridClass,
                 )}
               >
                 {canEdit ? (
@@ -267,9 +287,13 @@ function SessionAllowanceRows({
                 <span className="font-medium text-text-primary">
                   {formatSessionDate(session.date)}
                 </span>
-                <span className="tabular-nums text-text-secondary">
-                  {formatCurrency(session.sessionTuitionTotal)}
-                </span>
+                {showTuition ? (
+                  <span className="tabular-nums text-text-secondary">
+                    {typeof session.sessionTuitionTotal === "number"
+                      ? formatCurrency(session.sessionTuitionTotal)
+                      : "—"}
+                  </span>
+                ) : null}
                 <span className="flex justify-end">
                   <SessionRateCell
                     session={session}
@@ -324,6 +348,7 @@ function ManagedClassRow({
   monthLabel,
   canEditPaymentStatus,
   canEditRate,
+  canEditSessionRate,
   onSaveClassRate,
   onEditSessionRate,
   selectedSessionIds,
@@ -337,7 +362,10 @@ function ManagedClassRow({
   onToggleExpand: () => void;
   monthLabel: string;
   canEditPaymentStatus: boolean;
+  /** % trợ cấp quản lý **mức lớp**. */
   canEditRate: boolean;
+  /** % trợ cấp quản lý **từng buổi**: chỉ Admin (24/12/2026). */
+  canEditSessionRate: boolean;
   onSaveClassRate: (ratePercent: number) => Promise<unknown>;
   onEditSessionRate: (session: TrainingManagerSessionAllowanceItem) => void;
   selectedSessionIds: Set<string>;
@@ -430,7 +458,7 @@ function ManagedClassRow({
           <SessionAllowanceRows
             sessions={sessions}
             canEdit={canEditPaymentStatus}
-            canEditRate={canEditRate}
+            canEditRate={canEditSessionRate}
             onEditRate={onEditSessionRate}
             selectedSessionIds={selectedSessionIds}
             onToggleSession={onToggleSession}
@@ -479,14 +507,17 @@ export default function TrainingManagerClassesTabPanel({
     fullProfile?.roleType === "admin" ||
     staffRoles.includes("accountant_expense") ||
     staffRoles.includes("admin");
-  // % trợ cấp quản lý lớp: Admin + Trưởng ban Đào tạo, trừ % của chính mình
-  // (BE `assertCanEditClassManagerAllowanceRate`).
   const isAdminActor =
     fullProfile?.roleType === "admin" || staffRoles.includes("admin");
+  // % trợ cấp quản lý **mức lớp** (`PATCH /class/:id/training-manager`):
+  // Admin + Trưởng ban Đào tạo, trừ % của chính mình.
   const canEditRate =
     isAdminActor ||
     (staffRoles.includes("training_head") &&
       fullProfile?.staffInfo?.id !== staffId);
+  // % trợ cấp quản lý **từng buổi**: chỉ Admin (CONTEXT 24/12/2026, BE
+  // `assertCanEditClassManagerAllowanceRate`) — Trưởng ban không còn sửa.
+  const canEditSessionRate = isAdminActor;
   const [rateEditTarget, setRateEditTarget] =
     useState<SessionRateEditTarget | null>(null);
 
@@ -810,6 +841,7 @@ export default function TrainingManagerClassesTabPanel({
                   monthLabel={monthLabel}
                   canEditPaymentStatus={canEditPaymentStatus}
                   canEditRate={canEditRate}
+                  canEditSessionRate={canEditSessionRate}
                   onSaveClassRate={(ratePercent) =>
                     classRateMutation.mutateAsync({ item, ratePercent })
                   }
@@ -924,7 +956,11 @@ export default function TrainingManagerClassesTabPanel({
         <TrainingManagerRateDialog
           key={rateEditTarget.session.sessionId}
           title={`Sửa % QLL buổi ${formatSessionDate(rateEditTarget.session.date)}`}
-          description={`Lớp ${rateEditTarget.className} · Học phí buổi ${formatCurrency(rateEditTarget.session.sessionTuitionTotal)}. Trợ cấp được tính lại theo % mới.`}
+          description={
+            typeof rateEditTarget.session.sessionTuitionTotal === "number"
+              ? `Lớp ${rateEditTarget.className} · Học phí buổi ${formatCurrency(rateEditTarget.session.sessionTuitionTotal)}. Trợ cấp được tính lại theo % mới.`
+              : `Lớp ${rateEditTarget.className}. Trợ cấp được tính lại theo % mới.`
+          }
           initialRatePercent={rateEditTarget.session.trainingManagerRatePercent}
           isPending={rateMutation.isPending}
           onSubmit={(ratePercent) =>

@@ -15,12 +15,11 @@ export default function StaffLessonTaskDetailPage() {
     staleTime: 60_000,
   });
   const {
+    accountantMode,
     canAccessTaskDetail,
     canDeleteLessonWork,
-    isAccountant,
-    isAccountantExpense,
+    canEditOutputPaymentStatus,
     participantMode,
-    workspacePolicy,
   } = resolveStaffLessonWorkspace(profile);
 
   if (isProfileLoading && !profile) {
@@ -36,8 +35,8 @@ export default function StaffLessonTaskDetailPage() {
       <LessonTaskDetailPage
         workspaceBasePath="/staff/lesson-plans"
         participantMode={participantMode}
-        accountantMode={isAccountant}
-        allowPaymentStatusEdit={workspacePolicy === "admin" || isAccountantExpense}
+        accountantMode={accountantMode}
+        allowPaymentStatusEdit={canEditOutputPaymentStatus}
         allowDelete={canDeleteLessonWork}
       />
     </Suspense>

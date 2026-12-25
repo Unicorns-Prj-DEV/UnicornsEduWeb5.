@@ -136,7 +136,11 @@ export class AuthController {
       preferredRedirect: '/',
       access: {
         admin: { canAccess: false, tier: null },
-        staff: { canAccess: false, profileComplete: false },
+        staff: {
+          canAccess: false,
+          profileComplete: false,
+          selfReadOnly: false,
+        },
         student: { canAccess: false },
       },
     };

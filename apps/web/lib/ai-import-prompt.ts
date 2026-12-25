@@ -65,7 +65,7 @@ function typeSpecs(
     [QuestionTypeDto.fill_blank]: {
       example: `{"type":"fill_blank","content":"毎朝[[___]]に起きて、夜[[___]]に寝ます。","blankAnswerKey":[["七時","7時"],["十一時","11時"]],"explanation":"...","difficulty":"<độ khó>"}`,
       schema: `fill_blank (điền vào ô trống):
-  type, content (đề có ô trống viết đúng chuỗi [[___]], 1–10 ô),
+  type, content (đề có ô trống viết đúng chuỗi [[___]], 1–50 ô),
   blankAnswerKey (mảng, mỗi phần tử là MẢNG các đáp án chấp nhận của một ô, theo thứ tự ô trong content),
   explanation (tuỳ chọn), difficulty
   KHÔNG có options, KHÔNG có correctIndex`,

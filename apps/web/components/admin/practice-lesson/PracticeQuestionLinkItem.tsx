@@ -79,6 +79,7 @@ export function PracticeQuestionLinkItem({
   confirm,
   onSaved,
   extraActions,
+  notice,
 }: {
   link: QuestionLink;
   /** Nhãn theo bố cục đề, vd "Câu 3". */
@@ -106,6 +107,8 @@ export function PracticeQuestionLinkItem({
   onSaved: () => void;
   /** Thao tác thêm trên thanh câu (vd đưa vào / ra câu lớn — JP). */
   extraActions?: React.ReactNode;
+  /** Nhãn cạnh loại câu, hiện cả khi chỉ đọc (vd «Lệch đề» ở Xem tiết trên lớp). */
+  notice?: ReactNode;
 }) {
   const [editingPoints, setEditingPoints] = useState(false);
   const [showQuestionForm, setShowQuestionForm] = useState(false);
@@ -215,6 +218,7 @@ export function PracticeQuestionLinkItem({
         <Badge variant="secondary" className="hidden min-[400px]:inline-flex">
           {questionTypeLabel(question.type)}
         </Badge>
+        {notice}
         {isAbsolute ? (
           <Badge variant="outline">
             {itExamPart(question.type) === "II" ? "1 điểm" : "0,25 điểm"}

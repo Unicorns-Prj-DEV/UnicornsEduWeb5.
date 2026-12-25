@@ -178,6 +178,68 @@ describe('SessionReportingService', () => {
       });
     });
 
+    describe('tiền Quản lý lớp từng buổi (25/12/2026)', () => {
+      const list = () =>
+        reporting.getSessionsByClassIdForStaff(
+          'user-1',
+          UserRole.staff,
+          'class-1',
+          '11',
+          '2026',
+        ) as Promise<Array<Record<string, unknown>>>;
+      const asViewer = (
+        roles: StaffRole[],
+        access: Record<string, unknown>,
+      ) => {
+        staffOperationsAccess.resolveClassViewerActor.mockResolvedValue({
+          id: 'staff-1',
+          roles,
+        });
+        staffOperationsAccess.resolveClassAccess.mockResolvedValue({
+          isAdmin: false,
+          isClassTeacher: false,
+          isClassManager: false,
+          isTrainingHead: false,
+          ...access,
+        });
+      };
+
+      it('gia sư không thấy trên buổi chính mình dạy, vẫn thấy trợ cấp của mình', async () => {
+        asViewer([StaffRole.teacher], { mode: 'teacher', isClassTeacher: true });
+        const own = (await list()).find((session) => session.id === 'own')!;
+        expect(own.allowanceAmount).toBe(200000);
+        expect(own.trainingManagerAllowanceAmount).toBeUndefined();
+      });
+
+      it('gia sư kiêm QLL của lớp vẫn thấy trên buổi mình dạy', async () => {
+        asViewer([StaffRole.teacher, StaffRole.training], {
+          mode: 'teacher',
+          isClassTeacher: true,
+          isClassManager: true,
+        });
+        const own = (await list()).find((session) => session.id === 'own')!;
+        expect(own.trainingManagerAllowanceAmount).toBe(6000);
+      });
+
+      it('Trưởng phòng Sale & CSKH và CSKH không thấy', async () => {
+        asViewer([StaffRole.sale_customer_care_head], { mode: 'admin' });
+        for (const session of await list()) {
+          expect(session.trainingManagerAllowanceAmount).toBeUndefined();
+        }
+        asViewer([StaffRole.customer_care], { mode: 'customer_care' });
+        for (const session of await list()) {
+          expect(session.trainingManagerAllowanceAmount).toBeUndefined();
+        }
+      });
+
+      it('Kế toán chi thấy', async () => {
+        asViewer([StaffRole.accountant_expense], { mode: 'admin' });
+        for (const session of await list()) {
+          expect(session.trainingManagerAllowanceAmount).toBe(6000);
+        }
+      });
+    });
+
     // #277: Trưởng ban Đào tạo xem lịch sử buổi mọi lớp — không học phí,
     // không trợ cấp quản lý lớp. 14/11: thấy trợ cấp / hệ số / thanh toán
     // trợ cấp gia sư để chỉnh tay.

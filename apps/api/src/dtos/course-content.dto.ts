@@ -23,7 +23,9 @@ import {
 import { Type } from 'class-transformer';
 import { LessonKind, QuestionSkill } from 'generated/enums';
 import { BlankAnswerConstraint } from './attempt.dto';
+import { MAX_BLANKS } from 'src/attempt/fill-blank';
 import { CONTENT_LIMITS, HTTP_URL_OPTIONS } from './content-limits';
+import type { SharedMaterialResponseDto } from './shared-material.dto';
 
 /** Tổng điểm tối đa của một tiết: 1000 điểm (đơn vị 1/100). */
 export const LESSON_TOTAL_POINTS_MAX = 100_000;
@@ -329,6 +331,23 @@ export interface ClassContentItemResponseDto {
   hiddenByStaffId: string | null;
   /** `module_removed` = ẩn kèm khi gỡ khỏi lớp (item đã gỡ không trả về staff); `manual` = gia sư Ẩn. */
   hiddenReason: 'manual' | 'module_removed' | null;
+}
+
+/**
+ * Quyền của người đang xem trên tab nội dung lớp (`GET /class/:classId/content/access`,
+ * 24/12/2026). Chỉ trả 200 khi người đó trong phạm vi xem; ngoài phạm vi → 404.
+ */
+export interface ClassContentAccessDto {
+  /** Luôn `true` khi trả 200: xem chuyên đề / tiết / lần giao, Kết quả, Bài làm (chế độ Xem), in Đề in. */
+  canView: true;
+  /** Thêm / gỡ tiết và chuyên đề, sắp xếp, ẩn / khôi phục, đổi lịch lần giao, sửa tiết riêng (legacy) của lớp. */
+  canManage: boolean;
+  /** Chấm tự luận (chế độ Chấm điểm của Bài làm). */
+  canGrade: boolean;
+  /** Khoá của lớp — đích của lối «Sửa trong khoá». */
+  courseId: string;
+  /** Sửa được nội dung khoá (Admin, đội chuyên môn của khoá) → hiện «Sửa trong khoá» trên tiết lý thuyết của khoá. */
+  canEditCourseContent: boolean;
 }
 
 /** Nội dung lớp gom theo chuyên đề (trang lớp admin/staff). */
@@ -686,7 +705,7 @@ export class LessonQuizAnswerDto {
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(MAX_BLANKS)
   @Validate(BlankAnswerConstraint, { each: true })
   blankAnswers?: (string | null)[] | null;
 
@@ -754,6 +773,48 @@ export interface QuestionLinkSummaryDto {
   scoreSum: number;
   /** Lý do đề sai form nhóm tự chọn (IT), null khi hợp lệ. Đề sai form bị chặn lúc bắt đầu làm bài. */
   formWarning: string | null;
+}
+
+/** Một câu của đề hiện tại mà bài làm của lần giao đang dùng bản cũ. */
+export interface ClassLessonDriftQuestionDto {
+  questionId: string;
+  /** Số bài làm (đang làm lẫn đã nộp) thiếu câu này hoặc có lời câu / phương án khác. */
+  staleAttempts: number;
+}
+
+/** Đề lệch của một lần giao (CONTEXT.md — Đề lệch, 25/12/2026). */
+export interface ClassLessonDriftDto {
+  /** Tổng bài làm của lần giao, gộp đang làm và đã nộp. */
+  attemptCount: number;
+  /** Chỉ câu lệch, theo thứ tự đề hiện tại. Câu đã bỏ khỏi tiết không có ở đây. */
+  questions: ClassLessonDriftQuestionDto[];
+}
+
+/**
+ * `GET /class/:classId/content/:itemId/lesson-view` — Xem tiết trên lớp
+ * (CONTEXT.md, 25/12/2026): đủ câu của tiết kèm đáp án, giải thích; chỉ đọc.
+ */
+export interface ClassLessonViewDto {
+  itemId: string;
+  lessonId: string;
+  lessonKind: LessonKind;
+  courseId: string | null;
+  /** Tên hai nhóm tự chọn của tiết thực hành (hồ sơ IT); null = tên mặc định. */
+  elective1Name: string | null;
+  elective2Name: string | null;
+  /**
+   * Tiết thực hành: câu của đề (thứ tự đề). Tiết lý thuyết: câu ôn nhẹ cùng
+   * dạng (`points`, `score` = null, `slot` = `required`).
+   */
+  questions: QuestionLinkResponseDto[];
+  /** Tóm tắt đề — chỉ tiết thực hành. */
+  summary: QuestionLinkSummaryDto | null;
+  /** Câu lớn của tiết (JP); rỗng khi hồ sơ không bật. */
+  compounds: CompoundQuestionResponseDto[];
+  /** Bộ câu hỏi tiết đang dùng (phần đầu bộ, audio); `viewerCanModify` luôn false. */
+  sets: SharedMaterialResponseDto[];
+  /** Đề lệch — chỉ tiết thực hành; null với tiết lý thuyết. */
+  drift: ClassLessonDriftDto | null;
 }
 
 export interface LessonQuizAnswerResponseDto {

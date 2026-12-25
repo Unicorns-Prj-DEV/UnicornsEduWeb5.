@@ -102,7 +102,7 @@ export class DeviceController {
 
   @Delete('cleanup-expired')
   @HttpCode(HttpStatus.OK)
-  // Dọn thiết bị toàn hệ thống: không cho CSKH (chỉ admin + trợ lí).
+  // Dọn thiết bị toàn hệ thống: chỉ Admin (gồm staff mang role admin), không cho CSKH / Trưởng phòng.
   @AllowStaffRolesOnAdminRoutes(StaffRole.admin)
   @ApiOperation({
     summary: 'Dọn dẹp thiết bị hết hạn',

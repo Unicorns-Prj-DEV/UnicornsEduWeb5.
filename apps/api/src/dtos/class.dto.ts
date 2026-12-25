@@ -160,11 +160,15 @@ export class CreateClassDto {
         to: '20:30:00',
       },
     ],
-    description: 'Class schedule JSON array in { from, to } format',
+    description:
+      'Lịch cố định lúc tạo lớp: mảng slot { dayOfWeek, from, to, teacherId?, effectiveFrom? } (validate như ScheduleSlotDto từ 24/12/2026). Admin + Trưởng ban Đào tạo + Trưởng phòng Sale & CSKH; role trưởng chỉ gắn teacherId là gia sư có trong cùng payload.',
   })
   @IsOptional()
   @IsArray()
-  schedule?: unknown[];
+  @ValidateNested({ each: true })
+  // Thunk: ScheduleSlotDto khai báo phía dưới file.
+  @Type(() => ScheduleSlotDto)
+  schedule?: ScheduleSlotDto[];
 
   @ApiPropertyOptional({ example: 300000, minimum: 0 })
   @IsOptional()
@@ -618,12 +622,13 @@ export class ScheduleSlotDto {
 
   @ApiPropertyOptional({
     description:
-      'Responsible tutor for this schedule slot. PATCH /class/:id/schedule requires this field and it must belong to the class teachers.',
+      'Gia sư chịu trách nhiệm slot. Bỏ trống / `null` = **Slot chưa có gia sư** (hợp lệ cả lúc tạo lớp lẫn sửa Lịch lớp — 24/12/2026). Đã gắn thì phải là gia sư đang dạy lớp (phân công active; lúc tạo lớp: gia sư trong cùng payload) — ngược lại 400 có lý do.',
     example: 'UNISTAFF-c3d4e5f6a7',
+    nullable: true,
   })
   @IsOptional()
   @IsStaffId()
-  teacherId?: string;
+  teacherId?: string | null;
 
   @ApiPropertyOptional({
     description: 'Creation ISO timestamp',
@@ -643,7 +648,7 @@ export class ScheduleSlotDto {
 
   @ApiPropertyOptional({
     description:
-      'Ngày slot này thực sự bắt đầu có hiệu lực (YYYY-MM-DD). Dùng để backdate khi admin sửa lịch trễ so với ngày đổi thực tế. Mặc định là hôm nay nếu bỏ trống.',
+      'Ngày hiệu lực của phiên bản slot (YYYY-MM-DD), kể cả lùi về quá khứ. Chỉ Admin và Trưởng ban Đào tạo đặt được (24/12/2026); người khác (Trưởng phòng Sale & CSKH, Quản lý lớp, gia sư) gửi lên sẽ bị bỏ qua — phiên bản mới luôn bắt đầu từ hôm nay. Mặc định hôm nay nếu bỏ trống.',
     example: '2026-08-01',
   })
   @IsOptional()

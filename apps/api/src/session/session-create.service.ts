@@ -828,6 +828,10 @@ export class SessionCreateService {
           'Gia sư chỉ được tạo buổi học do chính mình dạy.',
         );
       }
+      // Cố ý nhận mọi dòng phân công (kể cả đã nghỉ dạy lớp): Admin / Quản lý
+      // lớp ghi hộ buổi gia sư quên ghi trước khi nghỉ (CONTEXT «Nghỉ dạy theo
+      // lớp»). Gia sư tự tạo chỉ tới được đây khi phân công còn active
+      // (`resolveClassWorkAccess`).
       const assignment = await this.prisma.classTeacher.findUnique({
         where: { classId_teacherId: { classId, teacherId: requested } },
         select: { teacherId: true },

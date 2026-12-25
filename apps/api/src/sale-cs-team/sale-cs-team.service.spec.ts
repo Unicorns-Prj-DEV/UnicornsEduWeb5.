@@ -421,6 +421,9 @@ describe('SaleCsTeamService (#271)', () => {
       mockPrisma.staffInfo.findFirst.mockResolvedValueOnce({
         id: 'UNISTAFF-T1',
       });
+      mockPrisma.staffInfo.findUnique.mockResolvedValue(
+        buildTarget([StaffRole.sale]),
+      );
       mockPrisma.bonus.findMany.mockResolvedValue([
         {
           id: 'b-1',
@@ -448,6 +451,87 @@ describe('SaleCsTeamService (#271)', () => {
           createdAt: '2026-11-10T03:15:00.000Z',
         },
       ]);
+    });
+
+    describe('phạm vi xem thưởng = phạm vi quản lý thưởng (12/2026)', () => {
+      it.each([
+        ['Sale', [StaffRole.sale]],
+        ['CSKH', [StaffRole.customer_care]],
+        [
+          'Sale + CSKH + gia sư',
+          [StaffRole.sale, StaffRole.customer_care, StaffRole.teacher],
+        ],
+      ])(
+        'Trưởng phòng xem được thưởng của %s dưới cấp',
+        async (_label, roles) => {
+          mockActor();
+          mockPrisma.staffInfo.findFirst.mockResolvedValueOnce({
+            id: 'UNISTAFF-T1',
+          });
+          mockPrisma.staffInfo.findUnique.mockResolvedValue(buildTarget(roles));
+          mockPrisma.bonus.findMany.mockResolvedValue([]);
+
+          await expect(
+            service.listBonuses(HEAD_VIEWER, 'UNISTAFF-T1', {}),
+          ).resolves.toEqual([]);
+          expect(mockPrisma.bonus.findMany).toHaveBeenCalledTimes(1);
+        },
+      );
+
+      it.each([
+        [
+          'chính mình (Trưởng phòng kiêm sale)',
+          buildTarget([StaffRole.sale_customer_care_head, StaffRole.sale], {
+            id: 'UNISTAFF-HEAD',
+          }),
+        ],
+        [
+          'tài khoản Admin kiêm sale',
+          buildTarget([StaffRole.sale], {
+            user: { ...buildTarget([]).user, roleType: UserRole.admin },
+          }),
+        ],
+        [
+          'nhân sự role admin kiêm CSKH',
+          buildTarget([StaffRole.admin, StaffRole.customer_care]),
+        ],
+        [
+          'Trưởng ban Đào tạo kiêm sale',
+          buildTarget([StaffRole.training_head, StaffRole.sale]),
+        ],
+        [
+          'Trưởng ban Chuyên môn kiêm CSKH',
+          buildTarget([StaffRole.lesson_plan_head, StaffRole.customer_care]),
+        ],
+      ])('403 khi target là %s, không đọc thưởng', async (_label, target) => {
+        mockActor();
+        mockPrisma.staffInfo.findFirst.mockResolvedValueOnce({ id: target.id });
+        mockPrisma.staffInfo.findUnique.mockResolvedValue(target);
+
+        await expect(
+          service.listBonuses(HEAD_VIEWER, target.id, {}),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(mockPrisma.bonus.findMany).not.toHaveBeenCalled();
+      });
+
+      it('404 khi target ngoài đội Sale & CSKH', async () => {
+        mockActor();
+        mockPrisma.staffInfo.findFirst.mockResolvedValueOnce(null);
+
+        await expect(
+          service.listBonuses(HEAD_VIEWER, 'UNISTAFF-X', {}),
+        ).rejects.toBeInstanceOf(NotFoundException);
+        expect(mockPrisma.bonus.findMany).not.toHaveBeenCalled();
+      });
+
+      it('Sale thường (không phải Trưởng phòng) bị 403', async () => {
+        mockActor([StaffRole.sale]);
+
+        await expect(
+          service.listBonuses(HEAD_VIEWER, 'UNISTAFF-T1', {}),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(mockPrisma.bonus.findMany).not.toHaveBeenCalled();
+      });
     });
   });
 

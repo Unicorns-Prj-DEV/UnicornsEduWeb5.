@@ -27,39 +27,55 @@ import {
   CourseContentSupportService,
 } from './course-content-support.service';
 
+/** Câu của tiết kèm đáp án, giải thích — cũng dùng cho Xem tiết trên lớp. */
+export const LINK_QUESTION_SELECT = {
+  id: true,
+  courseId: true,
+  moduleId: true,
+  difficultyLevelId: true,
+  skills: true,
+  type: true,
+  content: true,
+  options: true,
+  correctIndex: true,
+  tfAnswerKey: true,
+  explanation: true,
+  answerGuide: true,
+  essayInputSize: true,
+  essayMaxChars: true,
+  tfLabelStyle: true,
+  blankAnswerKey: true,
+  blankChoices: true,
+  blankExplanations: true,
+  sharedMaterialId: true,
+  setPosition: true,
+  sharedMaterial: { select: { id: true, title: true } },
+  audioId: true,
+  audio: { select: { id: true, originalName: true } },
+} satisfies Prisma.QuestionSelect;
+
 const LINK_INCLUDE = {
-  question: {
-    select: {
-      id: true,
-      courseId: true,
-      moduleId: true,
-      difficultyLevelId: true,
-      skills: true,
-      type: true,
-      content: true,
-      options: true,
-      correctIndex: true,
-      tfAnswerKey: true,
-      explanation: true,
-      answerGuide: true,
-      essayInputSize: true,
-      essayMaxChars: true,
-      tfLabelStyle: true,
-      blankAnswerKey: true,
-      blankChoices: true,
-      blankExplanations: true,
-      sharedMaterialId: true,
-      setPosition: true,
-      sharedMaterial: { select: { id: true, title: true } },
-      audioId: true,
-      audio: { select: { id: true, originalName: true } },
-    },
-  },
+  question: { select: LINK_QUESTION_SELECT },
 } satisfies Prisma.QuestionLinkInclude;
 
 type LinkWithQuestion = Prisma.QuestionLinkGetPayload<{
   include: typeof LINK_INCLUDE;
 }>;
+
+/** Câu (theo `LINK_QUESTION_SELECT`) → dạng `question` của link: parse JSON ô trống. */
+export function toLinkQuestion(
+  question: LinkWithQuestion['question'],
+): QuestionLinkResponseDto['question'] {
+  return {
+    ...question,
+    blankAnswerKey:
+      question.blankAnswerKey == null
+        ? null
+        : parseBlankAnswerKey(question.blankAnswerKey),
+    blankChoices: parseBlankChoices(question.blankChoices),
+    blankExplanations: parseBlankExplanations(question.blankExplanations),
+  };
+}
 
 function toLinkResponse(link: LinkWithQuestion): QuestionLinkResponseDto {
   return {
@@ -71,17 +87,7 @@ function toLinkResponse(link: LinkWithQuestion): QuestionLinkResponseDto {
     points: link.points,
     score: link.score,
     slot: link.slot,
-    question: {
-      ...link.question,
-      blankAnswerKey:
-        link.question.blankAnswerKey == null
-          ? null
-          : parseBlankAnswerKey(link.question.blankAnswerKey),
-      blankChoices: parseBlankChoices(link.question.blankChoices),
-      blankExplanations: parseBlankExplanations(
-        link.question.blankExplanations,
-      ),
-    },
+    question: toLinkQuestion(link.question),
   };
 }
 
@@ -149,7 +155,7 @@ export class PracticeQuestionLinkService extends CourseContentSupportService {
     actor: ActionHistoryActor,
   ): Promise<void> {
     if (topic.classId) {
-      await this.validateStaffClassAccess(topic.classId, actor);
+      await this.assertClassContentManage(topic.classId, actor);
       return;
     }
     await this.assertCanManageCourseContent(actor, courseId);
@@ -216,13 +222,19 @@ export class PracticeQuestionLinkService extends CourseContentSupportService {
   ): Promise<QuestionLinkResponseDto[]> {
     const { topic, courseId } = await this.validatePracticeLesson(lessonId);
     await this.assertCanLinkPracticeQuestions(topic, courseId, actor);
+    return this.listLessonLinks(lessonId);
+  }
 
+  /**
+   * Câu của tiết theo thứ tự đề, kèm đáp án — **không kiểm quyền**: caller tự
+   * kiểm (route khoá ở trên; Xem tiết trên lớp kiểm theo lớp).
+   */
+  async listLessonLinks(lessonId: string): Promise<QuestionLinkResponseDto[]> {
     const links = await this.prisma.questionLink.findMany({
       where: { lessonId },
       orderBy: { order: 'asc' },
       include: LINK_INCLUDE,
     });
-
     return links.map((link) => toLinkResponse(link));
   }
 

@@ -147,6 +147,18 @@ describe('Câu điền vào ô trống (fill_blank)', () => {
       'Hồ sơ ENG không hỗ trợ câu điền vào ô trống',
     );
   });
+  it('tối đa 50 ô (bảng JP ~20 ô hợp lệ)', () => {
+    const blanksOf = (n: number) => ({
+      type: 'fill_blank',
+      content: '[[___]]'.repeat(n),
+      blankAnswerKey: Array.from({ length: n }, (_, i) => [`đáp án ${i}`]),
+    });
+    expect(questionShapeError(blanksOf(20), JP)).toBeNull();
+    expect(questionShapeError(blanksOf(50), JP)).toBeNull();
+    expect(questionShapeError(blanksOf(51), JP)).toBe(
+      'Câu điền vào ô trống có tối đa 50 ô.',
+    );
+  });
   it('đề phải có ít nhất một ô trống', () => {
     expect(
       questionShapeError(
