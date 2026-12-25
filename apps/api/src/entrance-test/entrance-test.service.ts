@@ -1,6 +1,11 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { StudentClassStatus, StudentLearningStage } from 'generated/enums';
+import {
+  LessonKind,
+  StudentClassStatus,
+  StudentLearningStage,
+} from 'generated/enums';
 import { Prisma } from '../../generated/client';
+import { birthYearVisibleWhere } from './birth-year-filter';
 import {
   ActionHistoryActor,
   ActionHistoryService,
@@ -52,21 +57,42 @@ export class EntranceTestService {
   }
 
   /**
-   * Link test đầu vào: mã Lớp test đầu vào nếu tài khoản có hồ sơ học sinh đang
-   * trong lớp (active); ngược lại `null`.
+   * Đích của Link test đầu vào: lớp test (null nếu tài khoản không có hồ sơ học
+   * sinh đang trong lớp) + lần giao duy nhất học sinh thấy.
+   * Năm sinh lọc còn đúng 1 lần giao luyện tập → `assignmentId` để web vào thẳng đề;
+   * 0 hoặc nhiều lần giao → `assignmentId: null` (web về trang lớp để học sinh chọn).
    */
-  async findActiveClassIdForUser(userId: string): Promise<string | null> {
+  async resolveForUser(
+    userId: string,
+  ): Promise<{ classId: string | null; assignmentId: string | null }> {
     const classId = await this.findClassId();
-    if (!classId) return null;
+    if (!classId) return { classId: null, assignmentId: null };
     const row = await this.prisma.studentClass.findFirst({
       where: {
         classId,
         status: StudentClassStatus.active,
         student: { userId },
       },
-      select: { classId: true },
+      select: { classId: true, student: { select: { birthYear: true } } },
     });
-    return row?.classId ?? null;
+    if (!row) return { classId: null, assignmentId: null };
+
+    // Cùng điều kiện hiển thị với trang lớp của học sinh: chưa ẩn, tiết luyện tập
+    // chưa lưu trữ, khớp Năm sinh áp dụng. Lấy tối đa 2 để biết có "đúng 1" không.
+    const items = await this.prisma.classContentItem.findMany({
+      where: {
+        classId,
+        hiddenAt: null,
+        lesson: { kind: LessonKind.practice, archivedAt: null },
+        ...birthYearVisibleWhere(row.student?.birthYear ?? null),
+      },
+      select: { id: true },
+      take: 2,
+    });
+    return {
+      classId: row.classId,
+      assignmentId: items.length === 1 ? items[0].id : null,
+    };
   }
 
   /**

@@ -1,4 +1,8 @@
-import { StudentClassStatus, StudentLearningStage } from 'generated/enums';
+import {
+  LessonKind,
+  StudentClassStatus,
+  StudentLearningStage,
+} from 'generated/enums';
 import {
   AUTO_OFFICIAL_ON_TOPUP_DESCRIPTION,
   EntranceTestService,
@@ -22,6 +26,7 @@ function makeTx() {
       createMany: jest.fn().mockResolvedValue({ count: 1 }),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
+    classContentItem: { findMany: jest.fn().mockResolvedValue([]) },
   };
 }
 
@@ -210,13 +215,19 @@ describe('EntranceTestService', () => {
     });
   });
 
-  describe('findActiveClassIdForUser', () => {
-    it('học sinh đang trong lớp → mã lớp; không có → null', async () => {
+  describe('resolveForUser', () => {
+    const inClass = (birthYear: number | null) => ({
+      classId: 'cls-test',
+      student: { birthYear },
+    });
+
+    it('không trong lớp → cả hai null, không truy vấn lần giao', async () => {
       const { service, tx } = makeService('eng');
-      tx.studentClass.findFirst.mockResolvedValueOnce({ classId: 'cls-test' });
-      await expect(service.findActiveClassIdForUser('u1')).resolves.toBe(
-        'cls-test',
-      );
+      tx.studentClass.findFirst.mockResolvedValueOnce(null);
+      await expect(service.resolveForUser('u1')).resolves.toEqual({
+        classId: null,
+        assignmentId: null,
+      });
       expect(tx.studentClass.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
@@ -226,8 +237,69 @@ describe('EntranceTestService', () => {
           },
         }),
       );
-      tx.studentClass.findFirst.mockResolvedValueOnce(null);
-      await expect(service.findActiveClassIdForUser('u1')).resolves.toBeNull();
+      expect(tx.classContentItem.findMany).not.toHaveBeenCalled();
+    });
+
+    it('ngoài ENG → null, không truy vấn', async () => {
+      const { service, tx } = makeService('jp');
+      await expect(service.resolveForUser('u1')).resolves.toEqual({
+        classId: null,
+        assignmentId: null,
+      });
+      expect(tx.studentClass.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('năm sinh khớp đúng 1 lần giao → assignmentId, lọc theo năm sinh', async () => {
+      const { service, tx } = makeService('eng');
+      tx.studentClass.findFirst.mockResolvedValueOnce(inClass(2016));
+      tx.classContentItem.findMany.mockResolvedValueOnce([{ id: 'ci-56' }]);
+      await expect(service.resolveForUser('u1')).resolves.toEqual({
+        classId: 'cls-test',
+        assignmentId: 'ci-56',
+      });
+      expect(tx.classContentItem.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            classId: 'cls-test',
+            hiddenAt: null,
+            lesson: { kind: LessonKind.practice, archivedAt: null },
+            ...birthYearVisibleWhere(2016),
+          }),
+          take: 2,
+        }),
+      );
+    });
+
+    it('thấy nhiều hoặc 0 lần giao → assignmentId null (về trang lớp)', async () => {
+      const { service, tx } = makeService('eng');
+      tx.studentClass.findFirst.mockResolvedValueOnce(inClass(2012));
+      tx.classContentItem.findMany.mockResolvedValueOnce([
+        { id: 'ci-910' },
+        { id: 'ci-hsg' },
+      ]);
+      await expect(service.resolveForUser('u1')).resolves.toEqual({
+        classId: 'cls-test',
+        assignmentId: null,
+      });
+
+      tx.studentClass.findFirst.mockResolvedValueOnce(inClass(2014));
+      tx.classContentItem.findMany.mockResolvedValueOnce([]);
+      await expect(service.resolveForUser('u1')).resolves.toEqual({
+        classId: 'cls-test',
+        assignmentId: null,
+      });
+    });
+
+    it('chưa có năm sinh → không lọc năm sinh', async () => {
+      const { service, tx } = makeService('eng');
+      tx.studentClass.findFirst.mockResolvedValueOnce(inClass(null));
+      tx.classContentItem.findMany.mockResolvedValueOnce([
+        { id: 'a' },
+        { id: 'b' },
+      ]);
+      await service.resolveForUser('u1');
+      const where = tx.classContentItem.findMany.mock.calls[0][0].where;
+      expect(where).not.toHaveProperty('OR');
     });
   });
 });

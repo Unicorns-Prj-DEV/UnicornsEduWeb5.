@@ -1048,7 +1048,7 @@ export class UserProfileController {
   @ApiOperation({
     summary: 'Resolve my entrance-test class (Link test đầu vào)',
     description:
-      'Đích của link cố định `/test-dau-vao` (instance ENG): trả mã Lớp test đầu vào nếu học sinh đang trong lớp, ngược lại `classId: null` (web hiện «Bạn không có bài test đầu vào nào»). Tài khoản không có hồ sơ học sinh cũng nhận null, không lỗi.',
+      'Đích của link cố định `/test-dau-vao` (instance ENG): trả mã Lớp test đầu vào nếu học sinh đang trong lớp, ngược lại `classId: null` (web hiện «Bạn không có bài test đầu vào nào»). Khi Năm sinh áp dụng lọc còn đúng 1 lần giao luyện tập, trả thêm `assignmentId` để web vào thẳng trang đề; 0 hoặc nhiều lần giao → `assignmentId: null` (web về trang lớp). Tài khoản không có hồ sơ học sinh cũng nhận null, không lỗi.',
   })
   @ApiResponse({
     status: 200,
@@ -1059,9 +1059,7 @@ export class UserProfileController {
   async getMyEntranceTest(
     @CurrentUser() user: JwtPayload,
   ): Promise<MyEntranceTestDto> {
-    return {
-      classId: await this.entranceTest.findActiveClassIdForUser(user.id),
-    };
+    return this.entranceTest.resolveForUser(user.id);
   }
 
   @Get('student-classes/:classId/detail')
