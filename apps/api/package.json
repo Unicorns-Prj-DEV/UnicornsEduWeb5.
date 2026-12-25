@@ -26,6 +26,8 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:rbac": "jest --testPathPatterns '(rbac|roles\\.guard|polic(y|ies)|access|deny-by-default|redaction|scope)[^/]*\\.spec\\.ts$'",
+    "test:rbac:e2e": "jest --config ./test/jest-rbac-e2e.json --runInBand",
     "check-types": "tsc --noEmit",
     "db:generate": "prisma generate --schema=./prisma/schema/",
     "db:deploy": "sh -c 'if [ -n \"${DIRECT_URL:-}\" ]; then export DATABASE_URL=\"$DIRECT_URL\"; fi; prisma migrate deploy --schema=./prisma/schema/'",

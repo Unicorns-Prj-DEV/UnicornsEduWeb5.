@@ -1,5 +1,9 @@
 # Ops / data migrations
 
+## CI
+
+[CI.md](CI.md) — GitHub Actions: `ci.yml` (RBAC nhanh + type-check + toàn bộ test cho mọi PR), `rbac-e2e.yml` (E2E phân quyền tổ hợp role trên Postgres: PR vào `main` + nightly), deploy `main` chặn khi RBAC đỏ; luật hợp quyền, chạy E2E ở máy, xử lý khi đỏ.
+
 ## Multi-instance VPS deploy
 
 Nhiều bản UnicornsEduWeb5 trên **cùng một VPS** — mỗi môn học / domain riêng, database riêng (chung một Postgres self-host), cổng Nginx loopback riêng.
