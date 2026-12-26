@@ -6,6 +6,7 @@ import { shouldVerifySessionInProxy } from "./lib/proxy-auth-guard";
 import { resolveStaffShellRouteAccess } from "./lib/staff-shell-access";
 import { isStaffSelfReadOnly } from "./lib/staff-self-read-only";
 import { isMissingRequiredStaffAchievement } from "./lib/staff-achievement-requirement";
+import { isMissingRequiredUniojMentorLink } from "./lib/staff-unioj-mentor-requirement";
 import {
   Role,
   SIGNED_OUT_REASON_DEVICE_SUPERSEDED,
@@ -39,6 +40,8 @@ type FullProfileGuardPayload = {
     bankQrLink?: string | null;
     roles?: string[] | null;
     achievementCount?: number | null;
+    uniojMentorLinkRequired?: boolean | null;
+    uniojMentorLinked?: boolean | null;
   } | null;
 };
 
@@ -76,7 +79,8 @@ function isStaffProfileComplete(profile: FullProfileGuardPayload): boolean {
     hasText(staffInfo.highSchool) &&
     hasText(staffInfo.bankAccount) &&
     hasText(staffInfo.bankQrLink) &&
-    !isMissingRequiredStaffAchievement(staffInfo)
+    !isMissingRequiredStaffAchievement(staffInfo) &&
+    !isMissingRequiredUniojMentorLink(staffInfo)
   );
 }
 

@@ -89,6 +89,11 @@ import {
   splitFullName,
 } from 'src/common/user-name.util';
 import { releaseCustomerCareAssignmentsOnRoleRemovalInTx } from 'src/customer-care/customer-care-role-release';
+import {
+  enqueueUniojMentorAccessChange,
+  hasRequiredUniojMentorLink,
+} from 'src/unioj-mentor-sync/unioj-mentor-sync.events';
+import { AuthAccessService } from 'src/auth/auth-access.service';
 
 type UserAuditClient = Prisma.TransactionClient | PrismaService;
 const AVATAR_STORAGE_PATH_SEGMENT = 'avatar';
@@ -147,6 +152,8 @@ export class UserService {
     private readonly moodleStudentSync?: MoodleStudentSyncService,
     @Optional()
     private readonly entranceTest?: EntranceTestService,
+    @Optional()
+    private readonly authAccess?: AuthAccessService,
   ) {}
 
   private buildAvatarStoragePath(userId: string) {
@@ -1437,6 +1444,16 @@ export class UserService {
                 },
               });
 
+              // Bật/tắt role Gia sư → bật/gỡ role mentor UNIOJ (nếu đã liên kết).
+              await enqueueUniojMentorAccessChange(tx, {
+                staffId: existingUser.staffInfo.id,
+                previous: existingUser.staffInfo,
+                next: {
+                  status: existingUser.staffInfo.status,
+                  roles: normalizedStaffRoles,
+                },
+              });
+
               // Follow-up 13/11 mục 2.1: tắt CSKH → học sinh mất Người chăm sóc ngay.
               await releaseCustomerCareAssignmentsOnRoleRemovalInTx(tx, {
                 staffId: existingUser.staffInfo.id,
@@ -1660,6 +1677,7 @@ export class UserService {
               select: { id: true, imagePath: true },
               take: 1,
             },
+            uniojMentorLink: { select: { status: true } },
           },
         },
         studentInfo: true,
@@ -1671,8 +1689,22 @@ export class UserService {
     const {
       _count: staffCounts,
       achievements: highlightAchievements,
+      uniojMentorLink,
       ...staffInfo
-    } = user.staffInfo ?? { _count: null, achievements: [] };
+    } = user.staffInfo ?? {
+      _count: null,
+      achievements: [],
+      uniojMentorLink: null,
+    };
+    // Cùng điều kiện với gate `AuthAccessService` (IT + công tắc + role Gia sư).
+    const uniojMentorLinkRequired = Boolean(
+      user.staffInfo &&
+        !hasRequiredUniojMentorLink(
+          this.authAccess?.uniojMentorLinkRequired ?? false,
+          user.staffInfo.roles,
+          null,
+        ),
+    );
     const profile = await this.attachProfileMediaUrls(
       this.sanitizeUser({
         ...user,
@@ -1686,6 +1718,8 @@ export class UserService {
               hasHighlightAchievementProof: Boolean(
                 highlightAchievements[0]?.imagePath,
               ),
+              uniojMentorLinkRequired,
+              uniojMentorLinked: uniojMentorLink?.status === 'linked',
             }
           : null,
       }),
