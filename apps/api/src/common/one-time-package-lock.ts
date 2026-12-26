@@ -128,7 +128,13 @@ export async function lockOneTimeStudentPackages(
       studentId: {
         in: Array.from(new Set(needsLock.map((row) => row.studentId))),
       },
-      status: { in: [AttendanceStatus.present, AttendanceStatus.excused] },
+      status: {
+        in: [
+          AttendanceStatus.present,
+          AttendanceStatus.excused,
+          AttendanceStatus.absent,
+        ],
+      },
       tuitionFee: { gt: 0 },
       session: {
         classId: {

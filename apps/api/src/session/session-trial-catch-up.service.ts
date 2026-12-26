@@ -4,6 +4,7 @@ import { AttendanceStatus, WalletTransactionType } from '../../generated/enums';
 import { syncLessonPlanHeadCommissions } from '../payroll/lesson-plan-head-commission.util';
 import { SessionLedgerService } from './session-ledger.service';
 import { SessionStudentBalanceService } from './session-student-balance.service';
+import { CHARGEABLE_ATTENDANCE_STATUSES } from '../common/chargeable-attendance';
 
 type Tx = Prisma.TransactionClient;
 
@@ -38,10 +39,9 @@ export type TrialCatchUpAction =
   /** Trừ ví lần thu bù ở buổi đích. */
   | { kind: 'charge'; attendanceId: string; baseFee: number };
 
-const CHARGEABLE_STATUSES = new Set<AttendanceStatus>([
-  AttendanceStatus.present,
-  AttendanceStatus.excused,
-]);
+const CHARGEABLE_STATUSES = new Set<AttendanceStatus>(
+  CHARGEABLE_ATTENDANCE_STATUSES,
+);
 
 export function baseTuitionFee(
   row: Pick<TrialCatchUpRow, 'tuitionFee' | 'trialCatchUpFee'>,

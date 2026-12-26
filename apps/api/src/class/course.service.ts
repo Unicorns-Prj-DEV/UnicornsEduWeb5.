@@ -173,7 +173,11 @@ export class CourseService {
         const chargedAttendanceCount = await tx.attendance.count({
           where: {
             status: {
-              in: [AttendanceStatus.present, AttendanceStatus.excused],
+              in: [
+                AttendanceStatus.present,
+                AttendanceStatus.excused,
+                AttendanceStatus.absent,
+              ],
             },
             tuitionFee: { gt: 0 },
             session: { class: { courseId: id } },

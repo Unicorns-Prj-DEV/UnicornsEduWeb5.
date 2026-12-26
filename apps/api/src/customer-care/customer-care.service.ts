@@ -411,7 +411,11 @@ export class CustomerCareService {
             where: {
               studentId: { in: studentIds },
               status: {
-                in: [AttendanceStatus.present, AttendanceStatus.excused],
+                in: [
+                  AttendanceStatus.present,
+                  AttendanceStatus.excused,
+                  AttendanceStatus.absent,
+                ],
               },
               session: { date: { gte: monthStart, lt: monthEnd } },
             },

@@ -166,7 +166,7 @@ describe('lockOneTimeStudentPackages (16/11)', () => {
       expect.objectContaining({
         where: {
           studentId: { in: ['S-new', 'S-back'] },
-          status: { in: ['present', 'excused'] },
+          status: { in: ['present', 'excused', 'absent'] },
           tuitionFee: { gt: 0 },
           session: { classId: { in: ['C1'] } },
         },

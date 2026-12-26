@@ -9,7 +9,6 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
-  AttendanceStatus,
   ClassPricingMode,
   ClassStatus,
   ClassUniojLinkMode,
@@ -158,6 +157,7 @@ import {
 } from 'src/unioj-student-sync/unioj-student-sync.events';
 import { syncLessonPlanHeadCommissions } from 'src/payroll/lesson-plan-head-commission.util';
 import { isActiveClassTeacherAssignmentStatus } from './standing-teacher-filter';
+import { isChargeableAttendanceStatus } from '../common/chargeable-attendance';
 
 /** `0` is stored as unlimited (same semantics as `null`) across SQL aggregates. */
 function normalizeMaxAllowancePerSessionWrite(
@@ -2806,10 +2806,8 @@ export class ClassService {
         standardBlockCount,
       });
       const storedAsPerBlock = classRow.allowancePerBlockPerStudent != null;
-      const chargeableCount = session.attendance.filter(
-        (row) =>
-          row.status === AttendanceStatus.present ||
-          row.status === AttendanceStatus.excused,
+      const chargeableCount = session.attendance.filter((row) =>
+        isChargeableAttendanceStatus(row.status),
       ).length;
       const liveAllowance = resolveLiveSessionAllowanceSnapshots({
         pricingMode,
@@ -2849,9 +2847,7 @@ export class ClassService {
           classTuitionPackageTotal: classRow.tuitionPackageTotal,
           classTuitionPackageSession: classRow.tuitionPackageSession,
         });
-        const isChargeable =
-          attendance.status === AttendanceStatus.present ||
-          attendance.status === AttendanceStatus.excused;
+        const isChargeable = isChargeableAttendanceStatus(attendance.status);
         const nextFee = isChargeable
           ? resolveSessionChargeTuitionFee({
               pricingMode,

@@ -462,7 +462,11 @@ export class TrainingManagerService {
         attendance: {
           where: {
             status: {
-              in: [AttendanceStatus.present, AttendanceStatus.excused],
+              in: [
+                AttendanceStatus.present,
+                AttendanceStatus.excused,
+                AttendanceStatus.absent,
+              ],
             },
           },
           select: { tuitionFee: true },
@@ -525,7 +529,11 @@ export class TrainingManagerService {
           attendance: {
             where: {
               status: {
-                in: [AttendanceStatus.present, AttendanceStatus.excused],
+                in: [
+                  AttendanceStatus.present,
+                  AttendanceStatus.excused,
+                  AttendanceStatus.absent,
+                ],
               },
             },
             select: { tuitionFee: true },
