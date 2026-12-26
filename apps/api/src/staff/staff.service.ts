@@ -830,7 +830,7 @@ export class StaffService {
   }
 
   /**
-   * Gia sư đang trong khung **chặn khảo sát sắp hạn** còn lớp chưa nộp: kế toán chi
+   * Gia sư đang trong khung **chặn khảo sát quá hạn** còn lớp chưa nộp: kế toán chi
    * thấy cảnh báo trên màn trả trợ cấp, không chặn thao tác trả.
    */
   async getSurveyDeadlineBlockWarnings(

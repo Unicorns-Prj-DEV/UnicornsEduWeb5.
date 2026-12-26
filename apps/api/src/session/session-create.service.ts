@@ -729,7 +729,7 @@ export class SessionCreateService {
     }
   }
 
-  /** Gia sư không được tạo buổi học khi lớp đang trong khung chặn khảo sát sắp hạn. */
+  /** Gia sư không được tạo buổi học khi lớp đang trong khung chặn khảo sát quá hạn. */
   private async assertNoSurveyDeadlineBlock(classId: string, staffId: string) {
     const blockingSurveys = await findSurveysBlockingSessionCreation(
       this.prisma,

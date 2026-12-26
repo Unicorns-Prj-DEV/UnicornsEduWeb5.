@@ -152,7 +152,7 @@ export interface TeacherSurveyWarningDto {
     surveyEndDate: string | null;
     /** **Hạn riêng** đã được duyệt cho lớp (YYYY-MM-DD); `null` khi chưa dời. */
     extensionDate: string | null;
-    /** Đang trong khung **chặn khảo sát sắp hạn**: gia sư không tạo được buổi học, popup không có «Để sau». */
+    /** Đang trong khung **chặn khảo sát quá hạn**: gia sư không tạo được buổi học, popup không có «Để sau». */
     blocking: boolean;
     /** Yêu cầu dời đang chờ duyệt của lớp cho bài này (vẫn bị chặn trong lúc chờ). */
     pendingExtension: {
