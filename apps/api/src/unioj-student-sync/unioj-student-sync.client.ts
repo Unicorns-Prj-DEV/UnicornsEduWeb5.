@@ -108,6 +108,8 @@ export interface UniojMentorData {
   requested_at?: string | null;
   decided_at?: string | null;
   last_event_at?: string | null;
+  /** Trang xác nhận trên OJ (`https://oj.uniedu.vn/accounts/lms-mentor-link/`) — dùng nguyên. */
+  confirm_url?: string | null;
 }
 
 export type UniojMentorRoleAction = 'deactivate' | 'activate';

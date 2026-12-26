@@ -46,6 +46,20 @@ export function isUniojMentorRoleWanted(
 }
 
 /**
+ * Trường bắt buộc «Liên kết mentor OJ» (CONTEXT.md § Liên kết mentor UNIOJ): khi bật đồng bộ
+ * mentor (`enabled` = instance IT + công tắc), nhân sự có role Gia sư phải có liên kết `linked`.
+ * Chờ / từ chối / huỷ / chưa gửi đều tính là thiếu. Chỉ đọc DB — gate không gọi UNIOJ.
+ */
+export function hasRequiredUniojMentorLink(
+  enabled: boolean,
+  roles: readonly StaffRole[],
+  linkStatus: UniojMentorLinkStatus | null | undefined,
+): boolean {
+  if (!enabled || !roles.includes(StaffRole.teacher)) return true;
+  return linkStatus === UniojMentorLinkStatus.linked;
+}
+
+/**
  * Liên kết còn hiệu lực bên OJ để gửi lệnh: `linked`, hoặc `pending` (gỡ role khi còn chờ thì
  * UNIOJ huỷ yêu cầu — chặn việc xác nhận muộn trao role cho người đã nghỉ). `declined` /
  * `cancelled` không còn gì bên OJ để gỡ hay bật.

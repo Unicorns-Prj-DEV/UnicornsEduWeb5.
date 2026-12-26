@@ -39,7 +39,7 @@ const LINK_BODY_SCHEMA = {
 };
 
 const VIEW_DESCRIPTION =
-  '`{ enabled, staffId, eligible, link: null | { username, status: pending|linked|declined|cancelled, roleActive, organizationIds, requestedAt, decidedAt, checkedAt }, stale }`';
+  '`{ enabled, staffId, eligible, link: null | { username, status: pending|linked|declined|cancelled, roleActive, organizationIds, requestedAt, decidedAt, checkedAt }, stale, confirmUrl: string | null }`. `confirmUrl` = trang xác nhận trên OJ (UNIOJ `confirm_url`, chỉ `https:`). GET thấy `linked` + còn role trong khi nhân sự không còn là gia sư hoạt động → ghi lệnh gỡ role (lưới an toàn).';
 
 @ApiTags('unioj-mentor-sync')
 @Controller('unioj-mentor-sync')

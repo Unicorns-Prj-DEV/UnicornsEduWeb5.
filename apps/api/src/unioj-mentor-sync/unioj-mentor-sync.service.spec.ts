@@ -11,6 +11,7 @@ import { StaffRole, StaffStatus } from 'generated/enums';
 import { UniojStudentSyncError } from 'src/unioj-student-sync/unioj-student-sync.client';
 import {
   enqueueUniojMentorAccessChange,
+  hasRequiredUniojMentorLink,
   isUniojMentorRoleWanted,
   UNIOJ_MENTOR_EXTERNAL_ID_PATTERN,
 } from './unioj-mentor-sync.events';
@@ -49,6 +50,16 @@ describe('unioj-mentor-sync events', () => {
       isUniojMentorRoleWanted({ ...activeTeacher, roles: [StaffRole.sale] }),
     ).toBe(false);
     expect(isUniojMentorRoleWanted(null)).toBe(false);
+  });
+
+  it('trường bắt buộc: gia sư cần linked khi bật; tắt / không phải gia sư → đủ', () => {
+    const teacher = [StaffRole.teacher];
+    expect(hasRequiredUniojMentorLink(true, teacher, 'linked')).toBe(true);
+    for (const status of ['pending', 'declined', 'cancelled', null] as const) {
+      expect(hasRequiredUniojMentorLink(true, teacher, status)).toBe(false);
+    }
+    expect(hasRequiredUniojMentorLink(false, teacher, null)).toBe(true);
+    expect(hasRequiredUniojMentorLink(true, [StaffRole.sale], null)).toBe(true);
   });
 
   it('quyền mong muốn không đổi → không đọc liên kết, không ghi gì', async () => {
@@ -155,6 +166,8 @@ describe('UniojMentorSyncService', () => {
       },
       uniojMentorSyncEvent: {
         findMany: jest.fn().mockResolvedValue([]),
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn(),
         update: jest.fn(),
       },
     };
@@ -290,6 +303,84 @@ describe('UniojMentorSyncService', () => {
     expect(prisma.uniojMentorLink.deleteMany).toHaveBeenCalledWith({
       where: { staffId: STAFF_ID },
     });
+  });
+
+  const savedLink = {
+    username: 'thay.nam',
+    status: 'pending',
+    roleActive: null,
+    organizationIds: [],
+    requestedAt: null,
+    decidedAt: null,
+    checkedAt: new Date('2026-12-17T00:00:00Z'),
+  };
+
+  it('GET → trả confirmUrl UNIOJ gửi; URL không phải https bị bỏ', async () => {
+    const { service, prisma, client } = setup();
+    prisma.staffInfo.findUnique.mockResolvedValue({
+      ...staffRow,
+      uniojMentorLink: savedLink,
+    });
+    client.getMentor.mockResolvedValueOnce({
+      status: 'pending',
+      confirm_url: 'https://oj.uniedu.vn/accounts/lms-mentor-link/',
+    });
+    expect((await service.getLink(STAFF_ID)).confirmUrl).toBe(
+      'https://oj.uniedu.vn/accounts/lms-mentor-link/',
+    );
+    client.getMentor.mockResolvedValueOnce({
+      status: 'pending',
+      confirm_url: 'javascript:alert(1)',
+    });
+    expect((await service.getLink(STAFF_ID)).confirmUrl).toBeNull();
+  });
+
+  it('lưới an toàn: linked + còn role nhưng đã nghỉ → ghi deactivate một lần', async () => {
+    const { service, prisma, client } = setup();
+    prisma.staffInfo.findUnique.mockResolvedValue({
+      ...staffRow,
+      status: StaffStatus.inactive,
+      uniojMentorLink: savedLink,
+    });
+    client.getMentor.mockResolvedValue({ status: 'linked', role_active: true });
+    await service.getLink(STAFF_ID);
+    expect(prisma.uniojMentorSyncEvent.create).toHaveBeenCalledTimes(1);
+    expect(prisma.uniojMentorSyncEvent.create.mock.calls[0][0].data).toEqual(
+      expect.objectContaining({
+        externalId: STAFF_ID,
+        action: 'deactivate',
+        reason: 'mentor_inactive',
+      }),
+    );
+
+    // Đã có lệnh gỡ đang chờ → không ghi thêm.
+    prisma.uniojMentorSyncEvent.findFirst.mockResolvedValue({ id: 'e1' });
+    await service.getLink(STAFF_ID);
+    expect(prisma.uniojMentorSyncEvent.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('lưới an toàn: UNIOJ đã gỡ role hoặc gia sư còn hoạt động → không ghi lệnh', async () => {
+    const { service, prisma, client } = setup();
+    prisma.staffInfo.findUnique.mockResolvedValueOnce({
+      ...staffRow,
+      status: StaffStatus.inactive,
+      uniojMentorLink: savedLink,
+    });
+    client.getMentor.mockResolvedValueOnce({
+      status: 'linked',
+      role_active: false,
+    });
+    await service.getLink(STAFF_ID);
+    prisma.staffInfo.findUnique.mockResolvedValueOnce({
+      ...staffRow,
+      uniojMentorLink: savedLink,
+    });
+    client.getMentor.mockResolvedValueOnce({
+      status: 'linked',
+      role_active: true,
+    });
+    await service.getLink(STAFF_ID);
+    expect(prisma.uniojMentorSyncEvent.create).not.toHaveBeenCalled();
   });
 
   it('cron: MENTOR_NOT_FOUND (deactivate) → done, không tính lỗi', async () => {

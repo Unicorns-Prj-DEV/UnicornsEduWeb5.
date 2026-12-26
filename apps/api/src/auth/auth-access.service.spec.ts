@@ -144,6 +144,58 @@ describe('AuthAccessService', () => {
     },
   );
 
+  it.each([
+    // [isIt, switchOn, linkStatus, expectedComplete]
+    [true, true, 'linked', true],
+    [true, true, 'pending', false],
+    [true, true, 'declined', false],
+    [true, true, null, false],
+    [true, false, null, true],
+    [false, true, null, true],
+  ] as const)(
+    'IT=%s + switch=%s: teacher mentor link %s -> complete=%s',
+    async (isIt, switchOn, linkStatus, expectedComplete) => {
+      const gated = new AuthAccessService(
+        prisma as never,
+        authIdentityCacheService as never,
+        { isIt } as never,
+        {
+          get: (key: string) =>
+            key === 'UNIOJ_MENTOR_SYNC_ENABLED' && switchOn ? 'true' : undefined,
+        } as never,
+      );
+      prisma.user.findUnique.mockResolvedValue({
+        ...currentConsent,
+        staffInfo: {
+          ...completeStaffInfo,
+          _count: { achievements: 1 },
+          achievements: [{ id: 'ach-highlight', imagePath: 'staff/x/a.png' }],
+          uniojMentorLink: linkStatus ? { status: linkStatus } : null,
+        },
+        studentInfo: null,
+      });
+      authIdentityCacheService.getStaffRoles.mockResolvedValue([
+        StaffRole.teacher,
+      ]);
+
+      await expect(
+        gated.resolveForIdentity({
+          id: 'user-teacher',
+          email: 'teacher@example.com',
+          accountHandle: 'teacher',
+          roleType: UserRole.staff,
+          status: 'active',
+          emailVerified: true,
+          avatarPath: 'users/user-teacher/avatar',
+          requiresPasswordSetup: false,
+        }),
+      ).resolves.toMatchObject({
+        staffProfileComplete: expectedComplete,
+        access: { staff: { profileComplete: expectedComplete } },
+      });
+    },
+  );
+
   it.each([StaffRole.accountant_income, StaffRole.accountant_expense])(
     'uses staff as the login landing workspace and keeps accountant tier for %s',
     async (accountantRole) => {

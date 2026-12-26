@@ -1,5 +1,6 @@
 import { hasSaleCsHeadAccess } from 'src/common/sale-cs-head-access';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   StaffRole,
   StaffStatus,
@@ -10,7 +11,12 @@ import {
   isActiveStaffProfile,
   isActiveStudentProfile,
 } from 'src/common/profile-status.policy';
+import { LmsProfileService } from 'src/lms-profile/lms-profile.service';
 import { PrismaService } from 'src/prisma/prisma.service';
+import {
+  hasRequiredUniojMentorLink,
+  isUniojMentorSyncSwitchOn,
+} from 'src/unioj-mentor-sync/unioj-mentor-sync.events';
 import { AuthIdentityCacheService } from './auth-identity-cache.service';
 import type {
   CachedAuthIdentity,
@@ -239,7 +245,16 @@ export class AuthAccessService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authIdentityCacheService: AuthIdentityCacheService,
+    @Optional() private readonly lmsProfile?: LmsProfileService,
+    @Optional() private readonly config?: ConfigService,
   ) {}
+
+  /** Gia sư phải có liên kết mentor OJ `linked`: chỉ instance IT + `UNIOJ_MENTOR_SYNC_ENABLED`. */
+  get uniojMentorLinkRequired(): boolean {
+    return Boolean(
+      this.lmsProfile?.isIt && this.config && isUniojMentorSyncSwitchOn(this.config),
+    );
+  }
 
   async resolveForUserId(
     userId: string,
@@ -298,6 +313,7 @@ export class AuthAccessService {
               select: { id: true, imagePath: true },
               take: 1,
             },
+            uniojMentorLink: { select: { status: true } },
           },
         },
         studentInfo: { select: { id: true, status: true } },
@@ -381,6 +397,11 @@ export class AuthAccessService {
         staffProfile?._count?.achievements ?? 0,
         (staffProfile?.achievements?.length ?? 0) > 0,
         Boolean(staffProfile?.achievements?.[0]?.imagePath),
+      ) &&
+      hasRequiredUniojMentorLink(
+        this.uniojMentorLinkRequired,
+        staffRoles,
+        staffProfile?.uniojMentorLink?.status,
       ) &&
       hasCurrentStaffDataConsent({
         dataProcessingConsentAcceptedAt:

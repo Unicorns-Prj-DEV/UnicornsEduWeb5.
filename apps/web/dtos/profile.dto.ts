@@ -25,6 +25,13 @@ export interface ProfileStaffInfoDto {
   hasHighlightAchievement?: boolean;
   /** Dòng nổi bật đã có ảnh minh chứng chưa; gia sư (`teacher`) bắt buộc có. */
   hasHighlightAchievementProof?: boolean;
+  /**
+   * true = hồ sơ này phải có liên kết mentor OJ (gia sư, instance IT, bật đồng bộ mentor
+   * UNIOJ). Chỉ `uniojMentorLinked` mới tính là đủ.
+   */
+  uniojMentorLinkRequired?: boolean;
+  /** Liên kết mentor OJ đang ở trạng thái «Đã liên kết» (bản lưu DB, không gọi UNIOJ). */
+  uniojMentorLinked?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

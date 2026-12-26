@@ -16,7 +16,17 @@ Gia sư (staff có role `teacher`) cần role **unimentor** trên OJ. Username O
 
 ## 2. Cấu hình
 
-- Công tắc: `LMS_PROFILE=it` **và** `UNIOJ_MENTOR_SYNC_ENABLED="true"` (mặc định `false`). Tắt → card ẩn, API link trả `400`, không ghi outbox, cron không gửi.
+- Công tắc: `LMS_PROFILE=it` **và** `UNIOJ_MENTOR_SYNC_ENABLED="true"` (mặc định `false`). Tắt → card ẩn, API link trả `400`, không ghi outbox, cron không gửi, **không áp trường bắt buộc** (mục 2a).
+
+### 2a. Trường bắt buộc «Liên kết mentor OJ» (24/12/2026)
+
+Bật công tắc (instance IT) → gia sư (staff có role `teacher`) phải có liên kết **`linked`** thì hồ sơ mới đủ (`staffProfileComplete`). `pending` / `declined` / `cancelled` / chưa gửi đều tính là thiếu → gate chặn workspace staff và đẩy về `/user-profile?profile_required=1`.
+
+- API: `hasRequiredUniojMentorLink(enabled, roles, status)` (`unioj-mentor-sync.events.ts`), gọi trong `AuthAccessService.resolveForIdentity` (đọc `unioj_mentor_links.status` từ DB, **không gọi UNIOJ** mỗi request). `enabled` = `AuthAccessService.uniojMentorLinkRequired` (IT + công tắc).
+- `GET /users/me/full-profile` → `staffInfo.uniojMentorLinkRequired` (áp cho hồ sơ này) + `staffInfo.uniojMentorLinked` (bản lưu đang `linked`).
+- Web: `lib/staff-unioj-mentor-requirement.ts` (`isMissingRequiredUniojMentorLink`), dùng ở `profile-form.ts` (khoá `uniojMentorLink`, DOM id `profile-staff-unioj-mentor`), `user-profile-completion.ts`, `staff-shell-access.ts` (fallback).
+- JP / ENG, hoặc công tắc tắt → không chặn.
+- Mở khoá: bản lưu DB chỉ đổi sang `linked` khi LMS dò `GET` (mục 3). Card trên `/user-profile` dò khi mở trang; thấy `linked` → tải lại session + hồ sơ (gate mở ngay, không cần F5 lần nữa) + toast.
 - `UNIOJ_API_KEY` phải có quyền **Manage partner mentors** trên UNIOJ (thiếu quyền → UNIOJ trả 401/403, LMS trả `503 UNIOJ_UNAVAILABLE` và log gợi ý kiểm tra quyền key).
 - `UNIOJ_BASE_URL`: staging `https://dev.uniedu.vn` để thử; production chỉ đổi khi UNIOJ đã deploy API.
 
@@ -45,14 +55,17 @@ Response (`UniojMentorLinkView`, cả GET lẫn POST):
     "decidedAt": null,
     "checkedAt": "2026-12-17T03:00:00.000Z"
   },
-  "stale": false
+  "stale": false,
+  "confirmUrl": "https://oj.uniedu.vn/accounts/lms-mentor-link/"
 }
 ```
 
 - `eligible`: nhân sự đang hoạt động và có role Gia sư (chỉ khi đó mới được gửi liên kết).
 - `link = null`: chưa gửi yêu cầu nào.
 - `stale = true`: lần GET này không đọc được UNIOJ, `link` là bản lưu ở `checkedAt`.
-- **Làm mới trạng thái:** mỗi `GET` gọi `GET /api/partner-mentors/<staffId>/` rồi lưu lại. Không có cron polling, UNIOJ không callback.
+- `confirmUrl`: `confirm_url` UNIOJ trả trong lần đọc này (trang xác nhận trên OJ, vd `https://oj.uniedu.vn/accounts/lms-mentor-link/`). Chỉ nhận `https:`; null khi chưa gửi liên kết hoặc không đọc được UNIOJ. Không lưu DB.
+- **Làm mới trạng thái:** UNIOJ v1.7 không gửi webhook («Response là kết quả cuối»), chỉ kết quả xác nhận liên kết phải dò. Mỗi `GET` LMS gọi `GET /api/partner-mentors/<staffId>/` rồi lưu lại. Web dò khi tải / mở lại trang (mount, `staleTime: 0`), **không** dò khi quay lại tab (`refetchOnWindowFocus: false`), không cron polling; người dùng bấm **Làm mới** sau khi xác nhận trên OJ.
+- **Lưới an toàn:** `GET` thấy `linked` + `role_active` khác `false` trong khi nhân sự không còn cần role (nghỉ / mất role `teacher`) và chưa có lệnh `deactivate` `pending` → ghi `deactivate` (`reason: mentor_inactive`) vào outbox + log warn. Gặp khi chủ tài khoản xác nhận muộn sau lệnh huỷ, hoặc đổi trạng thái lọt outbox. `role_active = false` / đã có lệnh chờ → không ghi (tránh lặp mỗi lần mở trang).
 - UNIOJ trả `404 MENTOR_NOT_FOUND` (mã không có trong design doc, thấy khi test staging) → LMS xoá bản lưu `unioj_mentor_links`, trả `link = null` để mentor gửi lại.
 
 Lỗi của `POST …/link`:
@@ -93,15 +106,16 @@ Helper `enqueueUniojMentorAccessChange` (`src/unioj-mentor-sync/unioj-mentor-syn
 
 `components/staff/UniojMentorLinkCard.tsx` (TanStack Query, toast Sonner), ẩn khi `enabled = false`:
 
+- `/user-profile` (`UserProfileEditor`, mục nhân sự) — khi `staffInfo.uniojMentorLinkRequired` (`mode="self"`, `unlockWhenLinked` = chưa `linked` trong DB). Đây là trang gate đẩy gia sư thiếu liên kết về, nên gia sư tự mở khoá được ở đây.
 - `/staff/profile` — chỉ hiện khi tài khoản có role `teacher` (`mode="self"`).
 - `/admin/staffs/[id]` — chỉ Admin (`isAdmin`), nhân sự có role `teacher` (`mode="admin"`). Mirror `/staff/staffs/[id]` cho người không phải Admin không hiện.
 
-Card hiện username + badge trạng thái (*Chờ xác nhận trên OJ / Đã liên kết / Bị từ chối / Đã huỷ*), thời điểm gửi/phản hồi, cảnh báo khi `stale`, hướng dẫn xác nhận qua chuông thông báo khi `pending`, ô nhập username + nút **Gửi yêu cầu liên kết** (ẩn khi đã `linked`; `pending` → **Gửi lại yêu cầu**), nút **Làm mới**.
+Card hiện username + badge trạng thái (*Chờ xác nhận trên OJ / Đã liên kết / Bị từ chối / Đã huỷ*), thời điểm gửi/phản hồi, cảnh báo khi `stale`, hướng dẫn xác nhận qua chuông thông báo khi `pending` + nút **Mở trang xác nhận trên OJ** (`confirmUrl`, tab mới), ô nhập username + nút **Gửi yêu cầu liên kết** (ẩn khi đã `linked`; `pending` → **Gửi lại yêu cầu**), nút **Làm mới**. Chuyển sang `linked` trong phiên (hoặc mở trang khi DB còn chưa `linked`) → toast + (self) tải lại session/hồ sơ.
 
 ## 6. Trả lời câu hỏi của UNIOJ
 
 1. `external_id` = mã nhân sự LMS `UNISTAFF-xxxxxxxxxx` (cố định, không đổi khi đổi tên/email).
-2. LMS không cần webhook: trạng thái đọc qua `GET` khi người dùng mở trang.
+2. LMS không dùng webhook (không cần URL nhận): kết quả lệnh lấy từ response; trạng thái xác nhận liên kết đọc qua `GET` khi người dùng mở trang.
 3. LMS chỉ gửi `deactivate`/`activate` cho nhân sự đã có yêu cầu liên kết; nhân sự chưa từng gửi không sinh lệnh.
 
 ## 7. Ghi chú vận hành
@@ -123,5 +137,5 @@ Card hiện username + badge trạng thái (*Chờ xác nhận trên OJ / Đã l
   - **Bug phía UNIOJ (cần báo đội UNIOJ):** bấm nút «Xác nhận»/«Từ chối» trên Chrome → `400`. JS của trang đặt `disabled` cho nút ngay trong sự kiện `submit`, nên trình duyệt bỏ field `action` của nút khỏi form data (body chỉ còn `request=<id>`). Gửi tay `action=confirm` thì chạy đúng (`?done=linked`). Trước khi bật production cần UNIOJ sửa, nếu không mentor không xác nhận được.
   - Ghi chú: user tạo trực tiếp trong Django admin (`/admin/auth/user/add/`) không có `Profile` → mọi trang OJ 500; tài khoản test phải tạo qua form đăng ký.
 
-- Chat nội bộ có đề xuất «bulk remove role unimentor của toàn bộ mentor rồi cho tự nhập», trái với design UNIOJ §1/§5 (không gỡ mentor hiện có). Việc gỡ hàng loạt là thao tác phía UNIOJ, LMS không làm; cần chốt với đội UNIOJ.
-- Bật production: chạy migration `20261217090000_unioj_mentor_link`, cấp quyền key, chờ UNIOJ deploy, rồi đặt `UNIOJ_MENTOR_SYNC_ENABLED="true"`.
+- Đã chốt (24/12/2026): UNIOJ gỡ role unimentor toàn bộ mentor hiện có, sau đó mentor tự liên kết trên LMS. LMS không gỡ hàng loạt; trường bắt buộc (mục 2a) buộc gia sư IT tự liên kết.
+- Bật production: chạy migration `20261224080000_unioj_mentor_link`, cấp quyền key, chờ UNIOJ sửa bug nút «Xác nhận» trên Chrome (ở trên), rồi đặt `UNIOJ_MENTOR_SYNC_ENABLED="true"`. Bật xong mọi gia sư IT chưa `linked` bị chặn ở `/user-profile` tới khi liên kết xong — báo trước cho gia sư.

@@ -4,6 +4,7 @@ import {
   ACHIEVEMENT_REQUIRED_STAFF_ROLE,
   isMissingRequiredStaffAchievement,
 } from "@/lib/staff-achievement-requirement";
+import { isMissingRequiredUniojMentorLink } from "@/lib/staff-unioj-mentor-requirement";
 
 export type CompletionStats = {
   filled: number;
@@ -88,6 +89,10 @@ export function getProfileCompletion(
         // Gia sư: thành tích là trường bắt buộc.
         ...(profile.staffInfo.roles?.includes(ACHIEVEMENT_REQUIRED_STAFF_ROLE)
           ? [!isMissingRequiredStaffAchievement(profile.staffInfo)]
+          : []),
+        // Gia sư IT khi bật đồng bộ mentor UNIOJ: liên kết mentor OJ là trường bắt buộc.
+        ...(profile.staffInfo.uniojMentorLinkRequired
+          ? [!isMissingRequiredUniojMentorLink(profile.staffInfo)]
           : []),
       ]
     : null;

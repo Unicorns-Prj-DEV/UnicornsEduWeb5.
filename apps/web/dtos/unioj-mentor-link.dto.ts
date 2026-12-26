@@ -22,6 +22,8 @@ export interface UniojMentorLinkView {
   link: UniojMentorLink | null;
   /** true = lần này không đọc được UNIOJ, `link` là bản lưu lần trước. */
   stale: boolean;
+  /** Trang xác nhận trên OJ (UNIOJ trả); mở nguyên trong tab mới. null = chưa có. */
+  confirmUrl: string | null;
 }
 
 export interface UniojMentorLinkRequest {

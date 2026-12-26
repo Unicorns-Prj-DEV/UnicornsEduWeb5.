@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import StaffCard from "@/components/admin/staff/StaffCard";
@@ -12,8 +12,13 @@ import {
   type UniojMentorLinkView,
 } from "@/dtos/unioj-mentor-link.dto";
 import * as mentorLinkApi from "@/lib/apis/unioj-mentor-link.api";
+import { useRefreshAuthSession } from "@/hooks/use-refresh-auth-session";
 import { formatDateTime } from "@/lib/class.helpers";
 import { getMutationErrorMessage } from "@/lib/mutation-feedback";
+import {
+  AUTH_FULL_PROFILE_QUERY_KEY,
+  PROFILE_FULL_QUERY_KEY,
+} from "@/lib/profile-full-query";
 import {
   isUniojUnavailableError,
   toastUniojUnavailable,
@@ -30,8 +35,17 @@ const STATUS_VARIANTS: Record<UniojMentorLinkStatus, "success" | "warning" | "de
 };
 
 type Props =
-  | { mode: "self"; staffId?: undefined }
-  | { mode: "admin"; staffId: string };
+  | {
+      mode: "self";
+      staffId?: undefined;
+      /**
+       * Hồ sơ (bản DB lúc tải trang) chưa tính liên kết là đủ — vd gia sư bị gate đẩy về
+       * `/user-profile` vì liên kết còn chờ. Lần `GET` này thấy «Đã liên kết» thì tải lại
+       * session + hồ sơ để mở khoá ngay, không phải F5 lần nữa.
+       */
+      unlockWhenLinked?: boolean;
+    }
+  | { mode: "admin"; staffId: string; unlockWhenLinked?: undefined };
 
 export const uniojMentorLinkQueryKey = (mode: Props["mode"], staffId?: string) =>
   ["unioj-mentor-link", mode, staffId ?? "me"] as const;
@@ -41,8 +55,9 @@ export const uniojMentorLinkQueryKey = (mode: Props["mode"], staffId?: string) =
  * LMS gửi yêu cầu, mentor bấm xác nhận trên OJ (chuông thông báo). Trạng thái đọc lại từ UNIOJ mỗi lần mở trang.
  * Ẩn hẳn khi tích hợp tắt (`enabled = false`).
  */
-export default function UniojMentorLinkCard({ mode, staffId }: Props) {
+export default function UniojMentorLinkCard({ mode, staffId, unlockWhenLinked }: Props) {
   const queryClient = useQueryClient();
+  const refreshAuthSession = useRefreshAuthSession();
   const queryKey = uniojMentorLinkQueryKey(mode, staffId);
   const [username, setUsername] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
@@ -53,9 +68,34 @@ export default function UniojMentorLinkCard({ mode, staffId }: Props) {
       mode === "self"
         ? mentorLinkApi.getMyUniojMentorLink()
         : mentorLinkApi.getStaffUniojMentorLink(staffId),
-    staleTime: 30_000,
+    // UNIOJ không báo ngược: dò `GET` mỗi lần tải / mở lại trang (mount), không dò khi quay
+    // lại tab — mentor tự bấm «Làm mới» sau khi xác nhận trên OJ.
+    staleTime: 0,
+    refetchOnWindowFocus: false,
     retry: false,
   });
+
+  // `undefined` = chưa có lần đọc nào; dùng để nhận ra chuyển sang «Đã liên kết» trong phiên.
+  const prevStatusRef = useRef<UniojMentorLinkStatus | null | undefined>(undefined);
+  const linkedHandledRef = useRef(false);
+  useEffect(() => {
+    if (!data) return;
+    const status = data.link?.status ?? null;
+    const prev = prevStatusRef.current;
+    prevStatusRef.current = status;
+    if (status !== "linked" || linkedHandledRef.current) return;
+    const becameLinked = prev !== undefined && prev !== "linked";
+    if (!becameLinked && !unlockWhenLinked) return;
+    linkedHandledRef.current = true;
+    toast.success(`Đã liên kết tài khoản OJ «${data.link?.username ?? ""}».`);
+    if (mode === "self") {
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: PROFILE_FULL_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: AUTH_FULL_PROFILE_QUERY_KEY }),
+        refreshAuthSession(),
+      ]);
+    }
+  }, [data, mode, unlockWhenLinked, queryClient, refreshAuthSession]);
 
   const mutation = useMutation({
     mutationFn: (value: string) =>
@@ -65,9 +105,8 @@ export default function UniojMentorLinkCard({ mode, staffId }: Props) {
     onSuccess: (view: UniojMentorLinkView) => {
       queryClient.setQueryData(queryKey, view);
       setUsername("");
-      if (view.link?.status === "linked") {
-        toast.success(`Đã liên kết tài khoản OJ «${view.link.username}».`);
-      } else {
+      // «Đã liên kết» ngay: toast + mở khoá do effect chuyển trạng thái lo.
+      if (view.link?.status !== "linked") {
         toast.success(`Đã gửi yêu cầu liên kết tới «${view.link?.username ?? ""}».`, {
           description:
             mode === "self"
@@ -144,8 +183,9 @@ export default function UniojMentorLinkCard({ mode, staffId }: Props) {
         {link?.status === "pending" ? (
           <p className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-text-secondary">
             {mode === "self" ? "Đăng nhập" : "Nhân sự cần đăng nhập"} OJ bằng tài khoản{" "}
-            <strong>{link.username}</strong>, bấm chuông thông báo và xác nhận liên kết. Sau đó bấm
-            «Làm mới».
+            <strong>{link.username}</strong>, bấm chuông thông báo
+            {data.confirmUrl ? " (hoặc «Mở trang xác nhận trên OJ»)" : ""} và xác nhận liên kết.
+            Sau đó quay lại đây bấm «Làm mới».
           </p>
         ) : null}
 
@@ -153,6 +193,17 @@ export default function UniojMentorLinkCard({ mode, staffId }: Props) {
           <p className="text-xs text-text-muted">
             Chỉ nhân sự đang hoạt động và có role Gia sư mới gửi được yêu cầu liên kết.
           </p>
+        ) : null}
+
+        {link?.status === "pending" && data.confirmUrl ? (
+          <a
+            href={data.confirmUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-primary px-4 py-2 text-sm font-medium text-text-inverse hover:bg-primary/90 sm:w-auto"
+          >
+            Mở trang xác nhận trên OJ
+          </a>
         ) : null}
 
         {data.eligible && !isLinked ? (

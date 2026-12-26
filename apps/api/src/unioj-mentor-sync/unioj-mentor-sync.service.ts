@@ -10,7 +10,10 @@ import { ConfigService } from '@nestjs/config';
 import { StaffRole, StaffStatus, UniojMentorLinkStatus } from 'generated/enums';
 import { getUserFullNameFromParts } from 'src/common/user-name.util';
 import { LmsProfileService } from 'src/lms-profile/lms-profile.service';
-import { computeNextAttemptAt } from 'src/partner-sync/partner-sync.util';
+import {
+  computeNextAttemptAt,
+  generateUlid,
+} from 'src/partner-sync/partner-sync.util';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {
   UniojMentorData,
@@ -43,6 +46,11 @@ export interface UniojMentorLinkView {
   } | null;
   /** true = không đọc được UNIOJ lần này, `link` là bản lưu lần trước. */
   stale: boolean;
+  /**
+   * Trang xác nhận trên OJ (`confirm_url` UNIOJ trả lần đọc này). null khi chưa gửi liên kết
+   * hoặc không đọc được UNIOJ. Là trang của OJ — web mở nguyên, không ghép domain LMS.
+   */
+  confirmUrl: string | null;
 }
 
 const TICK_BATCH_SIZE = 50;
@@ -96,10 +104,13 @@ export class UniojMentorSyncService {
     const staff = await this.loadStaff(staffId);
     let link = staff.uniojMentorLink;
     let stale = false;
+    let confirmUrl: string | null = null;
     if (this.enabled && link && this.client.isConfigured) {
       try {
         const remote = await this.client.getMentor(staffId);
         link = await this.saveRemote(staffId, link.username, remote);
+        confirmUrl = parseConfirmUrl(remote.confirm_url);
+        await this.ensureRoleRemovedIfUnwanted(staff, link);
       } catch (error) {
         // UNIOJ không còn yêu cầu nào cho mã này (vd dữ liệu staging bị dọn): bỏ bản lưu để
         // mentor gửi lại, thay vì báo «không đọc được OJ» mãi.
@@ -108,7 +119,7 @@ export class UniojMentorSyncService {
           error.code === 'MENTOR_NOT_FOUND'
         ) {
           await this.prisma.uniojMentorLink.deleteMany({ where: { staffId } });
-          return this.toView(staff, null, false);
+          return this.toView(staff, null, false, null);
         }
         stale = true;
         this.logger.warn(
@@ -118,7 +129,7 @@ export class UniojMentorSyncService {
     } else if (this.enabled && link) {
       stale = true;
     }
-    return this.toView(staff, link, stale);
+    return this.toView(staff, link, stale, confirmUrl);
   }
 
   /**
@@ -165,7 +176,7 @@ export class UniojMentorSyncService {
       throw this.toLinkHttpError(error, username);
     }
     const link = await this.saveRemote(staffId, username, remote, new Date());
-    return this.toView(staff, link, false);
+    return this.toView(staff, link, false, parseConfirmUrl(remote.confirm_url));
   }
 
   /** Gửi các lệnh gỡ/bật role đang chờ trong outbox (cron mỗi phút). */
@@ -251,6 +262,43 @@ export class UniojMentorSyncService {
     return { sent, failed };
   }
 
+  /**
+   * Lưới an toàn: `GET` thấy `linked` + role còn bật trong khi gia sư không còn cần role (nghỉ /
+   * mất role Gia sư) — vd chủ tài khoản xác nhận muộn sau lệnh huỷ, hoặc đổi trạng thái lọt
+   * outbox. Chưa có lệnh gỡ đang chờ thì ghi `deactivate` để cron gửi. `roleActive === false`
+   * (UNIOJ đã gỡ) hoặc đã có lệnh chờ → không ghi, tránh lặp mỗi lần mở trang.
+   */
+  private async ensureRoleRemovedIfUnwanted(
+    staff: { id: string; status: StaffStatus; roles: StaffRole[] },
+    link: { status: UniojMentorLinkStatus; roleActive: boolean | null },
+  ): Promise<void> {
+    if (
+      link.status !== UniojMentorLinkStatus.linked ||
+      link.roleActive === false ||
+      isUniojMentorRoleWanted(staff)
+    ) {
+      return;
+    }
+    const pending = await this.prisma.uniojMentorSyncEvent.findFirst({
+      where: { externalId: staff.id, action: 'deactivate', status: 'pending' },
+      select: { id: true },
+    });
+    if (pending) return;
+    const occurredAt = new Date();
+    await this.prisma.uniojMentorSyncEvent.create({
+      data: {
+        id: generateUlid(occurredAt.getTime()),
+        externalId: staff.id,
+        action: 'deactivate',
+        reason: 'mentor_inactive',
+        occurredAt,
+      },
+    });
+    this.logger.warn(
+      `UNIOJ mentor ${staff.id} đang linked + còn role nhưng nhân sự không còn là gia sư hoạt động — đã ghi lệnh gỡ role.`,
+    );
+  }
+
   private async loadStaff(staffId: string) {
     const staff = await this.prisma.staffInfo.findUnique({
       where: { id: staffId },
@@ -310,6 +358,7 @@ export class UniojMentorSyncService {
       checkedAt: Date;
     } | null,
     stale: boolean,
+    confirmUrl: string | null,
   ): UniojMentorLinkView {
     return {
       enabled: this.enabled,
@@ -327,6 +376,7 @@ export class UniojMentorSyncService {
           }
         : null,
       stale,
+      confirmUrl: link ? confirmUrl : null,
     };
   }
 
@@ -373,6 +423,17 @@ export class UniojMentorSyncService {
     return uniojUnavailableException(
       'Hệ thống OJ đang lỗi, chưa gửi được yêu cầu liên kết.',
     );
+  }
+}
+
+/** Chỉ nhận URL `https:` (link mở thẳng trong tab mới — chặn `javascript:` …). */
+function parseConfirmUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.toString() : null;
+  } catch {
+    return null;
   }
 }
 
