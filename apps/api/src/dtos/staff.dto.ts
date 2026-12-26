@@ -604,7 +604,7 @@ export interface StaffOverdueSurveyWarningItemDto {
   classNames: string[];
 }
 
-/** Bài khảo sát đang trong khung chặn khảo sát sắp hạn mà gia sư còn lớp chưa nộp. */
+/** Bài khảo sát đang trong khung chặn khảo sát quá hạn mà gia sư còn lớp chưa nộp. */
 export interface StaffSurveyDeadlineBlockWarningItemDto {
   surveyId: string;
   surveyName: string;

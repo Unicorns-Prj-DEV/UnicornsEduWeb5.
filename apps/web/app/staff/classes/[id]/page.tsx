@@ -1013,7 +1013,7 @@ export default function StaffClassDetailPage() {
     async (payload: CreateClassSurveyPayload) => {
       await staffOpsApi.createClassSurvey(id, payload);
       await queryClient.invalidateQueries({ queryKey: ["staff-ops", "surveys", "class", id] });
-      // Nộp xong là gỡ chặn khảo sát sắp hạn ngay, không đợi staleTime của popup.
+      // Nộp xong là gỡ chặn khảo sát quá hạn ngay, không đợi staleTime của popup.
       await queryClient.invalidateQueries({ queryKey: ["surveys", "my-warnings"] });
     },
     [id, queryClient],

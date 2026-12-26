@@ -14,25 +14,17 @@ import {
 
 export { getVietnamToday };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
- * `endDate` muộn nhất đã vào khung **chặn khảo sát sắp hạn** (CONTEXT.md) tại `today`:
- * khung chặn bắt đầu từ đầu ngày liền trước `endDate` và kéo dài cả sau hạn.
+ * Khung **chặn khảo sát quá hạn** (CONTEXT.md): chỉ chặn khi hạn áp cho lớp đã qua —
+ * `endDate < today` (giờ Việt Nam), tức từ đầu ngày **sau** hạn, kéo dài tới khi nộp.
+ * Ngày hạn vẫn tạo buổi được (27/12/2026; trước đó chặn từ ngày liền trước hạn).
+ * Bài không có `endDate` không bao giờ chặn.
  */
-function getLatestBlockedEndDate(today: Date): Date {
-  return new Date(today.getTime() + DAY_MS);
-}
-
-/** Bài không có `endDate` không bao giờ chặn. */
 export function isSurveyDeadlineBlockActive(
   endDate: Date | null,
   today: Date,
 ): boolean {
-  return (
-    endDate != null &&
-    endDate.getTime() <= getLatestBlockedEndDate(today).getTime()
-  );
+  return endDate != null && endDate.getTime() < today.getTime();
 }
 
 /**
