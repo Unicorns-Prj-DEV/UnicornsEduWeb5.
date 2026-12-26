@@ -16,16 +16,17 @@ Gia sư (staff có role `teacher`) cần role **unimentor** trên OJ. Username O
 
 ## 2. Cấu hình
 
-- Công tắc: `LMS_PROFILE=it` **và** `UNIOJ_MENTOR_SYNC_ENABLED="true"` (mặc định `false`). Tắt → card ẩn, API link trả `400`, không ghi outbox, cron không gửi, **không áp trường bắt buộc** (mục 2a).
+- Công tắc đồng bộ: `LMS_PROFILE=it` **và** `UNIOJ_MENTOR_SYNC_ENABLED="true"` (mặc định `false`). Tắt → card ẩn, API link trả `400`, không ghi outbox, cron không gửi, **không áp trường bắt buộc** (mục 2a).
+- Công tắc bắt buộc (26/12/2026): `UNIOJ_MENTOR_LINK_REQUIRED="true"` (mặc định `false`), **chỉ có tác dụng khi công tắc đồng bộ đang bật**. Đồng bộ bật + bắt buộc tắt → liên kết là tuỳ chọn (card ở `/staff/profile`, `/admin/staffs/[id]`), gate hồ sơ không xét. Tách ra để rollout theo bước (mục 7).
 
 ### 2a. Trường bắt buộc «Liên kết mentor OJ» (24/12/2026)
 
-Bật công tắc (instance IT) → gia sư (staff có role `teacher`) phải có liên kết **`linked`** thì hồ sơ mới đủ (`staffProfileComplete`). `pending` / `declined` / `cancelled` / chưa gửi đều tính là thiếu → gate chặn workspace staff và đẩy về `/user-profile?profile_required=1`.
+Bật **cả hai** công tắc `UNIOJ_MENTOR_SYNC_ENABLED` + `UNIOJ_MENTOR_LINK_REQUIRED` (instance IT) → gia sư (staff có role `teacher`) phải có liên kết **`linked`** thì hồ sơ mới đủ (`staffProfileComplete`). `pending` / `declined` / `cancelled` / chưa gửi đều tính là thiếu → gate chặn workspace staff và đẩy về `/user-profile?profile_required=1`.
 
-- API: `hasRequiredUniojMentorLink(enabled, roles, status)` (`unioj-mentor-sync.events.ts`), gọi trong `AuthAccessService.resolveForIdentity` (đọc `unioj_mentor_links.status` từ DB, **không gọi UNIOJ** mỗi request). `enabled` = `AuthAccessService.uniojMentorLinkRequired` (IT + công tắc).
+- API: `hasRequiredUniojMentorLink(enabled, roles, status)` (`unioj-mentor-sync.events.ts`), gọi trong `AuthAccessService.resolveForIdentity` (đọc `unioj_mentor_links.status` từ DB, **không gọi UNIOJ** mỗi request). `enabled` = `AuthAccessService.uniojMentorLinkRequired` (IT + `isUniojMentorLinkRequiredSwitchOn`: đồng bộ **và** bắt buộc).
 - `GET /users/me/full-profile` → `staffInfo.uniojMentorLinkRequired` (áp cho hồ sơ này) + `staffInfo.uniojMentorLinked` (bản lưu đang `linked`).
 - Web: `lib/staff-unioj-mentor-requirement.ts` (`isMissingRequiredUniojMentorLink`), dùng ở `profile-form.ts` (khoá `uniojMentorLink`, DOM id `profile-staff-unioj-mentor`), `user-profile-completion.ts`, `staff-shell-access.ts` (fallback).
-- JP / ENG, hoặc công tắc tắt → không chặn.
+- JP / ENG, hoặc một trong hai công tắc tắt → không chặn.
 - Mở khoá: bản lưu DB chỉ đổi sang `linked` khi LMS dò `GET` (mục 3). Card trên `/user-profile` dò khi mở trang; thấy `linked` → tải lại session + hồ sơ (gate mở ngay, không cần F5 lần nữa) + toast.
 - `UNIOJ_API_KEY` phải có quyền **Manage partner mentors** trên UNIOJ (thiếu quyền → UNIOJ trả 401/403, LMS trả `503 UNIOJ_UNAVAILABLE` và log gợi ý kiểm tra quyền key).
 - `UNIOJ_BASE_URL`: staging `https://dev.uniedu.vn` để thử; production chỉ đổi khi UNIOJ đã deploy API.
@@ -138,4 +139,8 @@ Card hiện username + badge trạng thái (*Chờ xác nhận trên OJ / Đã l
   - Ghi chú: user tạo trực tiếp trong Django admin (`/admin/auth/user/add/`) không có `Profile` → mọi trang OJ 500; tài khoản test phải tạo qua form đăng ký.
 
 - Đã chốt (24/12/2026): UNIOJ gỡ role unimentor toàn bộ mentor hiện có, sau đó mentor tự liên kết trên LMS. LMS không gỡ hàng loạt; trường bắt buộc (mục 2a) buộc gia sư IT tự liên kết.
-- Bật production: chạy migration `20261226090000_unioj_mentor_link`, cấp quyền key, chờ UNIOJ sửa bug nút «Xác nhận» trên Chrome (ở trên), rồi đặt `UNIOJ_MENTOR_SYNC_ENABLED="true"`. Bật xong mọi gia sư IT chưa `linked` bị chặn ở `/user-profile` tới khi liên kết xong — báo trước cho gia sư.
+- **Quy trình bật production (26/12/2026, để LMS và OJ đồng bộ):**
+  1. Deploy bản này với `UNIOJ_MENTOR_SYNC_ENABLED="true"`, `UNIOJ_MENTOR_LINK_REQUIRED="false"`: chạy migration `20261226090000_unioj_mentor_link`, cấp quyền key «Manage partner mentors», chờ UNIOJ sửa bug nút «Xác nhận» trên Chrome (ở trên). Liên kết lúc này là tuỳ chọn, không ai bị chặn.
+  2. UNIOJ gỡ role unimentor toàn bộ mentor hiện có (phía OJ). LMS không gỡ hàng loạt.
+  3. Đặt `UNIOJ_MENTOR_LINK_REQUIRED="true"` + restart API (không cần deploy lại). Từ đây mọi gia sư IT chưa `linked` bị chặn ở `/user-profile` tới khi liên kết xong — báo trước cho gia sư.
+  - Lưu ý bước 1–2: gia sư nào tự liên kết **trước** khi UNIOJ gỡ role hàng loạt có thể bị gỡ luôn role vừa được trao (tuỳ cách UNIOJ gỡ). Muốn tránh: giữ `UNIOJ_MENTOR_SYNC_ENABLED="false"` ở bước 1 (card ẩn, không ai liên kết được), bật cả hai công tắc ở bước 3; hoặc nhờ UNIOJ chỉ gỡ mentor chưa có liên kết partner.

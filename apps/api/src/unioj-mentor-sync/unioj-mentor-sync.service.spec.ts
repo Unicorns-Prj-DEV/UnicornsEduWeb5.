@@ -12,6 +12,7 @@ import { UniojStudentSyncError } from 'src/unioj-student-sync/unioj-student-sync
 import {
   enqueueUniojMentorAccessChange,
   hasRequiredUniojMentorLink,
+  isUniojMentorLinkRequiredSwitchOn,
   isUniojMentorRoleWanted,
   UNIOJ_MENTOR_EXTERNAL_ID_PATTERN,
 } from './unioj-mentor-sync.events';
@@ -60,6 +61,31 @@ describe('unioj-mentor-sync events', () => {
     }
     expect(hasRequiredUniojMentorLink(false, teacher, null)).toBe(true);
     expect(hasRequiredUniojMentorLink(true, [StaffRole.sale], null)).toBe(true);
+  });
+
+  it('công tắc bắt buộc tách khỏi đồng bộ: cần cả hai bật', () => {
+    const cfg = (env: Record<string, string>) => ({
+      get: (key: string) => env[key],
+    });
+    expect(isUniojMentorLinkRequiredSwitchOn(cfg({}))).toBe(false);
+    expect(
+      isUniojMentorLinkRequiredSwitchOn(
+        cfg({ UNIOJ_MENTOR_SYNC_ENABLED: 'true' }),
+      ),
+    ).toBe(false);
+    expect(
+      isUniojMentorLinkRequiredSwitchOn(
+        cfg({ UNIOJ_MENTOR_LINK_REQUIRED: 'true' }),
+      ),
+    ).toBe(false);
+    expect(
+      isUniojMentorLinkRequiredSwitchOn(
+        cfg({
+          UNIOJ_MENTOR_SYNC_ENABLED: 'true',
+          UNIOJ_MENTOR_LINK_REQUIRED: ' TRUE ',
+        }),
+      ),
+    ).toBe(true);
   });
 
   it('quyền mong muốn không đổi → không đọc liên kết, không ghi gì', async () => {

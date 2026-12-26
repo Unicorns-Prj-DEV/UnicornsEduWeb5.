@@ -145,24 +145,29 @@ describe('AuthAccessService', () => {
   );
 
   it.each([
-    // [isIt, switchOn, linkStatus, expectedComplete]
-    [true, true, 'linked', true],
-    [true, true, 'pending', false],
-    [true, true, 'declined', false],
-    [true, true, null, false],
-    [true, false, null, true],
-    [false, true, null, true],
+    // [isIt, syncOn, requiredOn, linkStatus, expectedComplete]
+    [true, true, true, 'linked', true],
+    [true, true, true, 'pending', false],
+    [true, true, true, 'declined', false],
+    [true, true, true, null, false],
+    // Bước rollout 1: đồng bộ bật, chưa bắt buộc → gia sư chưa liên kết vẫn vào được.
+    [true, true, false, null, true],
+    // Bắt buộc mà đồng bộ tắt → không áp (không thể liên kết khi đồng bộ tắt).
+    [true, false, true, null, true],
+    [true, false, false, null, true],
+    [false, true, true, null, true],
   ] as const)(
-    'IT=%s + switch=%s: teacher mentor link %s -> complete=%s',
-    async (isIt, switchOn, linkStatus, expectedComplete) => {
+    'IT=%s + sync=%s + required=%s: teacher mentor link %s -> complete=%s',
+    async (isIt, syncOn, requiredOn, linkStatus, expectedComplete) => {
+      const env: Record<string, string | undefined> = {
+        UNIOJ_MENTOR_SYNC_ENABLED: syncOn ? 'true' : undefined,
+        UNIOJ_MENTOR_LINK_REQUIRED: requiredOn ? 'true' : undefined,
+      };
       const gated = new AuthAccessService(
         prisma as never,
         authIdentityCacheService as never,
         { isIt } as never,
-        {
-          get: (key: string) =>
-            key === 'UNIOJ_MENTOR_SYNC_ENABLED' && switchOn ? 'true' : undefined,
-        } as never,
+        { get: (key: string) => env[key] } as never,
       );
       prisma.user.findUnique.mockResolvedValue({
         ...currentConsent,

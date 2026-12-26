@@ -15,7 +15,7 @@ import { LmsProfileService } from 'src/lms-profile/lms-profile.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {
   hasRequiredUniojMentorLink,
-  isUniojMentorSyncSwitchOn,
+  isUniojMentorLinkRequiredSwitchOn,
 } from 'src/unioj-mentor-sync/unioj-mentor-sync.events';
 import { AuthIdentityCacheService } from './auth-identity-cache.service';
 import type {
@@ -249,10 +249,15 @@ export class AuthAccessService {
     @Optional() private readonly config?: ConfigService,
   ) {}
 
-  /** Gia sư phải có liên kết mentor OJ `linked`: chỉ instance IT + `UNIOJ_MENTOR_SYNC_ENABLED`. */
+  /**
+   * Gia sư phải có liên kết mentor OJ `linked`: chỉ instance IT + `UNIOJ_MENTOR_SYNC_ENABLED`
+   * + `UNIOJ_MENTOR_LINK_REQUIRED` (bật đồng bộ thôi thì liên kết vẫn là tuỳ chọn).
+   */
   get uniojMentorLinkRequired(): boolean {
     return Boolean(
-      this.lmsProfile?.isIt && this.config && isUniojMentorSyncSwitchOn(this.config),
+      this.lmsProfile?.isIt &&
+      this.config &&
+      isUniojMentorLinkRequiredSwitchOn(this.config),
     );
   }
 

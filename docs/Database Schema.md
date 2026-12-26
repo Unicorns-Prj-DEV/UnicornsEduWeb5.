@@ -1012,7 +1012,7 @@ Chỉ instance `LMS_PROFILE=it`. Glossary: `CONTEXT.md` mục «Đồng bộ h�
 
 ### 4.10c-2 Liên kết OJ mentor (`unioj_mentor_links`, `unioj_mentor_sync_events`)
 
-Chỉ instance IT, công tắc `UNIOJ_MENTOR_SYNC_ENABLED`. Luồng: `docs/api/unioj-mentor-link.md`. Migration `20261226090000_unioj_mentor_link`. `status = linked` là trường bắt buộc của gia sư khi bật công tắc (gate `staffProfileComplete`, xem doc luồng §2a).
+Chỉ instance IT, công tắc `UNIOJ_MENTOR_SYNC_ENABLED`; bắt buộc liên kết thêm công tắc `UNIOJ_MENTOR_LINK_REQUIRED`. Luồng: `docs/api/unioj-mentor-link.md`. Migration `20261226090000_unioj_mentor_link`. `status = linked` là trường bắt buộc của gia sư khi bật cả hai công tắc (gate `staffProfileComplete`, xem doc luồng §2a).
 
 `unioj_mentor_links` (model `UniojMentorLink`, 1–1 `staff_info`):
 - `staff_id` (PK, FK → `staff_info.id`, `ON DELETE CASCADE`) — cũng là `external_id` gửi UNIOJ.

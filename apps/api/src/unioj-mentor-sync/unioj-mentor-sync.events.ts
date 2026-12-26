@@ -16,6 +16,22 @@ export function isUniojMentorSyncSwitchOn(config: {
 }
 
 /**
+ * Công tắc thứ hai, tách khỏi đồng bộ: `UNIOJ_MENTOR_LINK_REQUIRED=true` mới biến liên kết
+ * thành trường bắt buộc của gia sư (mục 2a doc luồng). Chỉ có tác dụng khi đồng bộ đang bật.
+ * Tách ra để rollout theo bước: bật đồng bộ (tuỳ chọn) → UNIOJ gỡ role unimentor cũ →
+ * bật bắt buộc — đổi env + restart, không cần deploy lại.
+ */
+export function isUniojMentorLinkRequiredSwitchOn(config: {
+  get(key: string): string | undefined;
+}): boolean {
+  return (
+    isUniojMentorSyncSwitchOn(config) &&
+    (config.get('UNIOJ_MENTOR_LINK_REQUIRED') ?? '').trim().toLowerCase() ===
+      'true'
+  );
+}
+
+/**
  * Username mentor trên OJ không theo quy luật (tài khoản cũ tự đăng ký), nên LMS chỉ chặn
  * rỗng / khoảng trắng / ký tự phá path; UNIOJ trả `USER_NOT_FOUND` nếu không có.
  */
