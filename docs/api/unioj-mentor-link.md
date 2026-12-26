@@ -139,8 +139,9 @@ Card hiện username + badge trạng thái (*Chờ xác nhận trên OJ / Đã l
   - Ghi chú: user tạo trực tiếp trong Django admin (`/admin/auth/user/add/`) không có `Profile` → mọi trang OJ 500; tài khoản test phải tạo qua form đăng ký.
 
 - Đã chốt (24/12/2026): UNIOJ gỡ role unimentor toàn bộ mentor hiện có, sau đó mentor tự liên kết trên LMS. LMS không gỡ hàng loạt; trường bắt buộc (mục 2a) buộc gia sư IT tự liên kết.
-- **Quy trình bật production (26/12/2026, để LMS và OJ đồng bộ):**
-  1. Deploy bản này với `UNIOJ_MENTOR_SYNC_ENABLED="true"`, `UNIOJ_MENTOR_LINK_REQUIRED="false"`: chạy migration `20261226090000_unioj_mentor_link`, cấp quyền key «Manage partner mentors», chờ UNIOJ sửa bug nút «Xác nhận» trên Chrome (ở trên). Liên kết lúc này là tuỳ chọn, không ai bị chặn.
-  2. UNIOJ gỡ role unimentor toàn bộ mentor hiện có (phía OJ). LMS không gỡ hàng loạt.
-  3. Đặt `UNIOJ_MENTOR_LINK_REQUIRED="true"` + restart API (không cần deploy lại). Từ đây mọi gia sư IT chưa `linked` bị chặn ở `/user-profile` tới khi liên kết xong — báo trước cho gia sư.
-  - Lưu ý bước 1–2: gia sư nào tự liên kết **trước** khi UNIOJ gỡ role hàng loạt có thể bị gỡ luôn role vừa được trao (tuỳ cách UNIOJ gỡ). Muốn tránh: giữ `UNIOJ_MENTOR_SYNC_ENABLED="false"` ở bước 1 (card ẩn, không ai liên kết được), bật cả hai công tắc ở bước 3; hoặc nhờ UNIOJ chỉ gỡ mentor chưa có liên kết partner.
+- **Quy trình bật production (chốt 26/12/2026, để LMS và OJ đồng bộ):**
+  1. Deploy bản này với `UNIOJ_MENTOR_SYNC_ENABLED="false"`, `UNIOJ_MENTOR_LINK_REQUIRED="false"` (mặc định): chạy migration `20261226090000_unioj_mentor_link`, cấp quyền key «Manage partner mentors». Card ẩn, không ai liên kết được, không ghi outbox, không ai bị chặn — LMS chưa đụng gì tới OJ.
+  2. UNIOJ gỡ role unimentor toàn bộ mentor hiện có (phía OJ). LMS không gỡ hàng loạt. Chờ UNIOJ sửa bug nút «Xác nhận» trên Chrome (ở trên).
+  3. Đặt **cả hai** `UNIOJ_MENTOR_SYNC_ENABLED="true"` + `UNIOJ_MENTOR_LINK_REQUIRED="true"`, restart API (không cần deploy lại). Từ đây mọi gia sư IT chưa `linked` bị chặn ở `/user-profile` tới khi liên kết xong — báo trước cho gia sư.
+  - Vì sao bước 1 để đồng bộ **tắt**: nếu bật sớm, gia sư nào tự liên kết trước khi UNIOJ gỡ role hàng loạt có thể bị gỡ luôn role vừa được trao, khiến LMS ghi `linked` mà OJ không còn role. Tắt hẳn tới bước 3 thì mọi liên kết đều sinh ra sau đợt gỡ.
+  - Công tắc bắt buộc vẫn tách riêng để sau này có thể bật đồng bộ mà chưa bắt buộc (vd instance mới) hoặc tạm gỡ bắt buộc mà không ngắt đồng bộ.
