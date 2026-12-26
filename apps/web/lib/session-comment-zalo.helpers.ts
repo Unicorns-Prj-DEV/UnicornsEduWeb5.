@@ -333,10 +333,11 @@ export function isRichTextNonEmpty(value: string | null | undefined): boolean {
   return stripRichTextToPlainText(value).length > 0;
 }
 
+/** Học, Phép, Vắng đều trừ học phí (khớp `CHARGEABLE_ATTENDANCE_STATUSES` ở API); chỉ Học thử miễn phí. */
 export function isChargeableAttendanceStatus(
   status: SessionAttendanceStatus,
 ): boolean {
-  return status === "present" || status === "excused";
+  return status !== "trial";
 }
 
 export type SessionCommentZaloSource = SessionReviewFields & {

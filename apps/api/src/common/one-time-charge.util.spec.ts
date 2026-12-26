@@ -39,7 +39,11 @@ describe('findOneTimeChargedAmounts', () => {
         where: {
           studentId: { in: ['s1', 's2', 's3'] },
           status: {
-            in: [AttendanceStatus.present, AttendanceStatus.excused],
+            in: [
+              AttendanceStatus.present,
+              AttendanceStatus.excused,
+              AttendanceStatus.absent,
+            ],
           },
           tuitionFee: { gt: 0 },
           session: { classId: 'c1', id: { not: 'sess-1' } },

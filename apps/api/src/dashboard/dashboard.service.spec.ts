@@ -417,7 +417,11 @@ describe('DashboardService CSKH dashboard clarity', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           status: {
-            in: [AttendanceStatus.present, AttendanceStatus.excused],
+            in: [
+              AttendanceStatus.present,
+              AttendanceStatus.excused,
+              AttendanceStatus.absent,
+            ],
           },
           session: {
             date: {

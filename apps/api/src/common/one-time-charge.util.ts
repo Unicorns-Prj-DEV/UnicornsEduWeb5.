@@ -29,7 +29,13 @@ export async function findOneTimeChargedAmounts(
   const rows = await db.attendance.findMany({
     where: {
       ...(params.studentIds ? { studentId: { in: params.studentIds } } : {}),
-      status: { in: [AttendanceStatus.present, AttendanceStatus.excused] },
+      status: {
+        in: [
+          AttendanceStatus.present,
+          AttendanceStatus.excused,
+          AttendanceStatus.absent,
+        ],
+      },
       tuitionFee: { gt: 0 },
       session: {
         classId: params.classId,

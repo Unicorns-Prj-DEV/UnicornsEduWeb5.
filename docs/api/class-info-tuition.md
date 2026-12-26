@@ -165,7 +165,7 @@ Bất biến: ở lớp `one_time`, mọi học sinh đang học có `student_cl
 
 Helper `apps/api/src/common/one-time-package-lock.ts`:
 
-- `resolveOneTimePackageLock` — đã có gói riêng (kể cả `0đ` miễn phí, hoặc nhập tay cùng request) → giữ; đã bị thu trên lớp → chốt **đúng tổng số đã thu** (tổng các dòng `attendance` present/excused `tuition_fee > 0` của lớp — gói + phần thiếu thu sau, 15/12), số buổi theo gói lớp; chưa thu → gói lớp hiện tại (gói trống / ≤ 0 → bỏ qua). Ghi kèm `custom_student_tuition_per_session` suy ra bằng `resolveDerivedTuitionPerSession` (gói ÷ số buổi, làm tròn; gói `0đ` → `0`; số buổi trống/≤ 0 → `null`), như mọi đường ghi gói riêng khác.
+- `resolveOneTimePackageLock` — đã có gói riêng (kể cả `0đ` miễn phí, hoặc nhập tay cùng request) → giữ; đã bị thu trên lớp → chốt **đúng tổng số đã thu** (tổng các dòng `attendance` present/excused/absent `tuition_fee > 0` của lớp — gói + phần thiếu thu sau, 15/12), số buổi theo gói lớp; chưa thu → gói lớp hiện tại (gói trống / ≤ 0 → bỏ qua). Ghi kèm `custom_student_tuition_per_session` suy ra bằng `resolveDerivedTuitionPerSession` (gói ÷ số buổi, làm tròn; gói `0đ` → `0`; số buổi trống/≤ 0 → `null`), như mọi đường ghi gói riêng khác.
 - `lockOneTimeStudentPackages(tx, [{ classId, studentId }])` — chỉ chạm lớp `one_time`, học sinh đang học, gói riêng `null`. Gọi trong cùng transaction sau khi ghi roster ở: `createClass`, `updateClass` (sau khi ghi lớp → dùng gói mới), `updateClassStudents`, `updateClassStudentTuition` (xoá gói riêng → chốt lại theo gói lớp), `StudentService.updateStudentClasses` (thêm + vào lại), `UserService.createStudentUser`.
 - `lockOneTimePackagesForActiveStudents(tx, classIds)` — khi khoá bật bán một lần (`docs/api/courses.md`).
 

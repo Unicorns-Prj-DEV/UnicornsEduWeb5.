@@ -38,7 +38,7 @@ export default function ClassPricingModeField({
       <div className="flex flex-col gap-1 rounded-lg border border-border-default bg-bg-surface p-3">
         <p className="text-sm font-medium text-text-primary">Chế độ tính tiền</p>
         <p className="text-xs text-text-muted">
-          Lớp bán một lần. Học phí cả khoá trừ ở buổi có mặt hoặc nghỉ phép đầu tiên của từng học sinh. Các buổi sau không trừ thêm.
+          Lớp bán một lần. Học phí cả khoá trừ ở buổi điểm danh đầu tiên (Học, Phép hoặc Vắng; trừ Học thử) của từng học sinh. Các buổi sau không trừ thêm.
         </p>
       </div>
     );
