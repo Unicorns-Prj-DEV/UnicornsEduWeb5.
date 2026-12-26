@@ -138,4 +138,4 @@ Card hiện username + badge trạng thái (*Chờ xác nhận trên OJ / Đã l
   - Ghi chú: user tạo trực tiếp trong Django admin (`/admin/auth/user/add/`) không có `Profile` → mọi trang OJ 500; tài khoản test phải tạo qua form đăng ký.
 
 - Đã chốt (24/12/2026): UNIOJ gỡ role unimentor toàn bộ mentor hiện có, sau đó mentor tự liên kết trên LMS. LMS không gỡ hàng loạt; trường bắt buộc (mục 2a) buộc gia sư IT tự liên kết.
-- Bật production: chạy migration `20261224080000_unioj_mentor_link`, cấp quyền key, chờ UNIOJ sửa bug nút «Xác nhận» trên Chrome (ở trên), rồi đặt `UNIOJ_MENTOR_SYNC_ENABLED="true"`. Bật xong mọi gia sư IT chưa `linked` bị chặn ở `/user-profile` tới khi liên kết xong — báo trước cho gia sư.
+- Bật production: chạy migration `20261226090000_unioj_mentor_link`, cấp quyền key, chờ UNIOJ sửa bug nút «Xác nhận» trên Chrome (ở trên), rồi đặt `UNIOJ_MENTOR_SYNC_ENABLED="true"`. Bật xong mọi gia sư IT chưa `linked` bị chặn ở `/user-profile` tới khi liên kết xong — báo trước cho gia sư.
