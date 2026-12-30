@@ -4,6 +4,36 @@ import {
   type AdminLikeRouteBase,
 } from "@/lib/admin-shell-paths";
 import type { ClassStudentCaretaker } from "@/dtos/class.dto";
+import type { UserInfoDto } from "@/dtos/Auth.dto";
+import type { FullProfileDto } from "@/dtos/profile.dto";
+import { resolveStaffShellRouteAccess } from "@/lib/staff-shell-access";
+
+/**
+ * Link hồ sơ học sinh từ bảng «Danh sách học sinh» của workspace lớp
+ * (`/staff/classes/:id`). Từ #339 (25/12/2026) Trưởng phòng Sale & CSKH / Kế
+ * toán kiêm gia sư / Quản lý lớp xem lớp mình qua workspace thay vì trang admin,
+ * nên mất thao tác bấm tên mở hồ sơ học sinh. Không tự liệt kê role: hỏi đúng
+ * gate `StaffAccessGate` của `/staff/students/:id` để link chỉ hiện khi bấm vào
+ * thật sự mở được (gia sư thường, Trưởng ban Đào tạo không kiêm → `null`).
+ */
+export function resolveClassStudentProfileHref(options: {
+  studentId: string | null | undefined;
+  profile: FullProfileDto | UserInfoDto | null | undefined;
+  isAdmin: boolean;
+}): string | null {
+  const studentId = options.studentId?.trim();
+  if (!studentId) {
+    return null;
+  }
+  const path = `/students/${encodeURIComponent(studentId)}`;
+  if (options.isAdmin) {
+    return `/admin${path}`;
+  }
+  const staffHref = `/staff${path}`;
+  return resolveStaffShellRouteAccess(options.profile, staffHref).isAllowed
+    ? staffHref
+    : null;
+}
 
 export function resolveClassStudentCaretakerHref(options: {
   routeBase: AdminLikeRouteBase;
