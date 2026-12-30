@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
+import type { UserInfoDto } from "@/dtos/Auth.dto";
 import {
   resolveClassStudentCaretakerHref,
+  resolveClassStudentProfileHref,
   resolveClassTeacherHref,
 } from "./class-student-caretaker";
+
+function staffProfile(staffRoles: string[]): UserInfoDto {
+  return {
+    roleType: "staff",
+    staffRoles,
+    hasStaffProfile: true,
+    staffProfileComplete: true,
+  } as unknown as UserInfoDto;
+}
 
 const none = {
   isAdmin: false,
@@ -114,5 +125,83 @@ describe("resolveClassStudentCaretakerHref (CSKH phụ trách học sinh)", () =
         }),
       ).toBe("/staff/customer-care-detail");
     }
+  });
+});
+
+describe("resolveClassStudentProfileHref (bấm tên học sinh ở workspace lớp)", () => {
+  const studentId = "UNISTU-1";
+  const staffHref = "/staff/students/UNISTU-1";
+
+  it("Admin vào hồ sơ học sinh ở admin shell", () => {
+    expect(
+      resolveClassStudentProfileHref({
+        studentId,
+        profile: null,
+        isAdmin: true,
+      }),
+    ).toBe("/admin/students/UNISTU-1");
+  });
+
+  it("#339: Trưởng phòng Sale & CSKH kiêm gia sư / Quản lý lớp vẫn mở được hồ sơ", () => {
+    // Tổ hợp role của chị Linh (report 30/12/2026).
+    const profile = staffProfile([
+      "customer_care",
+      "sale_customer_care_head",
+      "lesson_plan_head",
+      "accountant_income",
+      "accountant_expense",
+      "training_head",
+      "teacher",
+    ]);
+    expect(
+      resolveClassStudentProfileHref({ studentId, profile, isAdmin: false }),
+    ).toBe(staffHref);
+  });
+
+  it("Kế toán thu, CSKH kiêm gia sư mở được hồ sơ (cùng gate /staff/students/:id)", () => {
+    for (const roles of [
+      ["accountant_income", "teacher"],
+      ["customer_care", "teacher"],
+    ]) {
+      expect(
+        resolveClassStudentProfileHref({
+          studentId,
+          profile: staffProfile(roles),
+          isAdmin: false,
+        }),
+      ).toBe(staffHref);
+    }
+  });
+
+  it("Gia sư thường / Trưởng ban Đào tạo không kiêm → tên không bấm", () => {
+    for (const roles of [["teacher"], ["training_head"], ["training", "teacher"]]) {
+      expect(
+        resolveClassStudentProfileHref({
+          studentId,
+          profile: staffProfile(roles),
+          isAdmin: false,
+        }),
+      ).toBeNull();
+    }
+  });
+
+  it("Thiếu studentId → null", () => {
+    expect(
+      resolveClassStudentProfileHref({
+        studentId: "  ",
+        profile: null,
+        isAdmin: true,
+      }),
+    ).toBeNull();
+  });
+
+  it("encode studentId trong href", () => {
+    expect(
+      resolveClassStudentProfileHref({
+        studentId: "a/b",
+        profile: null,
+        isAdmin: true,
+      }),
+    ).toBe("/admin/students/a%2Fb");
   });
 });

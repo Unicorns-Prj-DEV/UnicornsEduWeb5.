@@ -3,6 +3,7 @@ export { default as ClassCard } from "./ClassCard";
 export { default as ClassDetailRow } from "./ClassDetailRow";
 export { default as ClassStudentWalletBalance } from "./ClassStudentWalletBalance";
 export { default as ClassStudentCaretakerCell } from "./ClassStudentCaretakerCell";
+export { default as ClassStudentNameLink } from "./ClassStudentNameLink";
 export { default as ClassStudentHeadActions } from "./ClassStudentHeadActions";
 export { default as AddClassPopup } from "./AddClassPopup";
 export { default as CourseFormPopup } from "./CourseFormPopup";

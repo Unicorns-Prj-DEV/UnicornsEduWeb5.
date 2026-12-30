@@ -17,6 +17,7 @@ import {
   ClassCard,
   ClassStudentCaretakerCell,
   ClassStudentHeadActions,
+  ClassStudentNameLink,
   ClassStudentWalletBalance,
   ClassSurveyPanel,
   EditClassBasicInfoPopup,
@@ -102,7 +103,10 @@ import {
   buildStopLearningRosterPayload,
   getStudentPackageSummary,
 } from "@/lib/class-student-roster-payload";
-import { resolveClassStudentCaretakerHref } from "@/lib/class-student-caretaker";
+import {
+  resolveClassStudentCaretakerHref,
+  resolveClassStudentProfileHref,
+} from "@/lib/class-student-caretaker";
 import { standardBlockCountFromClassSchedule } from "@/lib/class-pricing-mode";
 import { toastWarnings } from "@/lib/mutation-feedback";
 import { invalidateCalendarScopedQueries } from "@/lib/query-invalidation";
@@ -527,6 +531,12 @@ export default function StaffClassDetailPage() {
         viewerStaffId: actorStaffId || null,
       }),
     [actorStaffId, adminAccess],
+  );
+  /** Bấm tên học sinh mở hồ sơ — cùng gate với route `/staff/students/:id`. */
+  const resolveStudentProfileHref = useCallback(
+    (studentId: string) =>
+      resolveClassStudentProfileHref({ studentId, profile, isAdmin }),
+    [isAdmin, profile],
   );
 
   /**
@@ -1706,12 +1716,12 @@ export default function StaffClassDetailPage() {
           inactiveContent={
             <div className="flex flex-wrap gap-2">
               {inactiveClassStudents.map((student) => (
-                <span
+                <ClassStudentNameLink
                   key={`inactive-${student.id}`}
+                  name={student.fullName}
+                  href={resolveStudentProfileHref(student.id)}
                   className="inline-flex items-center rounded-full border border-border-default bg-bg-surface px-3 py-1.5 text-xs font-medium text-text-primary"
-                >
-                  {student.fullName}
-                </span>
+                />
               ))}
             </div>
           }
@@ -1738,7 +1748,12 @@ export default function StaffClassDetailPage() {
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div>
-                          <p className="text-sm font-semibold text-text-primary">{student.fullName}</p>
+                          <p className="text-sm font-semibold text-text-primary">
+                            <ClassStudentNameLink
+                              name={student.fullName}
+                              href={resolveStudentProfileHref(student.id)}
+                            />
+                          </p>
                           <ClassStudentCaretakerCell
                             caretaker={student.customerCareStaff}
                             href={resolveCaretakerHref(student)}
@@ -1834,7 +1849,10 @@ export default function StaffClassDetailPage() {
                         className="border-b border-border-default bg-bg-surface transition-colors duration-200 hover:bg-bg-secondary"
                       >
                         <td className="px-3 py-2 text-text-primary">
-                          {student.fullName}
+                          <ClassStudentNameLink
+                            name={student.fullName}
+                            href={resolveStudentProfileHref(student.id)}
+                          />
                           {showHeadStudentActions && headStudentById.get(student.id) ? (
                             <span className="mt-0.5 block text-xs font-medium text-primary">
                               {getStudentPackageSummary(headStudentById.get(student.id)!)}
