@@ -10,6 +10,7 @@ import {
   ClassModuleResponseDto,
 } from 'src/dtos/course-content.dto';
 import {
+  classHasModuleTreeItems,
   ensureClassModuleGroupOnTop,
   removeClassModuleItems,
   restoreClassModuleItems,
@@ -19,15 +20,18 @@ import {
   ActionHistoryActor,
   CourseContentSupportService,
 } from './course-content-support.service';
+import { moduleTreeLessonWhere } from './module-tree';
 
 const CLASS_MODULE_TRANSACTION_TIMEOUT_MS = 30_000;
 
 /**
  * Thêm/gỡ cả chuyên đề của khoá vào lớp. Thêm chuyên đề chép một lần mọi tiết đang có
  * (lý thuyết + lần giao thực hành); tiết khoá thêm về sau không tự vào lớp.
- * Thứ tự nhóm chuyên đề là của riêng lớp (`class_modules.sort_order`).
+ * Thứ tự nhóm chuyên đề là của riêng lớp (`class_modules.sort_order`), chỉ cho chuyên đề
+ * gốc; thêm/gỡ chuyên đề gốc áp cho cả cây (gốc + chuyên đề con).
  * ADR: docs/adr/2026-10-18-class-content-as-lesson-set.md,
- * docs/adr/2026-10-05-class-module-order-and-removal.md.
+ * docs/adr/2026-10-05-class-module-order-and-removal.md,
+ * docs/adr/2026-12-30-nested-modules.md.
  */
 @Injectable()
 export class ClassCourseModuleService extends CourseContentSupportService {
@@ -46,6 +50,7 @@ export class ClassCourseModuleService extends CourseContentSupportService {
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         select: {
           id: true,
+          parentId: true,
           title: true,
           sortOrder: true,
           lessons: {
@@ -67,27 +72,62 @@ export class ClassCourseModuleService extends CourseContentSupportService {
     const addedByModule = new Map(added.map((row) => [row.moduleId, row]));
     const inClassLessonIds = new Set(inClass.map((item) => item.lessonId));
 
-    return modules.map((courseModule) => {
-      const classModule = addedByModule.get(courseModule.id);
-      const addedAt = classModule?.createdAt ?? null;
-      return {
-        moduleId: courseModule.id,
-        title: courseModule.title,
-        sortOrder: courseModule.sortOrder,
-        classSortOrder: classModule?.sortOrder ?? null,
-        theoryLessonCount: courseModule.lessons.filter(
-          (lesson) => lesson.kind === LessonKind.theory,
-        ).length,
-        practiceLessonCount: courseModule.lessons.filter(
-          (lesson) => lesson.kind === LessonKind.practice,
-        ).length,
-        inClassLessonCount: courseModule.lessons.filter((lesson) =>
-          inClassLessonIds.has(lesson.id),
-        ).length,
-        added: addedAt != null,
-        addedAt,
-      };
+    const countLessons = (lessons: { id: string; kind: LessonKind }[]) => ({
+      theoryLessonCount: lessons.filter(
+        (lesson) => lesson.kind === LessonKind.theory,
+      ).length,
+      practiceLessonCount: lessons.filter(
+        (lesson) => lesson.kind === LessonKind.practice,
+      ).length,
+      inClassLessonCount: lessons.filter((lesson) =>
+        inClassLessonIds.has(lesson.id),
+      ).length,
     });
+
+    // Xếp theo cây: mỗi gốc rồi tới các con của nó (modules đã theo sort_order).
+    const childrenByParent = new Map<string, typeof modules>();
+    for (const courseModule of modules) {
+      if (!courseModule.parentId) continue;
+      const siblings = childrenByParent.get(courseModule.parentId) ?? [];
+      siblings.push(courseModule);
+      childrenByParent.set(courseModule.parentId, siblings);
+    }
+
+    return modules
+      .filter((courseModule) => !courseModule.parentId)
+      .flatMap((root) => {
+        const children = childrenByParent.get(root.id) ?? [];
+        const classModule = addedByModule.get(root.id);
+        const addedAt = classModule?.createdAt ?? null;
+        const rootRow: ClassModuleResponseDto = {
+          moduleId: root.id,
+          parentId: null,
+          title: root.title,
+          sortOrder: root.sortOrder,
+          classSortOrder: classModule?.sortOrder ?? null,
+          // Gốc tính cả cây: thêm/gỡ gốc áp cho mọi con.
+          ...countLessons([
+            ...root.lessons,
+            ...children.flatMap((child) => child.lessons),
+          ]),
+          added: addedAt != null,
+          addedAt,
+        };
+        const childRows = children.map((child): ClassModuleResponseDto => {
+          const counts = countLessons(child.lessons);
+          return {
+            moduleId: child.id,
+            parentId: root.id,
+            title: child.title,
+            sortOrder: child.sortOrder,
+            classSortOrder: null,
+            ...counts,
+            added: counts.inClassLessonCount > 0,
+            addedAt: null,
+          };
+        });
+        return [rootRow, ...childRows];
+      });
   }
 
   async addClassModule(
@@ -138,6 +178,8 @@ export class ClassCourseModuleService extends CourseContentSupportService {
   /**
    * Gỡ chuyên đề = gỡ khỏi lớp mọi tiết của chuyên đề (lý thuyết lẫn lần giao, kể cả tiết
    * đang Ẩn): nhóm và các tiết biến mất ở mọi phía. Bài làm, điểm, lượt xem giữ nguyên.
+   * Chuyên đề gốc: gỡ cả cây + dòng nhóm. Chuyên đề con: chỉ gỡ tiết của con; nhóm gốc
+   * mất khi cây không còn tiết nào trong lớp.
    */
   async removeClassModule(
     classId: string,
@@ -145,11 +187,32 @@ export class ClassCourseModuleService extends CourseContentSupportService {
     actor: ActionHistoryActor,
   ): Promise<ClassModuleResponseDto[]> {
     await this.assertClassContentManage(classId, actor);
+    const courseModule = await this.validateModuleExists(moduleId);
     const hiddenByStaffId = await this.resolveHiddenByStaffId(actor);
     const removedAt = new Date();
+    const parentId = courseModule.parentId;
 
     const removedItemIds = await this.prisma.$transaction(
       async (tx) => {
+        if (parentId) {
+          const itemIds = await removeClassModuleItems(tx, {
+            classId,
+            moduleId,
+            removedAt,
+            hiddenByStaffId,
+          });
+          if (itemIds.length === 0) {
+            throw new NotFoundException(
+              'Lớp chưa có tiết nào của chuyên đề con này.',
+            );
+          }
+          if (!(await classHasModuleTreeItems(tx, classId, parentId))) {
+            await tx.classModule.deleteMany({
+              where: { classId, moduleId: parentId },
+            });
+          }
+          return itemIds;
+        }
         // deleteMany + count trong transaction: hai lần gỡ đồng thời → lần sau 404, không P2025.
         const { count } = await tx.classModule.deleteMany({
           where: { classId, moduleId },
@@ -174,7 +237,7 @@ export class ClassCourseModuleService extends CourseContentSupportService {
   }
 
   /**
-   * Sắp lại nhóm chuyên đề của lớp. `moduleIds` phải gồm đúng mọi chuyên đề lớp đã thêm,
+   * Sắp lại nhóm chuyên đề (gốc) của lớp. `moduleIds` phải gồm đúng mọi chuyên đề lớp đã thêm,
    * mỗi cái một lần. Không đụng `modules.sort_order` (thứ tự cấp khoá).
    */
   async reorderClassModules(
@@ -219,7 +282,7 @@ export class ClassCourseModuleService extends CourseContentSupportService {
     return this.listClassModules(classId, actor);
   }
 
-  /** Ảnh hưởng nếu gỡ chuyên đề (mọi lần giao còn trong lớp, kể cả đang Ẩn). */
+  /** Ảnh hưởng nếu gỡ chuyên đề (mọi lần giao còn trong lớp, kể cả đang Ẩn; gốc tính cả cây). */
   async getClassModuleRemovalImpact(
     classId: string,
     moduleId: string,
@@ -228,7 +291,7 @@ export class ClassCourseModuleService extends CourseContentSupportService {
     await this.assertClassContentManage(classId, actor);
     const impact = await this.computeRemovalImpact({
       classId,
-      lesson: { is: { moduleId } },
+      lesson: { is: moduleTreeLessonWhere(moduleId) },
     });
     return { moduleId, ...impact };
   }

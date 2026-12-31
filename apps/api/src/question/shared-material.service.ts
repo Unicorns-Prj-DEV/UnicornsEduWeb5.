@@ -197,7 +197,6 @@ export class SharedMaterialService {
     this.assertEnabled();
     await this.courseAccess.assertCourseExists(dto.courseId);
     await this.assertWriteAccess(actor, dto.courseId);
-    assertSetHeader(dto.content, dto.audioId ?? null);
     await this.assertModuleInCourse(dto.moduleId, dto.courseId);
     await assertAudioAttachable(
       this.prisma,
@@ -239,10 +238,6 @@ export class SharedMaterialService {
     const existing = await this.findOrThrow(id);
     const access = await this.assertWriteAccess(actor, existing.courseId);
     await this.assertCanModifySet(access, id);
-    assertSetHeader(
-      dto.content ?? existing.content,
-      dto.audioId !== undefined ? dto.audioId : existing.audioId,
-    );
     const movedTo =
       dto.moduleId !== undefined && dto.moduleId !== existing.moduleId
         ? dto.moduleId
@@ -498,19 +493,6 @@ export class SharedMaterialService {
       });
       return deleted;
     });
-  }
-}
-
-/** Phần đầu bộ phải có ít nhất một trong: văn bản, ảnh, audio. */
-function assertSetHeader(content: string, audioId: string | null): void {
-  const text = content
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .trim();
-  if (!text && !/<img\b/i.test(content) && !audioId) {
-    throw new BadRequestException(
-      'Phần đầu bộ cần có văn bản, ảnh hoặc audio.',
-    );
   }
 }
 

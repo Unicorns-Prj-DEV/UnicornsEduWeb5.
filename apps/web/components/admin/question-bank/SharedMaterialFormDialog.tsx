@@ -37,6 +37,7 @@ import {
   SHARED_MATERIAL_TITLE_MAX,
   type SharedMaterial,
 } from "@/dtos/shared-material.dto";
+import { moduleSelectOptions } from "@/lib/module-tree";
 
 type SetHeaderForm = {
   moduleId: string;
@@ -51,15 +52,6 @@ const headerFormOf = (material: SharedMaterial | null): SetHeaderForm => ({
   content: material?.content ?? "",
   audio: material?.audio ?? null,
 });
-
-/** Phần đầu bộ cần ít nhất một trong: văn bản, ảnh, audio (khớp luật API). */
-function hasSetHeader(form: SetHeaderForm): boolean {
-  const text = form.content
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .trim();
-  return Boolean(text) || /<img\b/i.test(form.content) || Boolean(form.audio);
-}
 
 /**
  * Soạn / sửa một Bộ câu hỏi trong một form: phần đầu bộ (văn bản, ảnh, audio
@@ -158,10 +150,6 @@ export default function SharedMaterialFormDialog({
       toast.error("Nhập tên bộ.");
       return;
     }
-    if (!hasSetHeader(form)) {
-      toast.error("Phần đầu bộ cần có văn bản, ảnh hoặc audio.");
-      return;
-    }
     saveMutation.mutate();
   };
 
@@ -222,7 +210,7 @@ export default function SharedMaterialFormDialog({
                     onValueChange={(moduleId) =>
                       setForm((prev) => ({ ...prev, moduleId }))
                     }
-                    options={modules.map((m) => ({ value: m.id, label: m.title }))}
+                    options={moduleSelectOptions(modules)}
                     placeholder="Chọn chuyên đề"
                     ariaLabel="Chuyên đề của bộ"
                   />
@@ -234,8 +222,8 @@ export default function SharedMaterialFormDialog({
                 </div>
                 <div>
                   <span className="mb-1 block text-xs font-medium text-text-muted">
-                    Phần đầu bộ (đoạn văn, ảnh) — cần ít nhất văn bản, ảnh hoặc
-                    audio
+                    Phần đầu bộ (đoạn văn, ảnh) — tuỳ chọn; bộ nghe có file
+                    nghe riêng từng câu được để trống
                   </span>
                   <MathRichTextEditor
                     handleRef={contentEditorRef}

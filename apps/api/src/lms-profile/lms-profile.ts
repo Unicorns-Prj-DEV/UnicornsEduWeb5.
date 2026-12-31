@@ -55,6 +55,8 @@ export interface LmsProfileConfig {
   examPrint: boolean;
   /** Câu lớn: yêu cầu chung + các ý trong tiết thực hành / bài tập ôn nhẹ (chỉ JP). */
   compoundQuestions: boolean;
+  /** Chuyên đề con: chuyên đề gốc chứa thêm một tầng chuyên đề (chỉ JP). */
+  nestedModules: boolean;
 }
 
 const OPTION_COUNT = { min: 2, max: 6, default: 4 };
@@ -75,6 +77,7 @@ const PROFILE_CONFIGS: Record<LmsProfile, LmsProfileConfig> = {
     inClassTest: false,
     examPrint: true,
     compoundQuestions: false,
+    nestedModules: false,
   },
   jp: {
     profile: 'jp',
@@ -97,6 +100,7 @@ const PROFILE_CONFIGS: Record<LmsProfile, LmsProfileConfig> = {
     inClassTest: true,
     examPrint: false,
     compoundQuestions: true,
+    nestedModules: true,
   },
   /**
    * ENG: bật loại câu, trọng số / thang điểm tiết và Bộ câu hỏi như JP để soạn
@@ -123,6 +127,7 @@ const PROFILE_CONFIGS: Record<LmsProfile, LmsProfileConfig> = {
     inClassTest: true,
     examPrint: false,
     compoundQuestions: false,
+    nestedModules: false,
   },
   /** Vật lý: tạm dùng luật như ENG, chưa có tính năng LMS riêng. */
   physics: {
@@ -140,6 +145,7 @@ const PROFILE_CONFIGS: Record<LmsProfile, LmsProfileConfig> = {
     inClassTest: true,
     examPrint: false,
     compoundQuestions: false,
+    nestedModules: false,
   },
 };
 

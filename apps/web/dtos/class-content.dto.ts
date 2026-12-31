@@ -7,8 +7,14 @@ export interface ClassContentItemDto {
   title: string;
   kindLabel: string;
   source: "course" | "class";
+  /** Chuyên đề trực tiếp chứa tiết (có thể là chuyên đề con). */
   moduleId?: string;
   moduleTitle?: string;
+  /** `sort_order` của chuyên đề trực tiếp chứa tiết (xếp mục chuyên đề con trên thẻ). */
+  moduleSortOrder?: number;
+  /** Có khi tiết nằm trong chuyên đề con: chuyên đề gốc chứa nó. */
+  parentModuleId?: string;
+  parentModuleTitle?: string;
   openAt: string | null;
   /** Hạn làm bài của lần giao; null = không có hạn. */
   closeAt: string | null;
@@ -42,9 +48,13 @@ export interface ClassContentAccessDto {
   canEditCourseContent: boolean;
 }
 
-/** Nội dung lớp gom theo chuyên đề (`GET /class/:id/content/groups`). */
+/**
+ * Nội dung lớp gom theo **chuyên đề gốc** (`GET /class/:id/content/groups`). Item gồm tiết
+ * của gốc lẫn mọi chuyên đề con; tách mục con bằng `splitGroupBySubmodule`
+ * (`lib/module-tree.ts`).
+ */
 export interface ClassContentModuleGroupDto {
-  /** `null` = nhóm item không thuộc chuyên đề nào (xếp cuối). */
+  /** Chuyên đề gốc; `null` = nhóm item không thuộc chuyên đề nào (xếp cuối). */
   moduleId: string | null;
   title: string;
   /** `true` với mọi chuyên đề lớp đang có (đã gỡ thì không trả nhóm); `false` chỉ ở nhóm `null`. */

@@ -14,15 +14,24 @@ import type {
 
 export type LessonKind = "theory" | "practice";
 
-/** Chuyên đề — nhóm tiết học cấp cao nhất bên trong một Khoá học. */
+/**
+ * Chuyên đề — nhóm tiết học bên trong một Khoá học. Lồng tối đa 2 tầng: chuyên đề gốc
+ * (`parentId = null`) chứa tiết và/hoặc chuyên đề con; chuyên đề con chỉ chứa tiết.
+ */
 export interface CourseModule {
   id: string;
   courseId: string;
+  /** Chuyên đề cha; null = chuyên đề gốc. */
+  parentId: string | null;
   title: string;
+  /** Thứ tự giữa các chuyên đề cùng cha. */
   sortOrder: number;
   createdAt?: string;
   updatedAt?: string;
+  /** Số tiết trực tiếp (không tính chuyên đề con). */
   lessonCount?: number;
+  /** Số chuyên đề con. */
+  childCount?: number;
 }
 
 /** Tiết học — đơn vị nội dung học sinh nhìn thấy và làm việc trực tiếp. */
@@ -63,10 +72,14 @@ export interface KnowledgeTreeNode {
 
 export interface CreateCourseModulePayload {
   title: string;
+  /** Tạo làm chuyên đề con của chuyên đề gốc này. */
+  parentId?: string;
 }
 
 export interface UpdateCourseModulePayload {
   title?: string;
+  /** Chuyển: id chuyên đề gốc = thành con; null = đưa về gốc; bỏ qua = giữ nguyên. */
+  parentId?: string | null;
 }
 
 export interface CreateCourseLessonPayload {
@@ -307,23 +320,30 @@ export interface CourseLessonForClassDto {
   id: string;
   title: string;
   kind: LessonKind;
+  /** Tiết trong chuyên đề con ghi «Cha › Con». */
   moduleTitle: string;
   moduleId: string;
   alreadyAdded: boolean;
 }
 
-/** Một chuyên đề của khoá nhìn từ một lớp (GET /class/:classId/modules). */
+/**
+ * Một chuyên đề của khoá nhìn từ một lớp (GET /class/:classId/modules). Danh sách xếp
+ * theo cây (gốc rồi các con); số đếm của gốc tính cả cây, của con chỉ chính nó.
+ */
 export interface ClassModuleDto {
   moduleId: string;
+  /** Chuyên đề cha; null = chuyên đề gốc. */
+  parentId: string | null;
   title: string;
-  /** Thứ tự chuyên đề trong khoá. */
+  /** Thứ tự chuyên đề trong khoá (giữa các chuyên đề cùng cha). */
   sortOrder: number;
-  /** Thứ tự nhóm của riêng lớp (nhỏ lên trước); null khi lớp chưa thêm. */
+  /** Thứ tự nhóm của riêng lớp (nhỏ lên trước); null khi lớp chưa thêm hoặc là chuyên đề con. */
   classSortOrder: number | null;
   theoryLessonCount: number;
   practiceLessonCount: number;
   /** Số tiết của chuyên đề lớp đang có (không tính tiết đã gỡ). */
   inClassLessonCount: number;
+  /** Gốc: lớp đã thêm nhóm. Con: lớp đang có ít nhất một tiết của nó. */
   added: boolean;
   addedAt: string | null;
 }

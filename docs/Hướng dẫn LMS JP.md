@@ -10,13 +10,30 @@ Tài liệu cho buổi họp: cách **soạn** từng loại câu hỏi, gom câ
 
 ```
 Khoá học ─┬─ Tab "Câu hỏi"  → soạn câu lẻ + Bộ câu hỏi (ngân hàng của khoá)
-          └─ Tab "Nội dung" → Chuyên đề → Tiết thực hành → chọn câu từ ngân hàng, đặt trọng số
+          └─ Tab "Nội dung" → Chuyên đề → (Chuyên đề con) → Tiết thực hành → chọn câu từ ngân hàng, đặt trọng số
 Lớp học  ── Tab "Chuyên đề"  → Thêm tiết vào lớp (= giao bài)
 Học sinh ── Lớp → tiết thực hành → Bắt đầu làm bài → Nộp → xem điểm
 Gia sư   ── Lớp → tiết thực hành → Chấm bài (câu tự luận) → học sinh thấy điểm + nhận xét
 ```
 
 Mọi câu hỏi thuộc **một khoá**, gắn **một chuyên đề** và **một độ khó** (vd N5, N4…), và có **ít nhất một kỹ năng**.
+
+### Chuyên đề con (30/12)
+
+Chuyên đề lồng được **2 tầng**: Chuyên đề → Chuyên đề con → Tiết. Ví dụ:
+
+```
+CHUYÊN ĐỀ SỞ HN
+├─ Tổng ôn ngữ pháp  → tiết 1, tiết 2…
+├─ Từ vựng           → tiết…
+└─ Đề tổng hợp       → tiết…
+```
+
+- **Tạo:** tab "Nội dung" → bấm chuyên đề → mục **Chuyên đề con** ngay dưới tên chuyên đề, trên danh sách tiết (chuyên đề chưa có con: bấm nút **+ Chuyên đề con**) → gõ tên → **Thêm chuyên đề con**. Chuyên đề lớn vẫn chứa được tiết riêng (trộn tiết và chuyên đề con).
+- **Chuyển:** menu `⋯` của chuyên đề → **Chuyển vào chuyên đề khác…** (chuyên đề gốc chưa có con) hoặc **Chuyển chuyên đề…** (chuyên đề con → sang chuyên đề lớn khác / đưa ra ngoài). Tiết đi theo.
+- Chuyên đề con **không** có chuyên đề con riêng. Xoá chuyên đề lớn: xoá hoặc chuyển hết chuyên đề con trước.
+- Câu hỏi / Bộ câu hỏi chọn chuyên đề ở tầng nào cũng được; dropdown hiện «Chuyên đề lớn › Chuyên đề con». Lọc theo chuyên đề lớn **không** gồm câu của chuyên đề con.
+- **Trên lớp:** tab "Chuyên đề" của lớp → **Chuyên đề của lớp**: **Thêm** chuyên đề lớn = thêm mọi tiết của nó và của các chuyên đề con; hàng chuyên đề con (thụt vào) thêm / gỡ riêng phần của nó. Học sinh và gia sư thấy một thẻ cho chuyên đề lớn, bên trong chia mục theo từng chuyên đề con.
 
 ---
 
@@ -39,6 +56,7 @@ Mọi câu hỏi thuộc **một khoá**, gắn **một chuyên đề** và **m�
 **Khoá học → tab "Câu hỏi" → `+ Thêm câu hỏi`**
 
 1. Chọn **Chuyên đề\***, **Độ khó\***, **Loại câu**, **Kỹ năng**.
+   - Chọn kỹ năng **Nghe hiểu** → hiện ô **File nghe của câu** (`mp3 / m4a / aac / wav`, ≤ 20 MB; giới hạn số lần nghe / tua như audio của bộ). Câu lẻ nghe không cần tạo bộ nữa.
 2. Nhập **nội dung** (editor hỗ trợ đậm/nghiêng/**gạch chân**, **màu chữ** (bôi đen chữ → nút màu chữ → chọn màu; «Mặc định» để bỏ màu), danh sách, công thức, bảng, **ảnh** — dán hoặc kéo-thả ảnh đều được).
 3. Phần riêng theo loại:
    - **Trắc nghiệm:** nhập phương án, tick phương án đúng.
@@ -57,18 +75,18 @@ Mọi câu hỏi thuộc **một khoá**, gắn **một chuyên đề** và **m�
 
 ## 4. Bộ câu hỏi (bài đọc / bài nghe dùng chung)
 
-Dùng khi nhiều câu cùng dựa trên **một đoạn văn, ảnh hoặc file nghe**.
+Dùng khi nhiều câu cùng dựa trên **một đoạn văn, ảnh hoặc file nghe** — hoặc chỉ để **gom** các câu của một bài nghe mà mỗi câu có file nghe riêng.
 
 **Tab "Câu hỏi" → `+ Thêm bộ câu hỏi`**
 
 1. **Tên bộ** (chỉ người soạn thấy), **Chuyên đề**.
-2. **Phần đầu bộ**: đoạn văn / ảnh. Cần ít nhất một trong: văn bản, ảnh, audio.
-3. **Audio của bộ** (bài nghe): tải file `mp3 / m4a / aac / wav`, tối đa 20 MB.
+2. **Phần đầu bộ** (tuỳ chọn): đoạn văn / ảnh. Để trống được — học sinh chỉ thấy dòng «Trả lời câu x–y».
+3. **Audio của bộ** (tuỳ chọn, bài nghe chung): tải file `mp3 / m4a / aac / wav`, tối đa 20 MB.
    - **Số lần nghe khi làm bài:** Không giới hạn / 1 lần / 2 lần.
    - **Cho tua khi làm bài:** bật/tắt.
    - Khi **xem lại sau nộp** và **ôn nhẹ**, học sinh luôn nghe tự do.
 4. Bấm **Tạo bộ** → form ở lại để thêm câu:
-   - **Thêm câu**: soạn câu mới ngay trong bộ (câu tự nhận chuyên đề của bộ).
+   - **Thêm câu**: soạn câu mới ngay trong bộ (câu tự nhận chuyên đề của bộ). Câu chọn kỹ năng **Nghe hiểu** có ô **File nghe của câu** — mỗi câu một file nghe riêng (vd một bài nghe nhiều đoạn).
    - **Chuyển câu có sẵn**: **chuyển** một câu lẻ trong ngân hàng vào bộ (câu rời khỏi danh sách câu lẻ).
 5. **Vị trí trống trong đoạn văn** (kiểu đề JLPT “（ 27 ）”): đặt con trỏ trong **Phần đầu bộ** tại chỗ trống → chọn câu → **Chèn vị trí trống** → dấu `[[#…]]` vào đúng chỗ con trỏ. Học sinh thấy số thứ tự câu, vd **（2）**.
 6. Bấm **Lưu**.
@@ -79,7 +97,7 @@ Dùng khi nhiều câu cùng dựa trên **một đoạn văn, ảnh hoặc file
 
 ## 5. Tiết thực hành (đề kiểm tra)
 
-**Khoá học → tab "Nội dung" → chuyên đề → Thêm tiết học → Tiết thực hành**
+**Khoá học → tab "Nội dung" → chuyên đề (→ chuyên đề con) → Thêm tiết học → Tiết thực hành**
 
 1. Đặt tên, **thời lượng** (phút).
 2. Trong tiết: **Thêm câu hỏi từ ngân hàng** → lọc theo độ khó / loại / kỹ năng → thêm từng câu lẻ hoặc **Thêm bộ** (cả bộ vào cùng lúc).
@@ -170,4 +188,4 @@ Tiết “QA Kiểm tra N5”, 6 câu (1 câu mỗi loại + 1 câu nghe trong b
 ### Ghi nhận (chưa đổi, cần quyết định)
 
 - Câu **tự luận bỏ trống** vẫn vào hàng **chờ chấm** (giống hồ sơ IT) — có thể cân nhắc tự chấm 0 (đổi ngữ nghĩa chấm, ảnh hưởng cả IT).
-- Câu lẻ chưa gắn audio riêng; câu nghe phải nằm trong **Bộ câu hỏi** có audio.
+- ~~Câu lẻ chưa gắn audio riêng; câu nghe phải nằm trong **Bộ câu hỏi** có audio.~~ Đã đổi 30/12 (phản hồi UniJP): câu lẻ lẫn câu trong bộ gắn được file nghe riêng; phần đầu bộ để trống được. ADR `docs/adr/2026-12-30-per-question-audio-and-optional-set-header.md`.

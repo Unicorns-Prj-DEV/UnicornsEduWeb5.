@@ -45,6 +45,7 @@ import { resolveQuestionBankEmptyModuleCopy } from "@/lib/question-bank-empty-mo
 import { numberBlanks } from "@/lib/fill-blank";
 import { InfiniteScrollSentinel } from "@/components/ui/InfiniteScrollSentinel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { modulePathLabelById, moduleSelectOptions } from "@/lib/module-tree";
 
 const PAGE_SIZE = 20;
 /** Bộ câu hỏi đã tải hết một lần (`useSharedMaterials`): chỉ hiện dần theo lượt. */
@@ -167,7 +168,7 @@ export function QuestionBankTab({
 
   const chapterOptions = [
     { value: "", label: "Tất cả chuyên đề" },
-    ...modules.map((ch) => ({ value: ch.id, label: ch.title })),
+    ...moduleSelectOptions(modules),
   ];
   const difficultyOptions = [
     { value: "", label: "Tất cả độ khó" },
@@ -187,7 +188,7 @@ export function QuestionBankTab({
       label,
     })),
   ];
-  const moduleTitleById = new Map(modules.map((m) => [m.id, m.title]));
+  const moduleTitleById = modulePathLabelById(modules);
   const searchText = debouncedSearch.toLowerCase();
   const visibleSets = showMaterials
     ? materials.filter(

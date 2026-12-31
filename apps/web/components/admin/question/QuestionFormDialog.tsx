@@ -102,6 +102,7 @@ export default function QuestionFormDialog({
     const result = questionFormToPayload(form, {
       requireSkills: appConfig?.questionSkills,
       essayMaxChars: appConfig?.essayMaxChars,
+      questionAudio: appConfig?.questionAudio,
     });
     if ("error" in result) {
       toast.error(result.error);

@@ -55,6 +55,7 @@ import {
   type ValidatedAiQuestion,
   type Question,
 } from "@/dtos/question.dto";
+import { moduleSelectOptions } from "@/lib/module-tree";
 
 interface AiImportModalProps {
   courseId: string;
@@ -110,10 +111,7 @@ export default function AiImportModal({
 
   const chapterOptions = useMemo(
     () =>
-      modules.map((chapter) => ({
-        value: chapter.id,
-        label: chapter.title,
-      })),
+      moduleSelectOptions(modules),
     [modules],
   );
 

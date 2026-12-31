@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronDown, Layers, Lock } from "lucide-react";
+import { ChevronDown, FolderOpen, Layers, Lock } from "lucide-react";
 import type {
   ClassContentItemDto,
   ClassContentModuleGroupDto,
@@ -12,9 +12,9 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { splitGroupBySubmodule } from "@/lib/module-tree";
 import {
   isLockedModuleItem,
-  moduleCardItems,
   moduleCardKey,
   moduleItemHref,
   moduleTocId,
@@ -48,7 +48,7 @@ export default function StudentModuleCards({
       {groups.map((group) => {
         const key = moduleCardKey(group);
         const tocId = moduleTocId(key);
-        const items = moduleCardItems(group);
+        const sections = splitGroupBySubmodule(group);
         return (
           <Collapsible
             key={key}
@@ -81,19 +81,34 @@ export default function StudentModuleCards({
               />
             </CollapsibleTrigger>
             <CollapsibleContent className="space-y-2 px-3 pb-3 sm:px-4 sm:pb-4">
-              {items.length === 0 ? (
+              {sections.length === 0 ? (
                 <p className="py-2 text-center text-xs text-text-muted">
                   Chuyên đề chưa có tiết học.
                 </p>
               ) : (
-                items.map((item) => (
-                  <ModuleItemRow
-                    key={item.id}
-                    classId={classId}
-                    item={item}
-                    selected={selectedId === item.id}
-                    registerRow={registerRow}
-                  />
+                sections.map((section) => (
+                  <div
+                    key={section.moduleId ?? "own"}
+                    className="space-y-2"
+                  >
+                    {section.moduleId ? (
+                      <p className="flex items-center gap-1.5 pt-1 text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                        <FolderOpen className="size-3.5" aria-hidden />
+                        {section.title}
+                      </p>
+                    ) : null}
+                    {[...section.theoryItems, ...section.practiceItems].map(
+                      (item) => (
+                        <ModuleItemRow
+                          key={item.id}
+                          classId={classId}
+                          item={item}
+                          selected={selectedId === item.id}
+                          registerRow={registerRow}
+                        />
+                      ),
+                    )}
+                  </div>
                 ))
               )}
             </CollapsibleContent>

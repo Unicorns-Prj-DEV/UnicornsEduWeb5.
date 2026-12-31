@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Layers, Minus, Plus, X } from "lucide-react";
+import { CornerDownRight, Layers, Minus, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -29,6 +29,8 @@ type ClassModulesDialogProps = {
  * Thêm/gỡ Chuyên đề của khoá vào lớp. Thêm chuyên đề chép một lần mọi tiết đang có
  * (lý thuyết + lần giao thực hành) và đưa nhóm lên đầu. Lớp đã có một phần tiết thì
  * **Thêm đủ** bổ sung tiết còn thiếu. Gỡ = mọi tiết của chuyên đề rời lớp (khác Ẩn).
+ * Chuyên đề gốc tính cả cây (tiết riêng + mọi chuyên đề con); hàng chuyên đề con
+ * (thụt vào) thêm/gỡ riêng tiết của nó, vẫn nằm chung nhóm của chuyên đề gốc.
  */
 export default function ClassModulesDialog({
   classId,
@@ -94,6 +96,7 @@ export default function ClassModulesDialog({
 
   const busy = addMutation.isPending || removeMutation.isPending;
   const modules = modulesQuery.data ?? [];
+  const removingChild = Boolean(removeTarget?.parentId);
 
   return (
     <ResponsiveDialog
@@ -145,6 +148,12 @@ export default function ClassModulesDialog({
               <ClassModuleRow
                 key={module.moduleId}
                 module={module}
+                childCount={
+                  module.parentId
+                    ? 0
+                    : modules.filter((m) => m.parentId === module.moduleId)
+                        .length
+                }
                 disabled={busy}
                 adding={
                   addMutation.isPending &&
@@ -163,10 +172,14 @@ export default function ClassModulesDialog({
         onOpenChange={(open) => {
           if (!open) setRemoveTarget(null);
         }}
-        title={`Gỡ chuyên đề “${removeTarget?.title ?? ""}” khỏi lớp?`}
+        title={`Gỡ ${removingChild ? "chuyên đề con" : "chuyên đề"} “${removeTarget?.title ?? ""}” khỏi lớp?`}
         description={
           <RemovalImpactDescription
-            intro="Nhóm chuyên đề và mọi tiết của nó (kể cả tiết đang Ẩn) biến mất khỏi lớp ở mọi phía. Bài làm, điểm và lượt xem giữ nguyên; thêm lại chuyên đề sẽ hiện lại, tiết từng Ẩn vẫn ẩn."
+            intro={
+              removingChild
+                ? "Mọi tiết của chuyên đề con này (kể cả tiết đang Ẩn) biến mất khỏi lớp ở mọi phía; phần còn lại của nhóm chuyên đề cha giữ nguyên. Bài làm, điểm và lượt xem giữ nguyên; thêm lại sẽ hiện lại, tiết từng Ẩn vẫn ẩn."
+                : "Nhóm chuyên đề và mọi tiết của nó — kể cả chuyên đề con và tiết đang Ẩn — biến mất khỏi lớp ở mọi phía. Bài làm, điểm và lượt xem giữ nguyên; thêm lại chuyên đề sẽ hiện lại, tiết từng Ẩn vẫn ẩn."
+            }
             subject="Chuyên đề"
             afterRemoval="Sau khi gỡ, trang Chấm bài của các tiết này không còn lối vào cho tới khi thêm lại chuyên đề."
             loading={removalImpactQuery.isLoading}
@@ -192,12 +205,15 @@ export default function ClassModulesDialog({
 
 function ClassModuleRow({
   module,
+  childCount,
   disabled,
   adding,
   onAdd,
   onRemove,
 }: {
   module: ClassModuleDto;
+  /** Số chuyên đề con (chỉ hàng gốc). */
+  childCount: number;
   disabled: boolean;
   adding: boolean;
   onAdd: () => void;
@@ -218,9 +234,19 @@ function ClassModuleRow({
       {adding ? "Đang thêm..." : module.added ? "Thêm đủ" : "Thêm"}
     </button>
   );
+  const isChild = Boolean(module.parentId);
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-border-default bg-bg-surface p-3 sm:p-3.5">
-      <Layers className="size-4 shrink-0 text-text-muted" aria-hidden />
+    <div
+      className={`flex items-center gap-3 rounded-xl border border-border-default bg-bg-surface p-3 sm:p-3.5 ${isChild ? "ml-5 border-dashed sm:ml-8" : ""}`}
+    >
+      {isChild ? (
+        <CornerDownRight
+          className="size-4 shrink-0 text-text-muted"
+          aria-label="Chuyên đề con"
+        />
+      ) : (
+        <Layers className="size-4 shrink-0 text-text-muted" aria-hidden />
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <p className="truncate text-sm font-semibold text-text-primary">
@@ -231,6 +257,7 @@ function ClassModuleRow({
         <p className="mt-0.5 text-xs text-text-muted">
           {module.theoryLessonCount} tiết lý thuyết ·{" "}
           {module.practiceLessonCount} tiết thực hành
+          {childCount > 0 ? ` · gồm ${childCount} chuyên đề con` : ""}
           {module.added && missing > 0 ? ` · lớp còn thiếu ${missing}` : ""}
         </p>
       </div>

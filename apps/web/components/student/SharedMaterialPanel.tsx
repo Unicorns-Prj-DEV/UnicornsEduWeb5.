@@ -11,6 +11,7 @@ import MathContent from "@/components/ui/MathContent";
 import { cn } from "@/lib/utils";
 import type { MaterialHeader } from "@/lib/exam-layout";
 import { numberMaterialGaps } from "@/lib/material-gaps";
+import { isBlankHtml } from "@/lib/html-blank";
 import AttemptAudio from "./AttemptAudio";
 
 const NO_NUMBERS: ReadonlyMap<string, number | string> = new Map();
@@ -20,6 +21,8 @@ const NO_NUMBERS: ReadonlyMap<string, number | string> = new Map();
  * để đỡ cuộn trên điện thoại. Vị trí trống hiện số câu theo `gapNumbers`
  * (questionId → số câu trong lượt làm); câu vắng hiện ô không số.
  * `showAudio` false khi audio do nơi khác hiện (`MaterialBlock` cho dính).
+ * Bộ không có văn bản / ảnh / audio đầu bộ (vd bộ nghe có file nghe riêng từng
+ * câu) chỉ hiện dòng nhóm câu, không có khung thu gọn rỗng.
  */
 export default function SharedMaterialPanel({
   header,
@@ -35,6 +38,15 @@ export default function SharedMaterialPanel({
   const first = header.firstLabel ?? String(header.firstNumber);
   const last = header.lastLabel ?? String(header.lastNumber);
   const range = first === last ? `câu ${first}` : `câu ${first}–${last}`;
+
+  if (!header.audio && isBlankHtml(header.content)) {
+    return (
+      <p className="flex min-h-11 items-center gap-2 rounded-xl border border-info/30 bg-info/5 px-3 py-2 text-sm font-semibold text-text-primary sm:px-4">
+        <FileText className="size-4 shrink-0 text-info" aria-hidden />
+        Trả lời {range}
+      </p>
+    );
+  }
 
   return (
     <Collapsible

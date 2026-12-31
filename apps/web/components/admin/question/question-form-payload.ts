@@ -18,6 +18,7 @@ import {
 } from "@/lib/fill-blank";
 import { CONTENT_LIMITS } from "@/dtos/content-limits";
 import { assertNever } from "@/lib/assert-never";
+import { isBlankHtml } from "@/lib/html-blank";
 import type { QuestionFormInitial } from "@/dtos/question.dto";
 import type { QuestionFormValue } from "@/components/admin/question/QuestionFormFields";
 
@@ -41,6 +42,8 @@ export type QuestionFormPayload = {
   blankChoices?: string[][] | null;
   /** Câu điền ô trống: giải thích từng ô; null = không có (gửi null để xoá khi sửa). */
   blankExplanations?: string[] | null;
+  /** Audio riêng của câu (JP); null = không có / gỡ audio. Không gửi ở hồ sơ không dùng audio. */
+  audioId?: string | null;
 };
 
 /**
@@ -56,16 +59,6 @@ export function optionsAsPlainText(options: string[]): string[] {
   });
 }
 
-function isBlankHtml(html: string): boolean {
-  if (/data-latex=|<img|<table|<pre/i.test(html)) return false;
-  return (
-    html
-      .replace(/<[^>]*>/g, "")
-      .replace(/&nbsp;/g, " ")
-      .trim() === ""
-  );
-}
-
 /**
  * Kiểm tra + chuyển giá trị form soạn câu thành payload API. Mỗi loại câu chỉ
  * gửi trường của loại đó (API từ chối trộn: trắc nghiệm có `tfAnswerKey`…).
@@ -75,10 +68,13 @@ export function questionFormToPayload(
   {
     requireSkills = false,
     essayMaxChars = false,
+    questionAudio = false,
   }: {
     requireSkills?: boolean;
     /** Hồ sơ có giới hạn ký tự câu tự luận (JP). */
     essayMaxChars?: boolean;
+    /** Hồ sơ cho câu gắn audio riêng (JP). */
+    questionAudio?: boolean;
   } = {},
 ): PayloadResult {
   // Báo đúng trường thiếu — thông báo gộp trước đây khiến người soạn phải đoán.
@@ -98,6 +94,7 @@ export function questionFormToPayload(
       ? undefined
       : form.explanation.trim(),
     ...(requireSkills && { skills: [...form.skills] }),
+    ...(questionAudio && { audioId: form.audio?.id ?? null }),
   };
 
   switch (form.type) {
@@ -133,6 +130,7 @@ type PayloadBase = Pick<
   | "content"
   | "explanation"
   | "skills"
+  | "audioId"
 >;
 type PayloadResult = { payload: QuestionFormPayload } | { error: string };
 

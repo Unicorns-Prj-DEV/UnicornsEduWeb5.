@@ -6,6 +6,7 @@ import {
   studentAssignmentHref,
   studentLessonHref,
 } from "@/lib/course-content-routes";
+import { splitGroupBySubmodule } from "@/lib/module-tree";
 
 /** Key ổn định của thẻ chuyên đề; nhóm ngoài chuyên đề (`moduleId: null`) dùng chung một key. */
 export function moduleCardKey(
@@ -50,9 +51,15 @@ export function moduleItemHref(classId: string, item: ClassContentItemDto) {
     : studentLessonHref(classId, item.lessonId);
 }
 
-/** Thứ tự hiện trong thẻ: tiết lý thuyết rồi tiết thực hành đã giao. */
+/**
+ * Thứ tự hiện trong thẻ: theo từng mục (tiết riêng của chuyên đề gốc, rồi từng
+ * chuyên đề con), trong mỗi mục tiết lý thuyết rồi tiết thực hành đã giao.
+ */
 export function moduleCardItems(group: ClassContentModuleGroupDto) {
-  return [...group.theoryItems, ...group.practiceItems];
+  return splitGroupBySubmodule(group).flatMap((section) => [
+    ...section.theoryItems,
+    ...section.practiceItems,
+  ]);
 }
 
 export interface ModuleTocEntry {
