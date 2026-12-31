@@ -220,11 +220,15 @@ const DENY_SCOPE: Record<string, string> = {
  * Cờ chỉ để trình bày, không cấp / chặn quyền nào (quyền thật là các cờ `can*`
  * cùng object, vẫn được kiểm): `isCustomerCareReadOnlyView` đổi nhãn nút
  * «Quay lại», badge CSKH và banner giải thích trên trang học sinh.
+ * `prefillCreateStudentCarerWithSelf` (01/01/2027) chỉ điền sẵn ô Người chăm sóc
+ * trong form tạo học sinh; vốn chỉ đúng khi KIÊM Trưởng phòng + CSKH nên không theo
+ * luật hợp. Quyền tự gán vẫn do backend kiểm.
  */
 const PRESENTATION_ONLY_KEYS = ["/staff", "/admin"].flatMap((routeBase) =>
-  ["list", "ownCare", "otherCare"].map(
-    (name) => `student@${routeBase}.${name}.isCustomerCareReadOnlyView`,
-  ),
+  ["list", "ownCare", "otherCare"].flatMap((name) => [
+    `student@${routeBase}.${name}.isCustomerCareReadOnlyView`,
+    `student@${routeBase}.${name}.prefillCreateStudentCarerWithSelf`,
+  ]),
 );
 
 function report(violations: string[]): void {

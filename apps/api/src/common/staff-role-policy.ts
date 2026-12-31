@@ -12,7 +12,10 @@ import { SALE_CS_HEAD_ROLE } from './sale-cs-head-access';
  *   trong các role» đi qua `hasAnyStaffRole`.
  * - **Hai luật cứng, chỉ Admin được miễn:**
  *   1. Không tự sửa lương / trợ cấp / trạng thái thanh toán của chính mình
- *      (`assertNotEditingOwnCompensation`).
+ *      (`assertNotEditingOwnCompensation`). Ngoại lệ 01/01/2027 (CONTEXT
+ *      «Role trưởng tự chỉnh mức của mình»): thao tác **mức tiền** mà chính role
+ *      trưởng cấp trên người khác thì người giữ role đó làm được trên mình
+ *      (`selfAllowedHeadRoles`). Trạng thái thanh toán không bao giờ được miễn.
  *   2. Không tự thêm role cho mình; không thêm/bớt role trưởng hoặc Admin của
  *      người khác (`assertStaffRoleChangeAllowed`).
  */
@@ -126,12 +129,41 @@ export async function resolveStaffPolicyActor(
   };
 }
 
-/** Luật 1: không ai trừ Admin tự sửa lương/trợ cấp/thanh toán của chính mình. */
+export interface OwnCompensationOptions {
+  /**
+   * Role trưởng cấp **chính thao tác này** trên người khác (01/01/2027).
+   * Actor giữ một trong các role đó → được làm trên chính mình. Gắn với role,
+   * không với người: quyền đến từ role khác (vd Kế toán chi) không truyền vào
+   * đây. Không bao giờ truyền ở đường đổi trạng thái thanh toán.
+   */
+  selfAllowedHeadRoles?: readonly StaffRole[];
+}
+
+/** Role trưởng của actor có cấp thao tác này trên chính mình không. */
+export function isSelfCompensationAllowedByHeadRole(
+  actor: Pick<StaffPolicyActor, 'roles'>,
+  options?: OwnCompensationOptions,
+): boolean {
+  return (
+    options?.selfAllowedHeadRoles?.some((role) => actor.roles.includes(role)) ??
+    false
+  );
+}
+
+/**
+ * Luật 1: không ai trừ Admin tự sửa lương/trợ cấp/thanh toán của chính mình —
+ * trừ thao tác mức tiền do role trưởng cấp (`options.selfAllowedHeadRoles`).
+ */
 export function assertNotEditingOwnCompensation(
   actor: StaffPolicyActor,
   targetStaffIds: Iterable<string | null | undefined>,
+  options?: OwnCompensationOptions,
 ): void {
-  if (actor.isAdmin || !actor.staffId) {
+  if (
+    actor.isAdmin ||
+    !actor.staffId ||
+    isSelfCompensationAllowedByHeadRole(actor, options)
+  ) {
     return;
   }
   for (const targetStaffId of targetStaffIds) {
@@ -274,6 +306,7 @@ export async function assertActorNotEditingOwnCompensation(
   db: Prisma.TransactionClient | PrismaService,
   actor: { userId?: string | null; roleType?: string | null } | undefined,
   targetStaffIds: Iterable<string | null | undefined>,
+  options?: OwnCompensationOptions,
 ): Promise<void> {
   const ids = [...targetStaffIds].filter((id): id is string => !!id);
   if (ids.length === 0) {
@@ -282,5 +315,6 @@ export async function assertActorNotEditingOwnCompensation(
   assertNotEditingOwnCompensation(
     await resolveStaffPolicyActor(db, actor),
     ids,
+    options,
   );
 }

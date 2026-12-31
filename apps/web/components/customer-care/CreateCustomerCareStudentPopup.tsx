@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent, type HTMLInputTypeAttribute } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   ResponsiveActionFooter,
@@ -17,6 +17,7 @@ import {
 } from "@/dtos/student.dto";
 import { useAppConfig } from "@/lib/hooks/useAppConfig";
 import * as userApi from "@/lib/apis/user.api";
+import * as staffApi from "@/lib/apis/staff.api";
 import { getMutationErrorMessage } from "@/lib/mutation-feedback";
 import { suggestStudentAccountHandle } from "@/lib/account-handle";
 import { useCreatePartnerAccountOptions } from "@/lib/hooks/useCreatePartnerAccountOptions";
@@ -110,13 +111,32 @@ const HANDLE_SOURCE_FIELDS = new Set<TextFieldKey>([
   "birthYear",
 ]);
 
+/** Ô Người chăm sóc + % điền theo option CSKH (% mặc định của người đó). */
+function carerFieldsFor(
+  option: CustomerCareStaffOption | null,
+): Pick<CustomerCareStudentFormState, "customerCareStaff" | "customerCareProfitPercent"> {
+  return {
+    customerCareStaff: option,
+    customerCareProfitPercent:
+      option?.defaultProfitPercent == null
+        ? ""
+        : String(Math.round(option.defaultProfitPercent * 100)),
+  };
+}
+
 type Props = {
   onClose: () => void;
   /**
    * `customerCare`: CSKH thuần — backend tự gán người tạo làm Người chăm sóc.
-   * `saleCsHead` (15/11): Trưởng phòng Sale & CSKH — backend không tự gán.
+   * `saleCsHead` (15/11): Admin / Trưởng phòng Sale & CSKH — tuỳ chọn gán Người chăm sóc,
+   * bỏ trống = chưa phân công (backend không tự gán).
    */
   variant?: "customerCare" | "saleCsHead";
+  /**
+   * 01/01/2027 (chỉ `saleCsHead`): Trưởng phòng kiêm CSKH → điền sẵn Người chăm sóc là
+   * chính mình kèm % mặc định (`GET /staff/customer-care-options?self=true`); sửa/bỏ chọn được.
+   */
+  prefillSelfAsCarer?: boolean;
 };
 
 const VARIANT_DESCRIPTION: Record<NonNullable<Props["variant"]>, string> = {
@@ -128,18 +148,41 @@ const VARIANT_DESCRIPTION: Record<NonNullable<Props["variant"]>, string> = {
 
 /**
  * Tạo học sinh kèm tài khoản đăng nhập (`POST /users/student`), không xếp lớp.
- * Dùng cho CSKH (`/staff/customer-care-detail`) và Trưởng phòng Sale & CSKH
- * (trang Học sinh).
+ * Dùng cho CSKH / Trưởng phòng kiêm CSKH (`/staff/customer-care-detail`) và
+ * Admin / Trưởng phòng Sale & CSKH (trang Học sinh).
  */
 export default function CreateCustomerCareStudentPopup({
   onClose,
   variant = "customerCare",
+  prefillSelfAsCarer = false,
 }: Props) {
   const queryClient = useQueryClient();
   const { confirm, dialog } = useConfirmDialog();
   const [form, setForm] = useState<CustomerCareStudentFormState>(
     EMPTY_CUSTOMER_CARE_STUDENT_FORM,
   );
+  // Mốc so «đã sửa gì chưa»: đổi theo bản điền sẵn để popup mới mở không bị coi là dirty.
+  const [initialForm, setInitialForm] = useState<CustomerCareStudentFormState>(
+    EMPTY_CUSTOMER_CARE_STUDENT_FORM,
+  );
+  const shouldPrefillSelf = variant === "saleCsHead" && prefillSelfAsCarer;
+  const selfCarerQuery = useQuery({
+    queryKey: ["staff", "customer-care-options", "self"],
+    queryFn: () => staffApi.searchCustomerCareStaff({ self: true, limit: 1 }),
+    enabled: shouldPrefillSelf,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const selfCarer = shouldPrefillSelf ? (selfCarerQuery.data?.[0] ?? null) : null;
+  const [selfPrefillApplied, setSelfPrefillApplied] = useState(false);
+  // Điền sẵn đúng một lần khi có dữ liệu (cập nhật state trong render, không cần effect);
+  // người tạo đã tự chọn CSKH khác trước khi dữ liệu về thì giữ lựa chọn của họ.
+  if (selfCarer && !selfPrefillApplied) {
+    setSelfPrefillApplied(true);
+    const carerFields = carerFieldsFor(selfCarer);
+    setInitialForm({ ...EMPTY_CUSTOMER_CARE_STUDENT_FORM, ...carerFields });
+    setForm((prev) => (prev.customerCareStaff ? prev : { ...prev, ...carerFields }));
+  }
   const [errors, setErrors] = useState<CustomerCareStudentFormErrors>({});
   // Tên đăng nhập tự điền từ Họ/Tên/Tỉnh/Năm sinh cho tới khi người tạo gõ tay;
   // xoá trống ô → quay lại tự điền.
@@ -147,7 +190,7 @@ export default function CreateCustomerCareStudentPopup({
   // Instance IT: «Tạo tài khoản OJ» / «Tạo tài khoản Moodle» (mặc định không chọn), username = tên đăng nhập LMS.
   const partnerAccounts = useCreatePartnerAccountOptions(form.accountHandle);
   const isDirty =
-    JSON.stringify(form) !== JSON.stringify(EMPTY_CUSTOMER_CARE_STUDENT_FORM) ||
+    JSON.stringify(form) !== JSON.stringify(initialForm) ||
     partnerAccounts.isDirty;
   // Instance IT: giai đoạn học quyết định quyền UNIOJ (lớp Test / role unistudent).
   const { data: appConfig } = useAppConfig();
@@ -204,14 +247,7 @@ export default function CreateCustomerCareStudentPopup({
 
   // Chọn CSKH → điền sẵn % mặc định của người đó (vẫn sửa được); bỏ chọn → xoá %.
   const setCustomerCareStaff = (option: CustomerCareStaffOption | null) => {
-    setForm((prev) => ({
-      ...prev,
-      customerCareStaff: option,
-      customerCareProfitPercent:
-        option?.defaultProfitPercent == null
-          ? ""
-          : String(Math.round(option.defaultProfitPercent * 100)),
-    }));
+    setForm((prev) => ({ ...prev, ...carerFieldsFor(option) }));
     setErrors((prev) => {
       if (!("customerCareProfitPercent" in prev)) return prev;
       const next = { ...prev };
@@ -423,7 +459,9 @@ export default function CreateCustomerCareStudentPopup({
                   />
                 </div>
                 <p className="text-xs text-text-muted">
-                  Bỏ trống nếu chưa phân công. Chọn CSKH sẽ điền sẵn % mặc định của người đó.
+                  {selfCarer && form.customerCareStaff?.id === selfCarer.id
+                    ?"Đã điền sẵn bạn với % mặc định. Đổi CSKH khác hoặc bỏ chọn nếu chưa phân công."
+                    : "Bỏ trống nếu chưa phân công. Chọn CSKH sẽ điền sẵn % mặc định của người đó."}
                 </p>
               </section>
             ) : null}

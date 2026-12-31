@@ -1,6 +1,9 @@
 import { EntranceTestService } from 'src/entrance-test/entrance-test.service';
 import { lockOneTimeStudentPackages } from 'src/common/one-time-package-lock';
-import { hasSaleCsHeadAccess } from 'src/common/sale-cs-head-access';
+import {
+  hasSaleCsHeadAccess,
+  SALE_CS_HEAD_ROLE,
+} from 'src/common/sale-cs-head-access';
 import { assertNotEditingOwnCompensation } from 'src/common/staff-role-policy';
 import { normalizeCustomerCareProfitPercent } from 'src/customer-care/customer-care-profit-percent';
 import {
@@ -618,8 +621,10 @@ export class UserService {
    * - CSKH thuần: luôn là chính người tạo, % mặc định trên hồ sơ; không được
    *   chọn người khác hay tự đặt % (luật không tự sửa thu nhập của mình).
    *   Học sinh đã có Người chăm sóc (user pending cũ) thì giữ nguyên.
-   * - Admin / Trưởng phòng Sale & CSKH: tuỳ chọn `customer_care_staff_id`;
-   *   bỏ trống % thì dùng % mặc định của CSKH được chọn.
+   * - Admin / Trưởng phòng Sale & CSKH: tuỳ chọn `customer_care_staff_id`
+   *   (bỏ trống = chưa phân công); bỏ trống % thì dùng % mặc định của CSKH
+   *   được chọn. Trưởng phòng kiêm CSKH chọn chính mình kèm % bất kỳ được
+   *   (01/01/2027, «Role trưởng tự chỉnh mức của mình»).
    */
   private async resolveNewStudentCustomerCareAssignment(
     data: AdminCreateStudentUserDto,
@@ -687,6 +692,7 @@ export class UserService {
           roles: actorStaff?.roles ?? [],
         },
         [customerCareStaff.id],
+        { selfAllowedHeadRoles: [SALE_CS_HEAD_ROLE] },
       );
     }
 

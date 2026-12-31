@@ -269,7 +269,9 @@ describe('UserService', () => {
       ).not.toHaveBeenCalled();
     });
 
-    it('does not auto-assign customer care when an assistant creates a student', async () => {
+    // 01/01/2027: Trưởng phòng bỏ trống Người chăm sóc = chưa phân công (FE
+    // điền sẵn chính họ; backend không tự gán ngầm).
+    it('Trưởng phòng kiêm CSKH bỏ trống Người chăm sóc → chưa phân công', async () => {
       mockPrisma.staffInfo.findUnique.mockResolvedValue({
         id: 'staff-assistant-1',
         roles: [StaffRole.sale_customer_care_head, StaffRole.customer_care],
@@ -454,7 +456,7 @@ describe('UserService', () => {
         ).not.toHaveBeenCalled();
       });
 
-      it('Trưởng phòng tự gán mình kèm % → 403 (không tự sửa thu nhập)', async () => {
+      it('Trưởng phòng kiêm CSKH tự gán mình kèm % bất kỳ → được (01/01/2027)', async () => {
         const selfCare = {
           id: 'staff-head-1',
           roles: [StaffRole.sale_customer_care_head, StaffRole.customer_care],
@@ -462,19 +464,18 @@ describe('UserService', () => {
         };
         mockStaffLookup(selfCare, { [selfCare.id]: selfCare });
 
-        await expect(
-          service.createStudentUser(
-            {
-              ...payload,
-              customer_care_staff_id: selfCare.id,
-              customer_care_profit_percent: 0.3,
-            },
-            customerCareActor,
-          ),
-        ).rejects.toBeInstanceOf(ForbiddenException);
-        expect(
-          authService.createPendingUserWithVerificationEmail,
-        ).not.toHaveBeenCalled();
+        await service.createStudentUser(
+          {
+            ...payload,
+            customer_care_staff_id: selfCare.id,
+            customer_care_profit_percent: 0.3,
+          },
+          customerCareActor,
+        );
+
+        const upsert = firstUpsert();
+        expect(upsert.create).toMatchObject({ staffId: selfCare.id });
+        expect(String(upsert.create.profitPercent)).toBe('0.3');
       });
 
       it('có % mà không chọn CSKH, hoặc chọn người không có vai trò CSKH → 400', async () => {

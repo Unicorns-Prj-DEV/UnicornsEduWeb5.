@@ -1130,12 +1130,24 @@ export class StaffService {
     return payload;
   }
 
-  async searchCustomerCareStaff(query: SearchCustomerCareStaffDto) {
+  /**
+   * `self=true` → chỉ option của chính `viewerUserId` (rỗng nếu không phải CSKH
+   * active). Web dùng để điền sẵn Người chăm sóc khi Trưởng phòng kiêm CSKH tạo
+   * học sinh (01/01/2027).
+   */
+  async searchCustomerCareStaff(
+    query: SearchCustomerCareStaffDto,
+    viewerUserId?: string,
+  ) {
     const limit =
       Number.isInteger(query.limit) && (query.limit as number) >= 1
         ? Math.min(query.limit as number, 50)
         : 20;
     const nameSearchWhere = buildNameSearchWhere(query.search);
+
+    if (query.self && !viewerUserId) {
+      return [];
+    }
 
     const rows = await this.prisma.staffInfo.findMany({
       where: {
@@ -1143,6 +1155,7 @@ export class StaffService {
           hasSome: [StaffRole.customer_care],
         },
         status: StaffStatus.active,
+        ...(query.self ? { userId: viewerUserId } : {}),
         ...nameSearchWhere,
       },
       select: {
@@ -5778,9 +5791,12 @@ export class StaffService {
       { userId: actor.auditActor?.userId, roleType: actor.roleType },
       classId,
     );
-    await assertActorNotEditingOwnCompensation(this.prisma, actor.auditActor, [
-      staffId,
-    ]);
+    await assertActorNotEditingOwnCompensation(
+      this.prisma,
+      actor.auditActor,
+      [staffId],
+      { selfAllowedHeadRoles: [StaffRole.training_head] },
+    );
 
     const ratePercent = normalizePercent(dto.operating_deduction_rate_percent);
 

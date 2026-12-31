@@ -1626,23 +1626,30 @@ describe('SessionUpdateService', () => {
       expect(updateSessionSpy).not.toHaveBeenCalled();
     });
 
-    it('chặn sửa buổi do chính mình dạy (#265)', async () => {
+    // 01/01/2027 («Role trưởng tự chỉnh mức của mình»): bỏ chặn #265 cho
+    // đường này — route chỉ mở cho Trưởng ban Đào tạo.
+    it('Trưởng ban Đào tạo tự chỉnh trợ cấp buổi do chính mình dạy → được', async () => {
       mockPrisma.user.findUnique.mockResolvedValueOnce(headUser);
       mockPrisma.session.findUnique.mockResolvedValueOnce({
         ...baseSession,
         teacherId: 'head-1',
       });
+      const updateSessionSpy = jest
+        .spyOn(service, 'updateSession')
+        .mockResolvedValue({ id: 'session-1' } as never);
 
-      await expect(
-        service.updateSessionAsTrainingHead(
-          'user-head',
-          UserRole.staff,
-          'session-1',
-          {
-            allowanceAmount: 999999,
-          },
-        ),
-      ).rejects.toBeInstanceOf(ForbiddenException);
+      await service.updateSessionAsTrainingHead(
+        'user-head',
+        UserRole.staff,
+        'session-1',
+        { allowanceAmount: 999999 },
+      );
+
+      expect(updateSessionSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'session-1', allowanceAmount: 999999 }),
+        undefined,
+        { skipRequired: true },
+      );
     });
 
     it('chặn đổi trợ cấp buổi đã thanh toán', async () => {

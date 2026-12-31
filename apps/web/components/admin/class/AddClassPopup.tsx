@@ -205,11 +205,11 @@ function AddClassDialog({ onClose, onCreated, access }: Omit<Props, "open">) {
     enabled: showTeachersAndPay,
   });
 
-  // Không ai trừ Admin tự gán mình làm gia sư (lương của chính mình, #265).
+  // Ô gia sư chỉ hiện với Admin + Trưởng ban Đào tạo; cả hai tự gán mình làm
+  // gia sư kèm lương được (Trưởng ban: «Role trưởng tự chỉnh mức của mình»,
+  // 01/01/2027 — BE `POST /class` miễn trừ training_head).
   const filteredStaff = staffSearchResult.filter(
-    (s) =>
-      !selectedTeachers.some((t) => t.id === s.id) &&
-      (access.isAdmin || s.id !== access.staffId),
+    (s) => !selectedTeachers.some((t) => t.id === s.id),
   );
 
   const { data: trainingManagerOptions = [] } = useQuery({

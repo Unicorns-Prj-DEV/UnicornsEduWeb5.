@@ -1464,7 +1464,6 @@ export default function StaffClassDetailPage() {
         onClose={() => setHeadTeachersPopupOpen(false)}
         classDetail={classDetail}
         variant="trainingHead"
-        actorStaffId={actorStaffId || null}
         onSaved={invalidateClassTeacherQueries}
       />
 
@@ -1579,7 +1578,8 @@ export default function StaffClassDetailPage() {
             enableTeacherNavigation={isTrainingHead}
             getTeacherHref={resolveHeadTeacherHref}
             canStopTeaching={canManageClassTeachers}
-            stopTeachingLockedTeacherId={actorStaffId || null}
+            // Quản lý lớp không tự cho nghỉ mình; Trưởng ban được (01/01/2027).
+            stopTeachingLockedTeacherId={isTrainingHead ? null : actorStaffId || null}
             onStopTeaching={handleStopTeaching}
             stopTeachingPendingTeacherId={
               stopTeachingMutation.isPending

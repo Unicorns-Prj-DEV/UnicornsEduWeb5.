@@ -137,14 +137,23 @@ export class StaffController {
     description: 'Max number of options to return (default 20, max 50)',
     example: 20,
   })
+  @ApiQuery({
+    name: 'self',
+    required: false,
+    type: Boolean,
+    description:
+      'true = chỉ trả option của chính người đăng nhập (rỗng nếu họ không phải CSKH active).',
+    example: true,
+  })
   @ApiResponse({
     status: 200,
     description: 'Matching customer care staff options.',
   })
   async searchCustomerCareStaffOptions(
     @Query() query: SearchCustomerCareStaffDto,
+    @CurrentUser() user: JwtPayload,
   ) {
-    return this.staffService.searchCustomerCareStaff(query);
+    return this.staffService.searchCustomerCareStaff(query, user.id);
   }
 
   @Get('assistant-options')

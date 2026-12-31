@@ -2806,6 +2806,52 @@ describe('ClassService', () => {
   });
 
   describe('updateClassTeacherCompensation', () => {
+    describe('01/01/2027: tự sửa lương dòng của mình theo role', () => {
+      const actor = {
+        userId: 'user-self',
+        userEmail: 'self@example.com',
+        roleType: UserRole.staff,
+      };
+      const payload = {
+        teachers: [{ teacher_id: 'teacher-self', custom_allowance: 200000 }],
+      };
+      beforeEach(() => {
+        mockPrisma.class.findUnique.mockResolvedValue({
+          id: 'class-1',
+          teachers: [{ teacherId: 'teacher-self' }],
+        });
+      });
+
+      it('Trưởng ban Đào tạo sửa lương của chính mình → được', async () => {
+        mockPrisma.user.findUnique.mockResolvedValueOnce({
+          roleType: UserRole.staff,
+          staffInfo: {
+            id: 'teacher-self',
+            roles: [StaffRole.training_head, StaffRole.teacher],
+          },
+        });
+
+        await service.updateClassTeacherCompensation('class-1', payload, actor);
+
+        expect(mockTx.classTeacher.update).toHaveBeenCalled();
+      });
+
+      it('Quản lý lớp (role Đào tạo, không kiêm Trưởng ban) sửa lương của mình → 403', async () => {
+        mockPrisma.user.findUnique.mockResolvedValueOnce({
+          roleType: UserRole.staff,
+          staffInfo: {
+            id: 'teacher-self',
+            roles: [StaffRole.training, StaffRole.teacher],
+          },
+        });
+
+        await expect(
+          service.updateClassTeacherCompensation('class-1', payload, actor),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(mockTx.classTeacher.update).not.toHaveBeenCalled();
+      });
+    });
+
     it('updates custom allowance and operating deduction rate for existing teachers', async () => {
       mockPrisma.class.findUnique.mockResolvedValue({
         id: 'class-1',

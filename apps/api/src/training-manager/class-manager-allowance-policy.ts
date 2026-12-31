@@ -14,7 +14,7 @@ import {
  *   `PATCH /class/:id/training-manager`): Admin, **Trưởng ban Đào tạo** và
  *   **Trưởng phòng Sale & CSKH** trên mọi lớp (12/2026, nới từ #277). Hai role
  *   trưởng được gán **chính mình** làm Quản lý lớp và tự nhập % của mình —
- *   ngoại lệ có chủ đích của luật tự-chỉnh-lương cho riêng % mức lớp.
+ *   một trường hợp của «Role trưởng tự chỉnh mức của mình» (01/01/2027).
  * - **% trợ cấp quản lý trên từng buổi** (`sessions.training_manager_rate_percent`):
  *   chỉ Admin (CONTEXT «Quản lý lớp», 24/12/2026 — thu lại quyền đã mở cho
  *   Trưởng ban Đào tạo ngày 09/12: % từng buổi là thu nhập cá nhân của Quản lý
