@@ -223,6 +223,14 @@ export class ModuleCreateDto {
   })
   @IsString()
   title: string;
+
+  @ApiPropertyOptional({
+    description:
+      'ID chuyên đề cha (phải là chuyên đề gốc cùng khoá — chỉ lồng 2 tầng). Bỏ trống = chuyên đề gốc.',
+  })
+  @IsOptional()
+  @IsString()
+  parentId?: string;
 }
 
 export class ModuleUpdateDto {
@@ -230,17 +238,32 @@ export class ModuleUpdateDto {
   @IsOptional()
   @IsString()
   title?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Chuyển chuyên đề: id chuyên đề gốc cùng khoá = thành chuyên đề con; `null` = đưa về gốc; bỏ qua = giữ nguyên.',
+    nullable: true,
+    type: String,
+  })
+  @IsOptional()
+  @IsString()
+  parentId?: string | null;
 }
 
 export interface ModuleResponseDto {
   id: string;
   courseId: string;
+  /** Chuyên đề cha; null = chuyên đề gốc (ADR 2026-12-30-nested-modules). */
+  parentId: string | null;
   title: string;
+  /** Thứ tự giữa các chuyên đề cùng cha. */
   sortOrder: number;
   createdAt: Date;
   updatedAt: Date;
-  /** Có trên GET list chuyên đề của khoá. */
+  /** Có trên GET list chuyên đề của khoá — số tiết trực tiếp (không tính con). */
   lessonCount?: number;
+  /** Có trên GET list chuyên đề của khoá — số chuyên đề con. */
+  childCount?: number;
 }
 
 export class ClassContentCreateDto {
@@ -332,8 +355,14 @@ export interface ClassContentItemResponseDto {
   title: string;
   kindLabel: string;
   source: 'course' | 'class';
+  /** Chuyên đề trực tiếp chứa tiết (có thể là chuyên đề con). */
   moduleId?: string;
   moduleTitle?: string;
+  /** `sort_order` của chuyên đề trực tiếp chứa tiết — web xếp mục chuyên đề con theo số này. */
+  moduleSortOrder?: number;
+  /** Chuyên đề cha khi tiết nằm trong chuyên đề con; thiếu = tiết thuộc chuyên đề gốc. */
+  parentModuleId?: string;
+  parentModuleTitle?: string;
   openAt: Date | string | null;
   /** Hạn làm bài của lần giao; null = không hạn. */
   closeAt: Date | string | null;
@@ -367,16 +396,21 @@ export interface ClassContentAccessDto {
   canEditCourseContent: boolean;
 }
 
-/** Nội dung lớp gom theo chuyên đề (trang lớp admin/staff). */
+/**
+ * Nội dung lớp gom theo **chuyên đề gốc** (trang lớp admin/staff + học sinh). Nhóm gồm
+ * tiết của chính chuyên đề gốc lẫn mọi chuyên đề con của nó (ADR 2026-12-30-nested-modules):
+ * client tách mục con bằng `item.moduleId !== group.moduleId` (thứ tự item đã đúng: tiết của
+ * gốc trước, rồi từng chuyên đề con theo `sortOrder`).
+ */
 export interface ClassContentModuleGroupDto {
-  /** `null` = nhóm item không thuộc chuyên đề nào (xếp cuối). */
+  /** Chuyên đề gốc; `null` = nhóm item không thuộc chuyên đề nào (xếp cuối). */
   moduleId: string | null;
   title: string;
   /** `true` với mọi nhóm chuyên đề; `false` chỉ ở nhóm `null`. */
   added: boolean;
-  /** Theo `order` tiết trong chuyên đề. */
+  /** Theo chuyên đề (gốc rồi con), trong chuyên đề theo `order` tiết. */
   theoryItems: ClassContentItemResponseDto[];
-  /** Theo `sortOrder` item. */
+  /** Theo chuyên đề (gốc rồi con), trong chuyên đề theo `sortOrder` item. */
   practiceItems: ClassContentItemResponseDto[];
 }
 
@@ -854,6 +888,7 @@ export interface CourseLessonForClassDto {
   id: string;
   title: string;
   kind: LessonKind;
+  /** Tên chuyên đề; tiết trong chuyên đề con ghi «Cha › Con». */
   moduleTitle: string;
   moduleId: string;
   alreadyAdded: boolean;
@@ -862,7 +897,7 @@ export interface CourseLessonForClassDto {
 export class ClassModuleAddDto {
   @ApiProperty({
     description:
-      'ID chuyên đề thuộc khoá của lớp. Thêm chuyên đề đưa mọi tiết lý thuyết của chuyên đề vào lớp và đưa nhóm lên đầu; tiết thực hành không đi theo.',
+      'ID chuyên đề (gốc hoặc con) thuộc khoá của lớp. Thêm chuyên đề gốc đưa mọi tiết của nó **và mọi chuyên đề con** vào lớp; thêm chuyên đề con chỉ đưa tiết của con. Nhóm (theo chuyên đề gốc) lên đầu nếu lớp chưa có.',
     example: '6f1c2c0e-2a5b-4d7e-9a35-1f3d7c9b2e10',
   })
   @IsString()
@@ -873,7 +908,7 @@ export class ClassModuleReorderDto {
   @ApiProperty({
     type: [String],
     description:
-      'Toàn bộ ID chuyên đề lớp đã thêm, đúng một lần mỗi ID, theo thứ tự hiển thị mới (trên → dưới).',
+      'Toàn bộ ID chuyên đề **gốc** lớp đã thêm, đúng một lần mỗi ID, theo thứ tự hiển thị mới (trên → dưới). Chuyên đề con xếp theo thứ tự trong khoá, không sắp riêng theo lớp.',
   })
   @IsArray()
   @ArrayUnique({ message: 'moduleIds không được trùng' })
@@ -899,18 +934,26 @@ export interface ClassContentItemRemovalImpactDto extends ClassContentRemovalImp
   itemId: string;
 }
 
-/** Một chuyên đề của khoá, nhìn từ một lớp: đã thêm hay chưa + số tiết. */
+/**
+ * Một chuyên đề của khoá nhìn từ lớp. Danh sách gồm chuyên đề gốc lẫn con, xếp theo cây
+ * (gốc rồi tới các con của nó). Số đếm của chuyên đề gốc tính cả cây (gốc + mọi con);
+ * của chuyên đề con chỉ tính chính nó. Thêm/gỡ chuyên đề gốc áp cho cả cây.
+ */
 export interface ClassModuleResponseDto {
   moduleId: string;
+  /** Chuyên đề cha; null = chuyên đề gốc. */
+  parentId: string | null;
   title: string;
-  /** Thứ tự chuyên đề trong khoá. */
+  /** Thứ tự chuyên đề trong khoá (giữa các chuyên đề cùng cha). */
   sortOrder: number;
-  /** Thứ tự nhóm của riêng lớp (nhỏ lên trước); null khi lớp chưa thêm. */
+  /** Thứ tự nhóm của riêng lớp (nhỏ lên trước); null khi lớp chưa thêm hoặc là chuyên đề con. */
   classSortOrder: number | null;
   theoryLessonCount: number;
   practiceLessonCount: number;
   /** Số tiết (chưa lưu trữ) của chuyên đề lớp đang có, không tính tiết đã gỡ. */
   inClassLessonCount: number;
+  /** Gốc: lớp đã thêm nhóm (`class_modules`). Con: lớp đang có ít nhất một tiết của nó. */
   added: boolean;
+  /** Chỉ chuyên đề gốc; con luôn null. */
   addedAt: Date | string | null;
 }

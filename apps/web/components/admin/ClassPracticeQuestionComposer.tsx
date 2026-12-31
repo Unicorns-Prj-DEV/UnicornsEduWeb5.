@@ -27,6 +27,7 @@ import {
   CLASS_QUESTION_SOURCE_LABEL,
   type ClassQuestionDraft,
 } from "@/dtos/class-topic-question.dto";
+import { moduleSelectOptions } from "@/lib/module-tree";
 
 function useQuestionBank(
   courseId: string,
@@ -261,7 +262,7 @@ function BankPicker({
             value={chapterFilter}
             onValueChange={setChapterFilter}
             placeholder="Chuyên đề"
-            options={modules.map((ch) => ({ value: ch.id, label: ch.title }))}
+            options={moduleSelectOptions(modules)}
             buttonClassName="w-full sm:w-40"
           />
           <UpgradedSelect

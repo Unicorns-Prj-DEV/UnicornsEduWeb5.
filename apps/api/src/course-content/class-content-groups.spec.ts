@@ -95,4 +95,47 @@ describe('groupClassContentByModule', () => {
     expect(groups[1].added).toBe(false);
     expect(groups[1].practiceItems.map((i) => i.id)).toEqual(['p-lib']);
   });
+
+  it('tiết của chuyên đề con vào nhóm của chuyên đề gốc, giữ thứ tự đầu vào', () => {
+    const child = {
+      parentModuleId: 'root',
+      parentModuleTitle: 'Chuyên đề Sở HN',
+    };
+    const groups = groupClassContentByModule(
+      [
+        item('t-root', 'theory', 'root', { moduleTitle: 'Chuyên đề Sở HN' }),
+        item('t-grammar', 'theory', 'grammar', child),
+        item('p-grammar', 'practice', 'grammar', child),
+        item('p-vocab', 'practice', 'vocab', child),
+      ],
+      new Map([['root', 0]]),
+    );
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].moduleId).toBe('root');
+    expect(groups[0].title).toBe('Chuyên đề Sở HN');
+    expect(groups[0].theoryItems.map((i) => i.id)).toEqual([
+      't-root',
+      't-grammar',
+    ]);
+    expect(groups[0].practiceItems.map((i) => i.id)).toEqual([
+      'p-grammar',
+      'p-vocab',
+    ]);
+  });
+
+  it('lớp chỉ có tiết của chuyên đề con vẫn hiện nhóm gốc với tên gốc', () => {
+    const groups = groupClassContentByModule(
+      [
+        item('t1', 'theory', 'grammar', {
+          parentModuleId: 'root',
+          parentModuleTitle: 'Chuyên đề Sở HN',
+        }),
+      ],
+      new Map([['root', 0]]),
+    );
+    expect(groups.map((g) => [g.moduleId, g.title])).toEqual([
+      ['root', 'Chuyên đề Sở HN'],
+    ]);
+  });
 });

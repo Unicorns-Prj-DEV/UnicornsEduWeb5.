@@ -46,6 +46,7 @@ import { assignmentDurationMinutes } from '../attempt/assignment-window';
 import { PRESENT_CONTENT_ITEM } from './archived-lesson-filter';
 import { groupClassContentByModule } from './class-content-groups';
 import {
+  classHasModuleTreeItems,
   ensureClassModuleGroupOnTop,
   removeClassContentItems,
   restoreRemovedClassContentItems,
@@ -53,19 +54,43 @@ import {
 
 const CLASS_CONTENT_CREATE_TRANSACTION_TIMEOUT_MS = 15_000;
 
+/** Include chuẩn khi đọc item nội dung lớp: tiết + chuyên đề + chuyên đề cha (nếu là con). */
+const CLASS_CONTENT_ITEM_INCLUDE = {
+  lesson: { include: { module: { include: { parent: true } } } },
+} as const;
+
+type OrderableModule = {
+  id: string;
+  sortOrder: number;
+  parent?: { id: string; sortOrder: number } | null;
+};
+
 type OrderableClassContentItem = {
   id: string;
   sortOrder: number;
   lesson?: {
     kind: string;
     order: number;
-    module?: { id: string; sortOrder: number } | null;
+    module?: OrderableModule | null;
   } | null;
 };
 
+/** So chuyên đề theo cây: gốc theo `sort_order`; trong một gốc, tiết của gốc trước rồi các con. */
+function compareModulesInTree(a: OrderableModule, b: OrderableModule): number {
+  const aRoot = a.parent ?? a;
+  const bRoot = b.parent ?? b;
+  const byRoot =
+    aRoot.sortOrder - bRoot.sortOrder || aRoot.id.localeCompare(bRoot.id);
+  if (byRoot !== 0) return byRoot;
+  if (a.id === b.id) return 0;
+  if (!a.parent || !b.parent) return a.parent ? 1 : -1;
+  return a.sortOrder - b.sortOrder || a.id.localeCompare(b.id);
+}
+
 /**
- * Thứ tự nội dung lớp: theo chuyên đề (`modules.sort_order`); trong một chuyên đề, tiết lý
- * thuyết theo thứ tự tiết của khoá rồi tới lần giao thực hành theo `sort_order` của lớp.
+ * Thứ tự nội dung lớp: theo chuyên đề (`modules.sort_order`, chuyên đề con nằm ngay sau
+ * tiết của gốc); trong một chuyên đề, tiết lý thuyết theo thứ tự tiết của khoá rồi tới
+ * lần giao thực hành theo `sort_order` của lớp.
  * Item không thuộc chuyên đề (tiết riêng lớp đã lưu trữ) xếp cuối.
  */
 export function compareClassContentItems(
@@ -78,9 +103,7 @@ export function compareClassContentItems(
     if (aModule !== bModule) return aModule ? -1 : 1;
     return a.sortOrder - b.sortOrder || a.id.localeCompare(b.id);
   }
-  const byModule =
-    aModule.sortOrder - bModule.sortOrder ||
-    aModule.id.localeCompare(bModule.id);
+  const byModule = compareModulesInTree(aModule, bModule);
   if (byModule !== 0) return byModule;
 
   const aTheory = a.lesson?.kind === LessonKind.theory;
@@ -313,7 +336,12 @@ export class ClassContentService extends CourseContentSupportService {
       kind: string;
       classId: string | null;
       durationMinutes?: number | null;
-      module?: { id: string; title: string } | null;
+      module?: {
+        id: string;
+        title: string;
+        sortOrder?: number;
+        parent?: { id: string; title: string } | null;
+      } | null;
     } | null;
   }): ClassContentItemResponseDto {
     const lesson = item.lesson;
@@ -339,6 +367,9 @@ export class ClassContentService extends CourseContentSupportService {
       source,
       moduleId: lesson?.module?.id,
       moduleTitle: lesson?.module?.title,
+      moduleSortOrder: lesson?.module?.sortOrder,
+      parentModuleId: lesson?.module?.parent?.id,
+      parentModuleTitle: lesson?.module?.parent?.title,
       openAt,
       closeAt: item.closeAt ?? null,
       durationMinutes,
@@ -480,7 +511,7 @@ export class ClassContentService extends CourseContentSupportService {
           return tx.classContentItem.update({
             where: { id: existing.id },
             data: isPractice ? { openAt, closeAt } : {},
-            include: { lesson: { include: { module: true } } },
+            include: CLASS_CONTENT_ITEM_INCLUDE,
           });
         }
         if (existing) {
@@ -513,9 +544,7 @@ export class ClassContentService extends CourseContentSupportService {
               ? { shuffleQuestions: dto.shuffleQuestions ?? true }
               : {}),
           },
-          include: {
-            lesson: { include: { module: true } },
-          },
+          include: CLASS_CONTENT_ITEM_INCLUDE,
         });
 
         await appendClassTimelineItem(tx, {
@@ -580,9 +609,7 @@ export class ClassContentService extends CourseContentSupportService {
     const items = await this.prisma.classContentItem.findMany({
       where: { classId, ...PRESENT_CONTENT_ITEM },
       orderBy: { sortOrder: 'asc' },
-      include: {
-        lesson: { include: { module: true } },
-      },
+      include: CLASS_CONTENT_ITEM_INCLUDE,
     });
     return items
       .toSorted(compareClassContentItems)
@@ -893,7 +920,9 @@ export class ClassContentService extends CourseContentSupportService {
         select: {
           classId: true,
           removedAt: true,
-          lesson: { select: { moduleId: true } },
+          lesson: {
+            select: { moduleId: true, module: { select: { parentId: true } } },
+          },
         },
       });
       if (!item || item.classId !== classId || item.removedAt) {
@@ -907,11 +936,12 @@ export class ClassContentService extends CourseContentSupportService {
       });
       const moduleId = item.lesson?.moduleId;
       if (!moduleId) return;
-      const remaining = await tx.classContentItem.count({
-        where: { classId, removedAt: null, lesson: { is: { moduleId } } },
-      });
-      if (remaining === 0) {
-        await tx.classModule.deleteMany({ where: { classId, moduleId } });
+      // Nhóm của lớp là chuyên đề gốc: chỉ bỏ dòng nhóm khi cả cây không còn tiết.
+      const rootId = item.lesson?.module?.parentId ?? moduleId;
+      if (!(await classHasModuleTreeItems(tx, classId, rootId))) {
+        await tx.classModule.deleteMany({
+          where: { classId, moduleId: rootId },
+        });
       }
     });
     this.logger.log(
@@ -947,7 +977,7 @@ export class ClassContentService extends CourseContentSupportService {
     await this.assertClassContentManage(classId, actor);
     const item = await this.prisma.classContentItem.findUnique({
       where: { id: itemId },
-      include: { lesson: { include: { module: true } } },
+      include: CLASS_CONTENT_ITEM_INCLUDE,
     });
     if (!item || item.classId !== classId) {
       throw new NotFoundException('Class content item not found');
@@ -986,9 +1016,7 @@ export class ClassContentService extends CourseContentSupportService {
             ? { targetBirthYears: dto.targetBirthYears }
             : {}),
         },
-        include: {
-          lesson: { include: { module: true } },
-        },
+        include: CLASS_CONTENT_ITEM_INCLUDE,
       });
       await syncClassTimelineSortByTime(tx, classId);
       return next;
@@ -1033,9 +1061,7 @@ export class ClassContentService extends CourseContentSupportService {
           : {}),
       },
       orderBy: { sortOrder: 'asc' },
-      include: {
-        lesson: { include: { module: true } },
-      },
+      include: CLASS_CONTENT_ITEM_INCLUDE,
     });
     return items
       .toSorted(compareClassContentItems)
@@ -1063,10 +1089,17 @@ export class ClassContentService extends CourseContentSupportService {
           archivedAt: null,
         },
         include: {
-          module: { select: { id: true, title: true } },
+          module: {
+            select: {
+              id: true,
+              title: true,
+              sortOrder: true,
+              parent: { select: { id: true, title: true, sortOrder: true } },
+            },
+          },
           quizzes: { select: { questionId: true } },
         },
-        orderBy: [{ module: { sortOrder: 'asc' } }, { order: 'asc' }],
+        orderBy: [{ order: 'asc' }],
       }),
       // Tiết đã gỡ khỏi lớp không tính là đã thêm.
       this.prisma.classContentItem.findMany({
@@ -1077,11 +1110,22 @@ export class ClassContentService extends CourseContentSupportService {
 
     const addedSet = new Set(existingItemTopicIds.map((i) => i.lessonId));
 
-    return courseTopics.map((t) => ({
+    // Theo cây chuyên đề (gốc rồi các con), trong chuyên đề theo thứ tự tiết (sort ổn định).
+    const ordered = courseTopics.toSorted((a, b) => {
+      if (!a.module || !b.module) {
+        return a.module === b.module ? 0 : a.module ? -1 : 1;
+      }
+      return compareModulesInTree(a.module, b.module);
+    });
+    return ordered.map((t) => ({
       id: t.id,
       title: t.title,
       kind: t.kind,
-      moduleTitle: t.module?.title ?? 'Thư viện đề thi',
+      moduleTitle: t.module
+        ? t.module.parent
+          ? `${t.module.parent.title} › ${t.module.title}`
+          : t.module.title
+        : 'Thư viện đề thi',
       moduleId: t.module?.id ?? '',
       alreadyAdded: addedSet.has(t.id),
     }));

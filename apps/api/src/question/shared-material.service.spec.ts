@@ -81,7 +81,12 @@ describe('SharedMaterialService — chuyên đề của bộ', () => {
   it('tạo bộ lưu chuyên đề của bộ', async () => {
     prisma.sharedMaterial.create.mockResolvedValue({ id: 's1', audioId: null });
     const res = await service.create(
-      { courseId: 'c1', moduleId: 'm1', title: 'Bài nghe 1', content: '<p>Đoạn văn</p>' },
+      {
+        courseId: 'c1',
+        moduleId: 'm1',
+        title: 'Bài nghe 1',
+        content: '<p>Đoạn văn</p>',
+      },
       actor,
     );
     expect(prisma.sharedMaterial.create).toHaveBeenCalledWith({
@@ -123,31 +128,25 @@ describe('SharedMaterialService — chuyên đề của bộ', () => {
   });
 
   describe('phần đầu bộ', () => {
-    it('thiếu cả văn bản, ảnh lẫn audio → từ chối', async () => {
-      await expect(
-        service.create(
-          { courseId: 'c1', moduleId: 'm1', title: 'X', content: '<p> &nbsp;</p>' },
-          actor,
-        ),
-      ).rejects.toThrow('Phần đầu bộ cần có văn bản, ảnh hoặc audio.');
-      expect(prisma.sharedMaterial.create).not.toHaveBeenCalled();
-    });
-
-    it('chỉ có ảnh vẫn hợp lệ', async () => {
-      prisma.sharedMaterial.create.mockResolvedValue({ id: 's1', audioId: null });
+    // 30/12/2026: bộ nghe có audio riêng từng câu — phần đầu bộ được để trống.
+    it('trống cả văn bản, ảnh lẫn audio vẫn tạo được', async () => {
+      prisma.sharedMaterial.create.mockResolvedValue({
+        id: 's1',
+        audioId: null,
+      });
       await service.create(
         {
           courseId: 'c1',
           moduleId: 'm1',
           title: 'X',
-          content: '<p><img src="https://x/a.png"></p>',
+          content: '<p> &nbsp;</p>',
         },
         actor,
       );
       expect(prisma.sharedMaterial.create).toHaveBeenCalled();
     });
 
-    it('sửa xoá hết văn bản của bộ chỉ có văn bản → từ chối', async () => {
+    it('sửa xoá hết văn bản của bộ vẫn lưu được', async () => {
       prisma.sharedMaterial.findUnique.mockResolvedValue({
         id: 's1',
         courseId: 'c1',
@@ -155,10 +154,12 @@ describe('SharedMaterialService — chuyên đề của bộ', () => {
         content: '<p>Đoạn</p>',
         audioId: null,
       });
-      await expect(
-        service.update('s1', { content: '<p></p>' }, actor),
-      ).rejects.toThrow(BadRequestException);
-      expect(prisma.sharedMaterial.update).not.toHaveBeenCalled();
+      prisma.sharedMaterial.update.mockResolvedValue({
+        id: 's1',
+        audioId: null,
+      });
+      await service.update('s1', { content: '<p></p>' }, actor);
+      expect(prisma.sharedMaterial.update).toHaveBeenCalled();
     });
   });
 

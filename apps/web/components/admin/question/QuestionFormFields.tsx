@@ -12,6 +12,7 @@ import { useQuestionImageUpload } from "@/lib/hooks/useQuestionImageUpload";
 import UpgradedSelect from "@/components/ui/UpgradedSelect";
 import EssayMaxCharsField from "@/components/admin/question/EssayMaxCharsField";
 import QuestionSkillPicker from "@/components/admin/question/QuestionSkillPicker";
+import AudioUploadField from "@/components/admin/question/AudioUploadField";
 import OrderingCardFields from "@/components/admin/question/OrderingCardFields";
 import FillBlankAnswerFields from "@/components/admin/question/FillBlankAnswerFields";
 import {
@@ -42,6 +43,7 @@ import {
   useModuleCreateOption,
   useDifficultyCreateOption,
 } from "@/lib/hooks/useCourseTaxonomyCreate";
+import { moduleSelectOptions } from "@/lib/module-tree";
 
 export type QuestionFormValue = {
   moduleId: string;
@@ -72,7 +74,7 @@ export type QuestionFormValue = {
   essayMaxChars: string;
   /** Bộ câu hỏi của câu (JP, chỉ đọc); "" = câu lẻ. Đổi bộ qua chuyển vào / ra bộ. */
   sharedMaterialId: string;
-  /** Audio cũ của câu (JP, chỉ đọc — chỉ để xem trước); null = không có. */
+  /** File nghe riêng của câu (JP, kể cả câu trong bộ); null = không có. */
   audio: AudioRef | null;
 };
 
@@ -170,6 +172,12 @@ export default function QuestionFormFields({
     (id) => onChange({ difficultyLevelId: id }),
   );
 
+  // Ô file nghe hiện khi câu có kỹ năng Nghe hiểu, hoặc câu đã có audio (để gỡ / thay).
+  const showAudioField =
+    Boolean(appConfig?.questionAudio) &&
+    Boolean(courseId) &&
+    (value.skills.includes(QuestionSkillDto.listening) || value.audio !== null);
+
   const sharedMaterialsEnabled = appConfig?.sharedMaterials ?? false;
   // Chỉ để xem trước phần đầu bộ của câu trong bộ.
   const { data: materials = [] } = useSharedMaterials(
@@ -180,10 +188,7 @@ export default function QuestionFormFields({
     (m) => m.id === value.sharedMaterialId,
   );
 
-  const chapterOptions = modules.map((ch) => ({
-    value: ch.id,
-    label: ch.title,
-  }));
+  const chapterOptions = moduleSelectOptions(modules);
   const difficultyOptions = difficultyLevels.map((d) => ({
     value: d.id,
     label: d.name,
@@ -319,6 +324,20 @@ export default function QuestionFormFields({
                 minHeight="min-h-[120px]"
               />
             </div>
+
+            {showAudioField ? (
+              <AudioUploadField
+                courseId={courseId}
+                value={value.audio}
+                onChange={(audio) => onChange({ audio })}
+                label="File nghe của câu"
+                hint={
+                  value.sharedMaterialId
+                    ? "Tuỳ chọn — phát riêng cho câu này, ngoài audio chung của bộ (nếu có). MP3, M4A/AAC hoặc WAV, tối đa 20MB."
+                    : "Tuỳ chọn — học sinh nghe file này khi làm câu. MP3, M4A/AAC hoặc WAV, tối đa 20MB."
+                }
+              />
+            ) : null}
 
             {value.type === QuestionTypeDto.single_choice && (
               <div className="space-y-2">

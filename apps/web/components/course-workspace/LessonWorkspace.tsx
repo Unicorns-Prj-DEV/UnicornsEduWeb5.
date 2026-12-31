@@ -81,6 +81,13 @@ function LessonWorkspaceInner({
     queryFn: () => classApi.getModule(courseId, moduleId),
     enabled: Boolean(courseId && moduleId),
   });
+  // Chuyên đề con: thêm mục chuyên đề cha vào breadcrumb.
+  const parentModuleId = courseModule?.parentId ?? null;
+  const { data: parentModule } = useQuery({
+    queryKey: courseKeys.module(courseId, parentModuleId ?? ""),
+    queryFn: () => classApi.getModule(courseId, parentModuleId as string),
+    enabled: Boolean(courseId && parentModuleId),
+  });
   const {
     data: lesson,
     isLoading: lessonLoading,
@@ -269,6 +276,14 @@ function LessonWorkspaceInner({
               label: course?.name,
               href: courseDetailHref(routeBase, courseId, { tab: "noi-dung" }),
             },
+            ...(parentModuleId
+              ? [
+                  {
+                    label: parentModule?.title,
+                    href: moduleLessonsHref(routeBase, courseId, parentModuleId),
+                  },
+                ]
+              : []),
             { label: courseModule?.title, href: backToLessons },
             {
               label:

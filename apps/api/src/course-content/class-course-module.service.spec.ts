@@ -15,7 +15,9 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { UserRole } from 'generated/enums';
 import { CourseAccessService } from '../class/course-access.service';
 import { compareClassContentItems } from './class-content.service';
+import { moduleTreeLessonWhere } from './module-tree';
 import {
+  reconcileClassModuleRowsAfterMove,
   removeClassModuleItems,
   restoreClassModuleItems,
   syncClassModuleLessons,
@@ -55,6 +57,7 @@ function createMockPrisma() {
       findUnique: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
       delete: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
     },
     lesson: {
       findUnique: jest.fn(),
@@ -122,7 +125,7 @@ describe('syncClassModuleLessons', () => {
 
     expect(prisma.lesson.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { moduleId: 'm-1', archivedAt: null },
+        where: { ...moduleTreeLessonWhere('m-1'), archivedAt: null },
       }),
     );
     expect(prisma.classContentItem.create).not.toHaveBeenCalled();
@@ -192,7 +195,7 @@ describe('syncClassModuleLessons', () => {
     expect(prisma.classContentItem.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          lesson: { is: { moduleId: 'm-1' } },
+          lesson: { is: moduleTreeLessonWhere('m-1') },
           classId: 'cls-1',
           removedAt: { not: null },
           NOT: { lesson: { is: { archivedAt: { not: null } } } },
@@ -233,7 +236,7 @@ describe('syncClassModuleLessons', () => {
     expect(prisma.classContentItem.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          lesson: { is: { moduleId: 'm-1' } },
+          lesson: { is: moduleTreeLessonWhere('m-1') },
           classId: 'cls-1',
           removedAt: null,
         },
@@ -304,6 +307,7 @@ describe('ClassCourseModuleService', () => {
     expect(result).toEqual([
       {
         moduleId: 'm-1',
+        parentId: null,
         title: 'Hàm số',
         sortOrder: 0,
         classSortOrder: 3,
@@ -315,6 +319,7 @@ describe('ClassCourseModuleService', () => {
       },
       {
         moduleId: 'm-2',
+        parentId: null,
         title: 'Hình học',
         sortOrder: 1,
         classSortOrder: null,
@@ -430,6 +435,11 @@ describe('ClassCourseModuleService', () => {
   });
 
   it('remove: xoá liên kết, gỡ mọi item của chuyên đề (lý thuyết + lần giao)', async () => {
+    prisma.module.findUnique.mockResolvedValue({
+      id: 'm-1',
+      courseId: 'course-1',
+      parentId: null,
+    });
     prisma.classContentItem.findMany.mockResolvedValue([
       { id: 'i1', hiddenAt: null },
       { id: 'p1', hiddenAt: null },
@@ -533,7 +543,7 @@ describe('ClassCourseModuleService', () => {
           // Gồm cả lần giao đang Ẩn: gỡ làm mất lối vào chấm bài của chúng.
           assignment: {
             classId: 'cls-1',
-            lesson: { is: { moduleId: 'm-1' } },
+            lesson: { is: moduleTreeLessonWhere('m-1') },
             removedAt: null,
           },
         },
@@ -942,7 +952,7 @@ describe('Nội dung lớp theo chuyên đề — hook tiết học/chuyên đ�
       where: {
         classId: 'cls-1',
         removedAt: null,
-        lesson: { is: { moduleId: 'm-1' } },
+        lesson: { is: moduleTreeLessonWhere('m-1') },
       },
     });
     expect(prisma.classModule.deleteMany).not.toHaveBeenCalled();
@@ -1134,7 +1144,11 @@ describe('compareClassContentItems', () => {
     lesson: {
       kind: string;
       order: number;
-      module: { id: string; sortOrder: number } | null;
+      module: {
+        id: string;
+        sortOrder: number;
+        parent?: { id: string; sortOrder: number } | null;
+      } | null;
     },
   ) => ({ id, sortOrder, lesson });
 
@@ -1156,5 +1170,348 @@ describe('compareClassContentItems', () => {
       'm2-t1',
       'own',
     ]);
+  });
+
+  it('chuyên đề con nằm ngay sau tiết của gốc, theo thứ tự con; sortOrder con không lẫn với gốc khác', () => {
+    const root = { id: 'root', sortOrder: 0 };
+    const other = { id: 'other', sortOrder: 1 };
+    // sortOrder của con (0, 1) trùng với gốc → phải so theo gốc trước.
+    const vocab = { id: 'vocab', sortOrder: 1, parent: root };
+    const grammar = { id: 'grammar', sortOrder: 0, parent: root };
+    const items = [
+      item('other-t', 0, { kind: 'theory', order: 0, module: other }),
+      item('vocab-t', 1, { kind: 'theory', order: 0, module: vocab }),
+      item('grammar-t', 2, { kind: 'theory', order: 0, module: grammar }),
+      item('root-t', 3, { kind: 'theory', order: 5, module: root }),
+    ];
+
+    expect(items.toSorted(compareClassContentItems).map((i) => i.id)).toEqual([
+      'root-t',
+      'grammar-t',
+      'vocab-t',
+      'other-t',
+    ]);
+  });
+});
+
+describe('Chuyên đề lồng (ADR 2026-12-30-nested-modules)', () => {
+  let prisma: Record<string, any>;
+  let classModules: ClassCourseModuleService;
+  let content: CourseContentService;
+
+  beforeEach(() => {
+    prisma = createMockPrisma();
+    prisma.class.findUnique.mockResolvedValue({ courseId: 'course-1' });
+    prisma.course.findUnique.mockResolvedValue({ id: 'course-1' });
+    prisma.classContentItem.count = jest.fn().mockResolvedValue(0);
+    prisma.classModule.delete = jest.fn();
+    prisma.module.create = jest.fn((args: { data: object }) => ({
+      id: 'm-new',
+      ...args.data,
+    }));
+    prisma.module.update = jest.fn((args: { data: object }) => ({
+      id: 'm-1',
+      ...args.data,
+    }));
+    prisma.module.aggregate = jest
+      .fn()
+      .mockResolvedValue({ _max: { sortOrder: 4 } });
+    classModules = new ClassCourseModuleService(
+      prisma as any,
+      {} as any,
+      new CourseAccessService(prisma as any),
+    );
+    content = new CourseContentService(
+      prisma as any,
+      {} as any,
+      new CourseAccessService(prisma as any),
+    );
+  });
+
+  it('list: xếp theo cây, gốc đếm cả cây, con đếm riêng; con «đã thêm» khi lớp có tiết của nó', async () => {
+    prisma.module.findMany.mockResolvedValue([
+      {
+        id: 'grammar',
+        parentId: 'root',
+        title: 'Ngữ pháp',
+        sortOrder: 0,
+        lessons: [{ id: 'g1', kind: 'theory' }],
+      },
+      {
+        id: 'root',
+        parentId: null,
+        title: 'Sở HN',
+        sortOrder: 0,
+        lessons: [{ id: 'r1', kind: 'practice' }],
+      },
+      {
+        id: 'vocab',
+        parentId: 'root',
+        title: 'Từ vựng',
+        sortOrder: 1,
+        lessons: [{ id: 'v1', kind: 'theory' }],
+      },
+    ]);
+    prisma.classModule.findMany.mockResolvedValue([
+      { moduleId: 'root', createdAt: new Date(), sortOrder: 0 },
+    ]);
+    prisma.classContentItem.findMany.mockResolvedValue([{ lessonId: 'g1' }]);
+
+    const result = await classModules.listClassModules('cls-1', adminActor);
+
+    expect(
+      result.map((m) => [
+        m.moduleId,
+        m.parentId,
+        m.theoryLessonCount,
+        m.practiceLessonCount,
+        m.inClassLessonCount,
+        m.added,
+      ]),
+    ).toEqual([
+      ['root', null, 2, 1, 1, true],
+      ['grammar', 'root', 1, 0, 1, true],
+      ['vocab', 'root', 1, 0, 0, false],
+    ]);
+  });
+
+  it('add chuyên đề con: dòng nhóm thuộc về chuyên đề gốc, chỉ kéo tiết của con', async () => {
+    prisma.module.findUnique.mockResolvedValue({
+      id: 'grammar',
+      courseId: 'course-1',
+      parentId: 'root',
+    });
+    prisma.classModule.findUnique.mockResolvedValue(null);
+    prisma.lesson.findMany.mockResolvedValue([]);
+
+    await classModules.addClassModule('cls-1', 'grammar', adminActor);
+
+    expect(prisma.classModule.findUnique).toHaveBeenCalledWith({
+      where: { classId_moduleId: { classId: 'cls-1', moduleId: 'root' } },
+      select: { id: true },
+    });
+    expect(prisma.classModule.create).toHaveBeenCalledWith({
+      data: { classId: 'cls-1', moduleId: 'root', sortOrder: 0 },
+    });
+    expect(prisma.lesson.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { ...moduleTreeLessonWhere('grammar'), archivedAt: null },
+      }),
+    );
+  });
+
+  it('remove chuyên đề con: chỉ gỡ tiết của con, cây trống thì bỏ nhóm gốc', async () => {
+    prisma.module.findUnique.mockResolvedValue({
+      id: 'grammar',
+      courseId: 'course-1',
+      parentId: 'root',
+    });
+    prisma.classContentItem.findMany.mockResolvedValue([
+      { id: 'i1', hiddenAt: null },
+    ]);
+
+    await classModules.removeClassModule('cls-1', 'grammar', adminActor);
+
+    expect(prisma.classContentItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          lesson: { is: moduleTreeLessonWhere('grammar') },
+          classId: 'cls-1',
+          removedAt: null,
+        },
+      }),
+    );
+    expect(prisma.classModule.deleteMany).toHaveBeenCalledTimes(1);
+    expect(prisma.classModule.deleteMany).toHaveBeenCalledWith({
+      where: { classId: 'cls-1', moduleId: 'root' },
+    });
+  });
+
+  it('remove chuyên đề con: cây còn tiết khác thì giữ nhóm; lớp không có tiết của con → 404', async () => {
+    prisma.module.findUnique.mockResolvedValue({
+      id: 'grammar',
+      courseId: 'course-1',
+      parentId: 'root',
+    });
+    prisma.classContentItem.count.mockResolvedValue(2);
+    prisma.classContentItem.findMany.mockResolvedValueOnce([
+      { id: 'i1', hiddenAt: null },
+    ]);
+
+    await classModules.removeClassModule('cls-1', 'grammar', adminActor);
+    expect(prisma.classModule.deleteMany).not.toHaveBeenCalled();
+
+    prisma.classContentItem.findMany.mockResolvedValueOnce([]);
+    await expect(
+      classModules.removeClassModule('cls-1', 'grammar', adminActor),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('gỡ tiết cuối của chuyên đề con → bỏ dòng nhóm của gốc', async () => {
+    prisma.classContentItem.findUnique.mockResolvedValue({
+      classId: 'cls-1',
+      removedAt: null,
+      lesson: { moduleId: 'grammar', module: { parentId: 'root' } },
+    });
+    prisma.classContentItem.findMany.mockResolvedValue([
+      { id: 'i1', hiddenAt: null },
+    ]);
+
+    await content.removeClassContentItem('cls-1', 'i1', adminActor);
+
+    expect(prisma.classContentItem.count).toHaveBeenCalledWith({
+      where: {
+        classId: 'cls-1',
+        removedAt: null,
+        lesson: { is: moduleTreeLessonWhere('root') },
+      },
+    });
+    expect(prisma.classModule.deleteMany).toHaveBeenCalledWith({
+      where: { classId: 'cls-1', moduleId: 'root' },
+    });
+  });
+
+  it('createModule: con đứng cuối danh sách cùng cha; cha không tồn tại → 400', async () => {
+    prisma.module.findUnique.mockResolvedValue({
+      id: 'root',
+      courseId: 'course-1',
+      parentId: null,
+    });
+
+    const created = await content.createModule(
+      { courseId: 'course-1', title: 'Ngữ pháp', parentId: 'root' },
+      adminActor,
+    );
+
+    expect(prisma.module.aggregate).toHaveBeenCalledWith({
+      where: { courseId: 'course-1', parentId: 'root' },
+      _max: { sortOrder: true },
+    });
+    expect(created).toMatchObject({ parentId: 'root', sortOrder: 5 });
+
+    prisma.module.findUnique.mockResolvedValue(null);
+    await expect(
+      content.createModule(
+        { courseId: 'course-1', title: 'X', parentId: 'ghost' },
+        adminActor,
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('deleteModule: còn chuyên đề con → 400, không xoá', async () => {
+    prisma.module.findUnique.mockResolvedValue({
+      id: 'root',
+      courseId: 'course-1',
+    });
+    prisma.module.count.mockResolvedValue(2);
+
+    await expect(content.deleteModule('root', adminActor)).rejects.toThrow(
+      /còn 2 chuyên đề con/,
+    );
+    expect(prisma.module.delete).not.toHaveBeenCalled();
+  });
+
+  it('reorderModules: lẫn chuyên đề khác cha → 400', async () => {
+    prisma.module.findMany.mockResolvedValue([
+      { parentId: null },
+      { parentId: 'root' },
+    ]);
+    await expect(
+      content.reorderModules('course-1', ['root', 'grammar'], adminActor),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('updateModule chuyển gốc vào cha: đứng cuối danh sách con, gom dòng nhóm của lớp', async () => {
+    prisma.module.findUnique
+      .mockResolvedValueOnce({
+        id: 'm-1',
+        courseId: 'course-1',
+        parentId: null,
+        _count: { children: 0 },
+      })
+      .mockResolvedValueOnce({
+        id: 'root',
+        courseId: 'course-1',
+        parentId: null,
+      });
+    prisma.classModule.findMany.mockResolvedValue([]);
+
+    const updated = await content.updateModule(
+      'm-1',
+      { parentId: 'root' },
+      adminActor,
+    );
+
+    expect(updated).toMatchObject({ parentId: 'root', sortOrder: 5 });
+    expect(prisma.classModule.findMany).toHaveBeenCalledWith({
+      where: { moduleId: 'm-1' },
+      select: { id: true, classId: true },
+    });
+  });
+});
+
+describe('reconcileClassModuleRowsAfterMove', () => {
+  let prisma: Record<string, any>;
+
+  beforeEach(() => {
+    prisma = createMockPrisma();
+    prisma.classModule.delete = jest.fn();
+    prisma.classContentItem.count = jest.fn().mockResolvedValue(0);
+  });
+
+  it('gốc → con của P: lớp chưa có nhóm P nhận lại dòng (giữ vị trí); lớp đã có P thì bỏ dòng cũ', async () => {
+    prisma.classModule.findMany.mockResolvedValue([
+      { id: 'cm-a', classId: 'cls-a' },
+      { id: 'cm-b', classId: 'cls-b' },
+    ]);
+    prisma.classModule.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'cm-p' });
+
+    await reconcileClassModuleRowsAfterMove(prisma as any, {
+      moduleId: 'm-1',
+      oldParentId: null,
+      newParentId: 'p',
+    });
+
+    expect(prisma.classModule.update).toHaveBeenCalledWith({
+      where: { id: 'cm-a' },
+      data: { moduleId: 'p' },
+    });
+    expect(prisma.classModule.delete).toHaveBeenCalledWith({
+      where: { id: 'cm-b' },
+    });
+  });
+
+  it('con → gốc: lớp có tiết của nó được nhóm mới ở đầu; cha cũ trống thì bỏ nhóm cha', async () => {
+    prisma.classContentItem.findMany.mockResolvedValue([{ classId: 'cls-a' }]);
+    prisma.module.findUnique.mockResolvedValue({ id: 'm-1', parentId: null });
+    prisma.classModule.findUnique.mockResolvedValue(null);
+    prisma.classModule.aggregate.mockResolvedValue({
+      _min: { sortOrder: 2 },
+    });
+
+    await reconcileClassModuleRowsAfterMove(prisma as any, {
+      moduleId: 'm-1',
+      oldParentId: 'p',
+      newParentId: null,
+    });
+
+    expect(prisma.classModule.create).toHaveBeenCalledWith({
+      data: { classId: 'cls-a', moduleId: 'm-1', sortOrder: 1 },
+    });
+    expect(prisma.classModule.deleteMany).toHaveBeenCalledWith({
+      where: { classId: 'cls-a', moduleId: 'p' },
+    });
+  });
+
+  it('không đổi cha → không làm gì', async () => {
+    await reconcileClassModuleRowsAfterMove(prisma as any, {
+      moduleId: 'm-1',
+      oldParentId: 'p',
+      newParentId: 'p',
+    });
+    expect(prisma.classModule.findMany).not.toHaveBeenCalled();
+    expect(prisma.classContentItem.findMany).not.toHaveBeenCalled();
   });
 });

@@ -47,7 +47,7 @@ Tài liệu này được tổng hợp trực tiếp từ Prisma schema tại `a
 - `sessions`
 - `attendance`
 - `cf_problem_tutorials` (tutorial theo bài Codeforces)
-- `modules` (chuyên đề — nhóm tiết học bên trong khoá học)
+- `modules` (chuyên đề — nhóm tiết học bên trong khoá học; lồng tối đa 2 tầng qua `parent_id`)
 - `lessons` (tiết học — lý thuyết hoặc thực hành; thuộc chuyên đề của khoá — tiết riêng lớp cũ đã lưu trữ)
 - `class_modules` (thứ tự nhóm chuyên đề của lớp — dòng tạo khi thêm chuyên đề hoặc tiết đầu tiên của chuyên đề)
 - `shared_materials` (phần đầu Bộ câu hỏi — hồ sơ JP; câu trong bộ theo `questions.set_position`)
@@ -132,6 +132,7 @@ Tài liệu này được tổng hợp trực tiếp từ Prisma schema tại `a
 - **LessonTask → LessonOutput**: 1-N optional (`lesson_outputs.lesson_task_id`, `onDelete: SetNull`).
 - **LessonOutput → StaffInfo**: optional FK, `onDelete: SetNull`; staff này là nhân sự nhận thanh toán / đứng tên output, không phải nhóm điều phối task.
 - **Module → Course**: N-1 (`modules.course_id` FK, `onDelete: Cascade`).
+- **Module → Module (cha)**: N-1 tuỳ chọn (`modules.parent_id` FK, `onDelete: Restrict`) — chuyên đề con của một chuyên đề gốc, tối đa 2 tầng.
 - **Lesson → Course/Module**: optional FK, `onDelete: Cascade` — tiết cấp khoá khi có `course_id` + `module_id`.
 - **ClassModule → Class/Module**: N-1 mỗi phía (`class_modules`, `onDelete: Cascade`); unique `(class_id, module_id)`. Tiết lý thuyết của chuyên đề được materialize thành `class_content_items` của lớp.
 - **Lesson → Class**: optional FK, `onDelete: Cascade` — tiết riêng lớp legacy (không tạo mới; đã lưu trữ `archived_at`).
@@ -477,6 +478,7 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
 - `id` (UUID, PK), `class_id` (FK → `classes.id`, `onDelete: Cascade`), `module_id` (FK → `modules.id`, `onDelete: Cascade`), `sort_order` (`INT`, default 0), `created_at` (`TIMESTAMPTZ`).
 - `sort_order` — thứ tự nhóm chuyên đề **của riêng lớp** (nhỏ lên trước); admin/staff kéo-thả trên tab **Chuyên đề** (`PUT /class/:id/modules/order`), học sinh thấy cùng thứ tự. Thêm (hoặc thêm lại) chuyên đề → lên đầu. Không đọc/ghi `modules.sort_order` (thứ tự cấp khoá).
 - Gỡ chuyên đề = xoá hàng (coi như chưa từng thêm): mọi item của chuyên đề trong lớp nhận `removed_at` (item đang hiện thêm `hidden_reason = module_removed`). Gỡ lẻ tiết cuối cùng của chuyên đề cũng xoá hàng.
+- **Chuyên đề lồng (30/12):** chỉ chuyên đề **gốc** (`modules.parent_id` null) có hàng `class_modules`; nhóm trên lớp = chuyên đề gốc, gồm tiết riêng của gốc + tiết của mọi chuyên đề con. Thêm / gỡ / khôi phục chuyên đề gốc áp cho cả cây; thêm / gỡ chuyên đề con chỉ đụng tiết của con (thêm tiết con đầu tiên tạo hàng cho gốc; gỡ tiết cuối cùng của cả cây xoá hàng). Chuyển chuyên đề giữa các cha (`PATCH` module `parentId`) dời hàng theo: gốc thành con → hàng chuyển sang cha mới (hoặc bỏ nếu lớp đã có hàng của cha mới); con rời cha cũ → lớp có tiết của nó nhận hàng cho gốc mới, hàng cha cũ bị xoá nếu cây cũ không còn tiết. ADR `docs/adr/2026-12-30-nested-modules.md`.
 - Unique `(class_id, module_id)`; index `(module_id)` (tra lớp khi tạo tiết lý thuyết mới), `(class_id, sort_order)`.
 - Chuyên đề phải thuộc khoá của lớp (guard ứng dụng, 400).
 - Migration: `20261002120000_add_class_modules` (test SQL: `apps/api/prisma/tests/20261002120000_add_class_modules.test.sql`).
@@ -676,10 +678,12 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
   - `id` (PK, UUID default)
   - `course_id` (FK → `courses.id`, cascade)
   - `title` (`TEXT`): tiêu đề chuyên đề
-  - `sort_order` (`INTEGER`, default 0): thứ tự sắp xếp
+  - `parent_id` (`TEXT`, nullable, FK → `modules.id`, `onDelete: Restrict`, 30/12): chuyên đề cha. `null` = chuyên đề gốc. **Tối đa 2 tầng** (guard ứng dụng, 400): cha phải là chuyên đề gốc cùng khoá, không phải chính nó; chuyên đề đang có con không chuyển vào chuyên đề khác được. CHECK `parent_id <> id`. Xoá chuyên đề còn con → 400 (Restrict ở DB làm lưới an toàn). Chuyên đề gốc chứa được cả tiết lẫn chuyên đề con («trộn»).
+  - `sort_order` (`INTEGER`, default 0): thứ tự **giữa các chuyên đề cùng cha** (gốc so với gốc, con so với con của cùng một gốc); tạo mới / chuyển cha → cuối danh sách anh em.
   - `created_at`, `updated_at` (`TIMESTAMPTZ`)
-- Index: `(course_id)`
-- Quan hệ: `courses` (1-N), `lessons` (1-N), `questions` (1-N — ngân hàng câu hỏi phân loại theo chuyên đề)
+- Index: `(course_id)`, `(parent_id)`
+- Quan hệ: `courses` (1-N), `lessons` (1-N), `questions` (1-N — ngân hàng câu hỏi phân loại theo chuyên đề), `modules` (cha/con — quan hệ `ModuleChildren`)
+- Migration: `20261230100000_nested_modules` — thêm `parent_id` + FK `RESTRICT` + CHECK + index; dữ liệu cũ giữ nguyên (mọi chuyên đề là gốc). ADR `docs/adr/2026-12-30-nested-modules.md`.
 - Đổi tên in-place từ `chapters` (Chủ đề cũ) ở migration `20260921000000_rename_three_level_content`. ADR `docs/adr/2026-09-15-three-level-content-model.md`.
 
 ### 4.6c `lessons` (Tiết học — đơn vị nội dung học sinh nhìn thấy)
@@ -737,7 +741,7 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
   - `skills` (`QuestionSkill[]`, default `{}`): Kỹ năng — chỉ hồ sơ JP, chọn nhiều: `kanji` | `vocabulary` | `grammar` | `reading` | `listening` | `conversation` | `writing`. JP bắt buộc ≥1 khi tạo/sửa (câu cũ rỗng chỉ bị đòi khi sửa; nhập hàng loạt chưa bắt buộc); IT/ENG luôn rỗng.
   - `shared_material_id` (`UUID?` → `shared_materials.id`, `ON DELETE NO ACTION`): Bộ câu hỏi (JP) — tối đa một; phải cùng khoá **và cùng chuyên đề** với bộ. Index `(shared_material_id)`.
   - `set_position` (`INT?`): vị trí của câu trong bộ (0-based) — câu mới vào bộ xếp cuối bộ. CHECK `questions_set_position_check`: có `shared_material_id` ⇔ có `set_position`. Làm bài / xem lại / ôn nhẹ xếp câu trong khối bộ theo `set_position`.
-  - `audio_id` (`UUID?` → `audio_assets.id`, `ON DELETE SET NULL`): audio nhúng của câu (JP) — tối đa một; phải cùng khoá.
+  - `audio_id` (`UUID?` → `audio_assets.id`, `ON DELETE SET NULL`): audio nhúng của câu (JP) — tối đa một; phải cùng khoá. Từ 30/12 form soạn câu lại cho gắn / thay (câu lẻ lẫn câu trong bộ, khi chọn kỹ năng Nghe hiểu hoặc câu đã có audio) — ADR `docs/adr/2026-12-30-per-question-audio-and-optional-set-header.md`.
   - `essay_input_size` (`EssayInputSize?`: `short` | `long`): kiểu ô nhập câu tự luận — chỉ hồ sơ JP, chỉ câu `essay`. `null` = ô dài (câu cũ, hồ sơ khác); Chỉ đổi giao diện làm bài/ôn nhẹ (ô ngắn một dòng, tự xuống dòng), không ảnh hưởng chấm. **Cũ:** form JP không còn chọn kiểu ô — lưu câu tự luận từ form gửi `null` (câu cũ `short` sửa lại thành ô nhiều dòng); API vẫn nhận để tương thích.
   - `essay_max_chars` (`INT?`): giới hạn số ký tự câu trả lời tự luận — chỉ hồ sơ JP (`essayMaxChars`), chỉ câu `essay`, số nguyên 1–5000. `null` = không giới hạn. Đếm theo `String.length` (khớp `maxLength` textarea). Không ảnh hưởng chấm. Migration `20261123100000_essay_max_chars`.
   - `created_by_staff_id` (`TEXT?` → `staff_info.id`, `ON DELETE SET NULL`): **Tác giả câu hỏi** — nhân sự tạo câu (form, nhập hàng loạt, nhập bằng AI, tạo trong bộ). Chỉ dùng để quyết quyền của gia sư và Trưởng ban Đào tạo: hai role này chỉ sửa / xoá câu do chính mình tạo; đội chuyên môn của khoá và Admin sửa / xoá mọi câu. `null` = câu của đội (câu cũ không có lịch sử tạo, Admin không có hồ sơ nhân sự, câu seed) — gia sư / TB không sửa được. Sửa câu **không** đổi tác giả (không lấy người sửa cuối). Index `(created_by_staff_id)`. Migration `20261224100000_question_created_by_staff` backfill từ `action_history` (`entity_type = 'question'`, `action_type = 'create'`, bản ghi sớm nhất mỗi câu, `user_id` → `staff_info.user_id`).
@@ -749,7 +753,7 @@ Bảng `user_devices` và `login_requests` được tạo bởi migration `20260
 
 ### 4.6d-sm `shared_materials` (phần đầu Bộ câu hỏi — hồ sơ JP)
 
-- Fields: `id` (UUID), `course_id` (→ `courses.id`, `ON DELETE CASCADE`), `module_id` (→ `modules.id`, `ON DELETE CASCADE`; chuyên đề của bộ — đổi chuyên đề thì mọi câu trong bộ đổi theo), `title` (≤ 200, để chọn/lọc), `content` (`TEXT`, HTML TipTap; có thể chứa **vị trí trống** `[[#<questionId>]]` nối tới câu gắn tư liệu — web đổi thành số câu trong lượt làm `（27）`, câu vắng/đã gỡ hiện `（　　）`), `deleted_at` (`TIMESTAMPTZ?`, xoá mềm), `created_at`, `updated_at`.
+- Fields: `id` (UUID), `course_id` (→ `courses.id`, `ON DELETE CASCADE`), `module_id` (→ `modules.id`, `ON DELETE CASCADE`; chuyên đề của bộ — đổi chuyên đề thì mọi câu trong bộ đổi theo), `title` (≤ 200, để chọn/lọc), `content` (`TEXT`, HTML TipTap; **có thể rỗng** từ 30/12 — bộ chỉ để gom câu, mỗi câu có audio riêng; có thể chứa **vị trí trống** `[[#<questionId>]]` nối tới câu gắn tư liệu — web đổi thành số câu trong lượt làm `（27）`, câu vắng/đã gỡ hiện `（　　）`), `deleted_at` (`TIMESTAMPTZ?`, xoá mềm), `created_at`, `updated_at`.
 - Quan hệ: `questions.shared_material_id` (1-N). Xoá bộ = xoá mềm: `deleted_at` của bộ và mọi câu chưa xoá trong bộ được đặt, link `question_links` / `lesson_quizzes` của câu trong bộ bị gỡ; dòng bộ và `questions.shared_material_id` giữ nguyên để lượt đã làm còn xem lại. Bộ đã xoá không hiện trong danh sách, không gắn câu / thêm vào tiết được (migration `20261010110000_shared_material_soft_delete`).
 - Index `(course_id)`, `(module_id)`. Migration `20261009050000_shared_material`; chuyên đề + thứ tự trong bộ: `20261009080000_question_set` (tách tư liệu dùng ở nhiều chuyên đề thành bộ riêng từng chuyên đề, tách audio tham chiếu nhiều nơi thành bản riêng, thứ tự trong bộ theo thời gian tạo câu). ADR `docs/adr/2026-10-09-question-set.md` (thay một phần `2026-10-09-shared-material.md`). Bộ trong tiết: `question_links` vật chất hoá theo từng câu của bộ (câu của một bộ liền nhau trong tiết); migration `20261010090000_question_set_lesson_links` bổ sung link câu thiếu và đánh số lại `order` để bộ liền khối. Bài ôn nhẹ (`lesson_quizzes`) theo cùng luật; migration `20261010100000_question_set_lesson_quizzes`.
 - `audio_id` (`UUID?` → `audio_assets.id`, `ON DELETE SET NULL`): audio dùng chung cho cả nhóm câu (bài nghe). Migration `20261009060000_audio_asset`.

@@ -54,6 +54,8 @@ describe('CourseContentService — ClassContent methods', () => {
         create: jest.fn(),
         update: jest.fn(),
         delete: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
+        aggregate: jest.fn().mockResolvedValue({ _max: { sortOrder: null } }),
       },
       lesson: {
         findUnique: jest.fn(),
@@ -304,6 +306,11 @@ describe('CourseContentService — ClassContent methods', () => {
             timeline: [] as unknown[],
           };
           const tx = {
+            module: {
+              findUnique: jest
+                .fn()
+                .mockResolvedValue({ id: 'm-1', parentId: null }),
+            },
             classModule: {
               findUnique: jest.fn().mockResolvedValue({ id: 'cm-1' }),
             },
@@ -775,7 +782,9 @@ describe('CourseContentService — ClassContent methods', () => {
         data: {
           openAt: new Date('2026-09-08T10:00:00.000Z'),
         },
-        include: { lesson: { include: { module: true } } },
+        include: {
+          lesson: { include: { module: { include: { parent: true } } } },
+        },
       });
     });
 
@@ -2932,6 +2941,73 @@ describe('CourseContentService — ClassContent methods', () => {
         lessonPlanActor,
       );
       expect(updated.title).toBe('Ch2');
+    });
+  });
+
+  describe('chuyên đề con chỉ bật theo hồ sơ môn (nestedModules)', () => {
+    let prevProfile: string | undefined;
+    const root = { id: 'root-1', courseId: 'course-x', parentId: null };
+
+    beforeEach(() => {
+      prevProfile = process.env.LMS_PROFILE;
+      mockPrisma.course.findUnique.mockResolvedValue({ id: 'course-x' });
+      mockPrisma.module.create.mockImplementation(({ data }) =>
+        Promise.resolve({ id: 'm-new', ...data }),
+      );
+    });
+
+    afterEach(() => {
+      process.env.LMS_PROFILE = prevProfile;
+    });
+
+    it('IT: tạo chuyên đề có parentId → 400, không ghi DB', async () => {
+      process.env.LMS_PROFILE = 'it';
+      mockPrisma.module.findUnique.mockResolvedValue(root);
+
+      await expect(
+        service.createModule(
+          { courseId: 'course-x', title: 'Con', parentId: 'root-1' },
+          adminActor,
+        ),
+      ).rejects.toThrow('Hồ sơ môn của hệ thống không dùng chuyên đề con.');
+      expect(mockPrisma.module.create).not.toHaveBeenCalled();
+    });
+
+    it('IT: tạo chuyên đề gốc (không parentId) vẫn được', async () => {
+      process.env.LMS_PROFILE = 'it';
+
+      const created = await service.createModule(
+        { courseId: 'course-x', title: 'Gốc' },
+        adminActor,
+      );
+      expect(created.parentId).toBeNull();
+    });
+
+    it('IT: chuyển chuyên đề gốc vào chuyên đề khác → 400', async () => {
+      process.env.LMS_PROFILE = 'it';
+      mockPrisma.module.findUnique.mockResolvedValue({
+        id: 'm-2',
+        courseId: 'course-x',
+        parentId: null,
+        title: 'B',
+        _count: { children: 0 },
+      });
+
+      await expect(
+        service.updateModule('m-2', { parentId: 'root-1' }, adminActor),
+      ).rejects.toThrow('Hồ sơ môn của hệ thống không dùng chuyên đề con.');
+      expect(mockPrisma.module.update).not.toHaveBeenCalled();
+    });
+
+    it('JP: tạo chuyên đề con dưới chuyên đề gốc được', async () => {
+      process.env.LMS_PROFILE = 'jp';
+      mockPrisma.module.findUnique.mockResolvedValue(root);
+
+      const created = await service.createModule(
+        { courseId: 'course-x', title: 'Con', parentId: 'root-1' },
+        adminActor,
+      );
+      expect(created.parentId).toBe('root-1');
     });
   });
 });

@@ -39,4 +39,6 @@ export interface AppConfig {
   examPrint: boolean;
   /** Câu lớn: yêu cầu chung + các ý trong tiết thực hành / ôn nhẹ (chỉ JP). */
   compoundQuestions: boolean;
+  /** Chuyên đề con: chuyên đề gốc chứa thêm một tầng chuyên đề (chỉ JP). */
+  nestedModules: boolean;
 }

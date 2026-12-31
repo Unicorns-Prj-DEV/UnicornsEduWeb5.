@@ -31,6 +31,7 @@ import {
   questionTypeLabel,
   type QuestionFilter,
 } from "@/dtos/question.dto";
+import { moduleSelectOptions } from "@/lib/module-tree";
 
 const PAGE_SIZE = 50;
 
@@ -230,10 +231,7 @@ export function AddPracticeQuestionDialog({
               placeholder="Tìm chuyên đề…"
               ariaLabel="Chuyên đề"
               noResultsLabel="Không có chuyên đề khớp."
-              options={modules.map((ch) => ({
-                value: ch.id,
-                label: ch.title,
-              }))}
+              options={moduleSelectOptions(modules)}
               buttonClassName="w-full"
             />
             <UpgradedSelect
