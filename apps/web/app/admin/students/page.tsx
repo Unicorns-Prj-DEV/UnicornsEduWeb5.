@@ -122,8 +122,13 @@ function AdminStudentsPageContent() {
     retry: false,
     staleTime: 60_000,
   });
-  const { canCreateWalletQr, canDeleteStudent, canCreateStudent, createStudentVariant } =
-    resolveStudentAdminCapabilities(fullProfile, routeBase);
+  const {
+    canCreateWalletQr,
+    canDeleteStudent,
+    canCreateStudent,
+    createStudentVariant,
+    prefillCreateStudentCarerWithSelf,
+  } = resolveStudentAdminCapabilities(fullProfile, routeBase);
   const [createStudentOpen, setCreateStudentOpen] = useState(false);
 
   const page = parsePositiveInt(getSearchParam("page"));
@@ -931,6 +936,7 @@ function AdminStudentsPageContent() {
       {createStudentOpen ? (
         <CreateCustomerCareStudentPopup
           variant={createStudentVariant}
+          prefillSelfAsCarer={prefillCreateStudentCarerWithSelf}
           onClose={() => setCreateStudentOpen(false)}
         />
       ) : null}

@@ -64,6 +64,18 @@ export class SearchCustomerCareStaffDto {
   @Min(1)
   @Max(50)
   limit?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Chỉ trả option của chính người đăng nhập (nếu họ là CSKH active) — dùng để điền sẵn Người chăm sóc khi Trưởng phòng kiêm CSKH tạo học sinh.',
+    example: true,
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  self?: boolean;
 }
 
 export class SearchStaffOptionsDto {

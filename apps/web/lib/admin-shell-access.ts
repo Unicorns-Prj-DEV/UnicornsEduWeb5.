@@ -54,6 +54,11 @@ export type StudentAdminCapabilities = {
    * `saleCsHead` = Admin / Trưởng phòng (tuỳ chọn gán Người chăm sóc).
    */
   createStudentVariant: "customerCare" | "saleCsHead";
+  /**
+   * 01/01/2027: Trưởng phòng Sale & CSKH kiêm CSKH (không phải Admin) → form `saleCsHead`
+   * điền sẵn Người chăm sóc = chính mình kèm % mặc định; sửa hoặc bỏ chọn được.
+   */
+  prefillCreateStudentCarerWithSelf: boolean;
 };
 
 /**
@@ -202,6 +207,8 @@ export function resolveStudentAdminCapabilities(
     canViewStudentGradebook: canManageStudent || isCustomerCareStaff,
     canCreateStudent: canManageStudent || isCustomerCareRole,
     createStudentVariant: canManageStudent ? "saleCsHead" : "customerCare",
+    prefillCreateStudentCarerWithSelf:
+      !access.isAdmin && access.isAssistant && access.isCustomerCare,
   };
 }
 

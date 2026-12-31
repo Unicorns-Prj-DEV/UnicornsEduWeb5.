@@ -265,9 +265,12 @@ export function assertCreateClassAllowed(
   if (!canAssignTeachers && slotHasTeacher) {
     throw new ForbiddenException(SLOT_TEACHER_ASSIGN_FORBIDDEN_MESSAGE);
   }
-  // Quản lý lớp + % của chính mình được phép (12/2026) — chỉ chặn tự gán mình
-  // làm gia sư.
-  assertNotEditingOwnCompensation(actor, teacherIds);
+  // Quản lý lớp + % của chính mình được phép (12/2026). Gán gia sư là quyền
+  // của Trưởng ban Đào tạo → Trưởng ban tự gán mình được (01/01/2027); người
+  // có quyền gán gia sư từ role khác thì vẫn chặn.
+  assertNotEditingOwnCompensation(actor, teacherIds, {
+    selfAllowedHeadRoles: [StaffRole.training_head],
+  });
 }
 
 /**

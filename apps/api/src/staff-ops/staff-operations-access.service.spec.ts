@@ -477,7 +477,7 @@ describe('StaffOperationsAccessService', () => {
           'class-2',
         ),
       ).resolves.toEqual({
-        lockedTeacherId: 'staff-head',
+        lockedTeacherId: null, // 01/01/2027: Trưởng ban tự thêm / cho nghỉ mình được
         isAdmin: false,
         isClassManager: false,
         isTrainingHead: true,

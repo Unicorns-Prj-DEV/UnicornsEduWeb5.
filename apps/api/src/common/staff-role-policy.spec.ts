@@ -114,6 +114,45 @@ describe('staff-role-policy', () => {
       ).not.toThrow();
     });
 
+    describe('01/01/2027: role trưởng tự chỉnh mức của mình (selfAllowedHeadRoles)', () => {
+      it('giữ role trưởng cấp thao tác → tự làm trên mình được', () => {
+        expect(() =>
+          assertNotEditingOwnCompensation(saleHead, ['S-HEAD'], {
+            selfAllowedHeadRoles: [SALE_CS_HEAD_ROLE],
+          }),
+        ).not.toThrow();
+      });
+
+      it('gắn với role, không với người: role trưởng khác không cấp thao tác → vẫn chặn', () => {
+        expect(() =>
+          assertNotEditingOwnCompensation(saleHead, ['S-HEAD'], {
+            selfAllowedHeadRoles: [StaffRole.training_head],
+          }),
+        ).toThrow(ForbiddenException);
+      });
+
+      it('không truyền selfAllowedHeadRoles (vd đường trạng thái thanh toán) → vẫn chặn', () => {
+        expect(() =>
+          assertNotEditingOwnCompensation(saleHead, ['S-HEAD'], {}),
+        ).toThrow(ForbiddenException);
+      });
+
+      it('bản async chuyển tiếp options', async () => {
+        const db = mockDb({
+          roleType: UserRole.staff,
+          staffInfo: { id: 'S-TH', roles: [StaffRole.training_head] },
+        });
+        await expect(
+          assertActorNotEditingOwnCompensation(
+            db,
+            { userId: 'U-TH' },
+            ['S-TH'],
+            { selfAllowedHeadRoles: [StaffRole.training_head] },
+          ),
+        ).resolves.toBeUndefined();
+      });
+    });
+
     it('bản async tra actor rồi chặn', async () => {
       const db = mockDb({
         roleType: UserRole.staff,

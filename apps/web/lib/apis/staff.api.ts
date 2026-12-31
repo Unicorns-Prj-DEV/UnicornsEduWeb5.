@@ -183,11 +183,14 @@ export async function searchAssignableUsersByEmail(
 export async function searchCustomerCareStaff(params: {
     search?: string;
     limit?: number;
+    /** true = chỉ option CSKH của chính người đăng nhập (rỗng nếu không phải CSKH active). */
+    self?: boolean;
 }): Promise<CustomerCareStaffOption[]> {
     const response = await api.get<CustomerCareStaffOption[]>('/staff/customer-care-options', {
         params: {
             ...(params.search?.trim() ? { search: params.search.trim() } : {}),
             ...(typeof params.limit === "number" ? { limit: params.limit } : {}),
+            ...(params.self ? { self: true } : {}),
         },
     });
 

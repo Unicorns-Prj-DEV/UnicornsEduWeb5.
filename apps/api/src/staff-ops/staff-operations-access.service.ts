@@ -150,8 +150,9 @@ export function canWorkOnAllClassSessions(
  */
 export interface StaffClassTeacherManagementScope {
   /**
-   * `staff_info.id` của actor không phải Admin: không được tự thêm / cho nghỉ
-   * chính mình. `null` với Admin. Lương dòng của chính mình thì sửa được
+   * `staff_info.id` của actor không phải Admin / Trưởng ban Đào tạo: không
+   * được tự thêm / cho nghỉ chính mình. `null` với Admin và Trưởng ban
+   * (01/01/2027). Lương dòng của chính mình thì sửa được
    * (đã bỏ khoá #276/#277 — 13/12/2026).
    */
   lockedTeacherId: string | null;
@@ -165,8 +166,9 @@ export interface StaffClassTeacherManagementScope {
 /**
  * Ai được thêm / bớt gia sư và sửa lương gia sư theo lớp (biên bản 12/11/2026
  * mục 5.2 + 7): Admin, Quản lý lớp trên lớp mình (#276), Trưởng ban Đào tạo
- * trên **mọi lớp** (#277). «Không tự thêm / cho nghỉ chính mình» đi qua
- * `lockedTeacherId` (controller); lương của chính mình không còn bị khoá.
+ * trên **mọi lớp** (#277). «Không tự thêm / cho nghỉ chính mình» (trừ Trưởng
+ * ban Đào tạo, 01/01/2027) đi qua `lockedTeacherId` (controller); lương của
+ * chính mình không còn bị khoá.
  */
 export function canManageClassTeachersAndPay(
   access: Pick<
@@ -352,8 +354,8 @@ export class StaffOperationsAccessService {
    * Quyền chỉnh gia sư / lương gia sư của lớp từ staff workspace (#276).
    * Admin (user hoặc staff role): toàn quyền (#267: Trợ lí không còn quyền này).
    * Quản lý lớp: chỉ lớp có `training_manager_staff_id` là chính mình.
-   * #277: Trưởng ban Đào tạo: mọi lớp. Cả hai không được tự thêm / cho nghỉ
-   * chính mình (`lockedTeacherId`), nhưng sửa được lương của mình. Predicate quyền nằm ở
+   * #277: Trưởng ban Đào tạo: mọi lớp. Quản lý lớp không được tự thêm / cho
+   * nghỉ chính mình (`lockedTeacherId`); Trưởng ban được (01/01/2027). Predicate quyền nằm ở
    * `canManageClassTeachersAndPay`.
    */
   async resolveClassTeacherManagerScope(
@@ -385,7 +387,9 @@ export class StaffOperationsAccessService {
     }
 
     return {
-      lockedTeacherId: isAdmin ? null : staff.id,
+      // Trưởng ban Đào tạo tự thêm / cho nghỉ chính mình được (01/01/2027,
+      // «Role trưởng tự chỉnh mức của mình»); Quản lý lớp thì không.
+      lockedTeacherId: isAdmin || isTrainingHead ? null : staff.id,
       isAdmin,
       isClassManager,
       isTrainingHead,

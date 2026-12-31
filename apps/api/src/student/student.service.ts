@@ -8,7 +8,10 @@ import {
   uniojExternalIdOf,
 } from 'src/unioj-student-sync/unioj-student-sync.events';
 import { lockOneTimeStudentPackages } from 'src/common/one-time-package-lock';
-import { hasSaleCsHeadAccess } from 'src/common/sale-cs-head-access';
+import {
+  hasSaleCsHeadAccess,
+  SALE_CS_HEAD_ROLE,
+} from 'src/common/sale-cs-head-access';
 import { assertNotEditingOwnCompensation } from 'src/common/staff-role-policy';
 import {
   assertCanMutateStudentProfileScope,
@@ -965,9 +968,12 @@ export class StudentService {
         dto?.customer_care_staff_id !== undefined
           ? (dto.customer_care_staff_id ?? null)
           : currentStaffId;
+      // Trưởng phòng tự chỉnh % CSKH của mình như của người khác (01/01/2027,
+      // «Role trưởng tự chỉnh mức của mình»).
       assertNotEditingOwnCompensation(
         { isAdmin: isStaffAdmin, staffId: staff.id, roles: staff.roles },
         [resultingCustomerCareStaffId],
+        { selfAllowedHeadRoles: [SALE_CS_HEAD_ROLE] },
       );
     }
   }

@@ -737,6 +737,45 @@ describe('CustomerCareService', () => {
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();
   });
 
+  describe('01/01/2027: Trưởng phòng kiêm CSKH tự chỉnh % của mình', () => {
+    const headSelf = {
+      id: 'staff-head-1',
+      roles: [StaffRole.sale_customer_care_head, StaffRole.customer_care],
+    };
+    beforeEach(() => {
+      mockPrisma.staffInfo.findFirst.mockResolvedValue(headSelf);
+      mockPrisma.user.findUnique.mockResolvedValue({
+        roleType: UserRole.staff,
+        staffInfo: headSelf,
+      });
+    });
+
+    it('% hàng loạt trên học sinh của chính mình: qua luật 1 (lỗi tiếp theo là 400 body)', async () => {
+      await expect(
+        service.bulkUpdateProfitPercent(
+          'head-user',
+          UserRole.staff,
+          headSelf.id,
+          undefined as unknown as string[],
+          0.3,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('trạng thái thanh toán hoa hồng của chính mình vẫn chặn', async () => {
+      await expect(
+        service.bulkUpdateCommissionPaymentStatus(
+          'head-user',
+          UserRole.staff,
+          headSelf.id,
+          ['attendance-1'],
+          PaymentStatus.paid,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
   it('rejects bulk payment updates for customer-care-only staff', async () => {
     mockPrisma.staffInfo.findFirst.mockResolvedValue({
       id: 'staff-1',

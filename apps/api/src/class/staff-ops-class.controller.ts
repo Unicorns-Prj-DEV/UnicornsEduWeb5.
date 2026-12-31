@@ -397,7 +397,7 @@ export class StaffOpsClassController {
     description:
       'Thêm 1 gia sư (staff role `teacher`, đang active) mà không đụng gia sư khác. Gia sư từng nghỉ dạy lớp này được mở lại với lương reset về mặc định lớp. ' +
       'Gia sư mới tự thêm khung giờ của mình qua PATCH :id/schedule. ' +
-      'Quyền: Admin, Trưởng ban Đào tạo (mọi lớp — #277), Quản lý lớp (lớp mình); không tự thêm chính mình (403).',
+      'Quyền: Admin, Trưởng ban Đào tạo (mọi lớp — #277), Quản lý lớp (lớp mình). Quản lý lớp không tự thêm chính mình (403); Trưởng ban Đào tạo tự thêm mình được (01/01/2027).',
   })
   @ApiParam({ name: 'id', description: 'Class id' })
   @ApiBody({ type: AddClassTeacherDto })
@@ -409,7 +409,7 @@ export class StaffOpsClassController {
   @ApiResponse({
     status: 403,
     description:
-      'Không phải Admin / Trưởng ban Đào tạo / Quản lý lớp của lớp, hoặc tự thêm chính mình.',
+      'Không phải Admin / Trưởng ban Đào tạo / Quản lý lớp của lớp, hoặc Quản lý lớp (không kiêm Trưởng ban) tự thêm chính mình.',
   })
   @ApiResponse({ status: 404, description: 'Class or teacher not found.' })
   @ApiResponse({ status: 409, description: 'Gia sư đã ở trong lớp.' })
@@ -458,7 +458,7 @@ export class StaffOpsClassController {
   @ApiResponse({
     status: 403,
     description:
-      'Không phải Admin / Trưởng ban Đào tạo / Quản lý lớp của lớp, hoặc cho chính mình nghỉ.',
+      'Không phải Admin / Trưởng ban Đào tạo / Quản lý lớp của lớp, hoặc Quản lý lớp (không kiêm Trưởng ban) cho chính mình nghỉ.',
   })
   @ApiResponse({
     status: 404,
