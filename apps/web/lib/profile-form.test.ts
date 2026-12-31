@@ -4,6 +4,7 @@ import {
   ACHIEVEMENTS_FIELD_KEY,
   AVATAR_FIELD_KEY,
   DATA_CONSENT_FIELD_KEY,
+  UNIOJ_MENTOR_FIELD_KEY,
   buildProfilePatches,
   getProfileFormValues,
   isProfileFormDirty,
@@ -84,6 +85,33 @@ describe("validateProfileForm", () => {
     const result = validateProfileForm(teacher, getProfileFormValues(teacher));
     expect(result.orderedKeys).toEqual([ACHIEVEMENTS_FIELD_KEY]);
     expect(result.errors[ACHIEVEMENTS_FIELD_KEY]?.message).toContain("ngôi sao");
+  });
+
+  it("gia sư IT bắt buộc liên kết mentor OJ: chỉ «Đã liên kết» mới đủ", () => {
+    const base = {
+      ...completeStaff,
+      roles: ["teacher"],
+      achievementCount: 1,
+      hasHighlightAchievement: true,
+      hasHighlightAchievementProof: true,
+    };
+    const missing = makeProfile({
+      staffInfo: { ...base, uniojMentorLinkRequired: true, uniojMentorLinked: false },
+    });
+    const result = validateProfileForm(missing, getProfileFormValues(missing));
+    expect(result.orderedKeys).toEqual([UNIOJ_MENTOR_FIELD_KEY]);
+    expect(result.errors[UNIOJ_MENTOR_FIELD_KEY]?.kind).toBe("missing");
+
+    for (const staffInfo of [
+      { ...base, uniojMentorLinkRequired: true, uniojMentorLinked: true },
+      { ...base, uniojMentorLinkRequired: false, uniojMentorLinked: false },
+      base,
+    ]) {
+      const profile = makeProfile({ staffInfo });
+      expect(
+        validateProfileForm(profile, getProfileFormValues(profile)).missingCount,
+      ).toBe(0);
+    }
   });
 
   it("gia sư đã tích sao nhưng dòng sao chưa có ảnh thì báo thiếu minh chứng", () => {

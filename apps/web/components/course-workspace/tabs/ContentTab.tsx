@@ -52,7 +52,8 @@ export function ContentTab({
         courseId={courseId}
         moduleId={moduleId}
         canEdit={canEdit}
-        onBack={() => setModuleQuery(null)}
+        onBack={(parentModuleId) => setModuleQuery(parentModuleId)}
+        onOpenModule={(id) => setModuleQuery(id)}
         onOpenLesson={(lesson) =>
           push(lessonHref(routeBase, courseId, moduleId, lesson.id))
         }

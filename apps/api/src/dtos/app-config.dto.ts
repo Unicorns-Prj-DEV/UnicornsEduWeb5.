@@ -98,4 +98,10 @@ export class AppConfigResponseDto implements LmsProfileConfig {
       'Câu lớn: yêu cầu chung + các ý (câu ngân hàng) trong tiết thực hành / bài tập ôn nhẹ (JP bật; IT/ENG tắt)',
   })
   compoundQuestions!: boolean;
+
+  @ApiProperty({
+    description:
+      'Chuyên đề con: chuyên đề gốc chứa thêm một tầng chuyên đề (JP bật; IT/ENG/Physics tắt — API từ chối `parentId`)',
+  })
+  nestedModules!: boolean;
 }

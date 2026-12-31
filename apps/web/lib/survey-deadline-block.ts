@@ -4,7 +4,7 @@ import type { TeacherSurveyWarning } from "@/dtos/survey.dto";
 const STAFF_CLASS_DETAIL_PATH = /^\/staff\/classes\/([^/]+)\/?$/;
 const STAFF_LESSON_TASK_DETAIL_PATH = /^\/staff\/lesson-plans\/tasks\/([^/]+)\/?$/;
 
-/** Lớp có ít nhất một bài khảo sát đang trong khung **chặn khảo sát sắp hạn**. */
+/** Lớp có ít nhất một bài khảo sát đang trong khung **chặn khảo sát quá hạn**. */
 export function getSurveyBlockedClassIds(warnings: TeacherSurveyWarning[]): Set<string> {
   return new Set(
     warnings

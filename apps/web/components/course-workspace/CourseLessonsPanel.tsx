@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import * as classApi from "@/lib/apis/class.api";
@@ -23,6 +23,8 @@ import {
   SortableRow,
   useOrderDraft,
 } from "@/components/course-workspace/SortableOrderList";
+import { CourseModulesPanel } from "@/components/course-workspace/CourseModulesPanel";
+import { useAppConfig } from "@/lib/hooks/useAppConfig";
 
 function lessonMeta(lesson: CourseLesson): string {
   if (lesson.kind === "theory") {
@@ -40,18 +42,23 @@ export function CourseLessonsPanel({
   onBack,
   onOpenLesson,
   onCreateLesson,
+  onOpenModule,
   onOrderDirtyChange,
 }: {
   courseId: string;
   moduleId: string;
   canEdit: boolean;
-  onBack: () => void;
+  /** Quay lên một cấp: id chuyên đề cha, hoặc null = danh sách chuyên đề gốc. */
+  onBack: (parentModuleId: string | null) => void;
+  /** Mở chuyên đề con (chỉ dùng khi đang ở chuyên đề gốc). */
+  onOpenModule: (moduleId: string) => void;
   onOpenLesson: (lesson: CourseLesson) => void;
   onCreateLesson: () => void;
   onOrderDirtyChange?: (dirty: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const { confirm, dialog } = useConfirmDialog();
+  const { data: appConfig } = useAppConfig();
 
   const { data: courseModule, isLoading: moduleLoading } = useQuery({
     queryKey: courseKeys.module(courseId, moduleId),
@@ -65,10 +72,22 @@ export function CourseLessonsPanel({
     enabled: Boolean(courseId && moduleId),
   });
 
-  const { items, orderDirty, applyDrag, discard } = useOrderDraft(
-    lessons,
-    `${courseId}:${moduleId}`,
-  );
+  // Danh sách chuyên đề dùng chung cache với CourseModulesPanel — lấy tên chuyên đề cha.
+  const { data: modules = [] } = useQuery({
+    queryKey: courseKeys.modules(courseId),
+    queryFn: () => classApi.getModules(courseId),
+    enabled: Boolean(courseId),
+  });
+
+  const {
+    items,
+    orderDirty: lessonOrderDirty,
+    applyDrag,
+    discard,
+  } = useOrderDraft(lessons, `${courseId}:${moduleId}`);
+  // Thứ tự chuyên đề con đang kéo dở (panel con nhúng bên dưới báo lên).
+  const [childOrderDirty, setChildOrderDirty] = useState(false);
+  const orderDirty = lessonOrderDirty || childOrderDirty;
 
   useEffect(() => {
     onOrderDirtyChange?.(orderDirty);
@@ -103,10 +122,24 @@ export function CourseLessonsPanel({
     },
   });
 
+  const parentModuleId = courseModule?.parentId ?? null;
+  const parentModule = parentModuleId
+    ? modules.find((m) => m.id === parentModuleId)
+    : undefined;
+  // Luật 2 tầng + chỉ JP: chỉ chuyên đề gốc mới có mục chuyên đề con.
+  const showChildModules = Boolean(appConfig?.nestedModules) && !parentModuleId;
+
   const goBack = async () => {
     if (!(await confirmOrderDirtyLeave(confirm, orderDirty))) return;
     discard();
-    onBack();
+    onBack(parentModuleId);
+  };
+
+  // Panel con tự hỏi khi thứ tự chuyên đề con đang dở; ở đây chỉ hỏi phần tiết học.
+  const openChildModule = async (childId: string) => {
+    if (!(await confirmOrderDirtyLeave(confirm, lessonOrderDirty))) return;
+    discard();
+    onOpenModule(childId);
   };
 
   const openLesson = async (lesson: CourseLesson) => {
@@ -145,7 +178,7 @@ export function CourseLessonsPanel({
         <p className="text-sm text-error">Không tìm thấy chuyên đề.</p>
         <button
           type="button"
-          onClick={onBack}
+          onClick={() => onBack(null)}
           className="mt-3 text-sm text-primary underline"
         >
           Quay lại danh sách chuyên đề
@@ -154,8 +187,8 @@ export function CourseLessonsPanel({
     );
   }
 
-  return (
-    <section className="rounded-xl border border-border-default bg-bg-surface p-3 shadow-sm sm:p-5">
+  const header = (
+    <>
       <button
         type="button"
         onClick={() => void goBack()}
@@ -164,16 +197,25 @@ export function CourseLessonsPanel({
         <svg className="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
         </svg>
-        Chuyên đề
+        <span className="truncate">
+          {parentModuleId ? (parentModule?.title ?? "Chuyên đề cha") : "Chuyên đề"}
+        </span>
       </button>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
+          {parentModule ? (
+            <p className="truncate text-xs text-text-muted">
+              Chuyên đề con của {parentModule.title}
+            </p>
+          ) : null}
           <h2 className="text-base font-semibold text-text-primary">{courseModule.title}</h2>
-          <p className="mt-0.5 text-sm text-text-secondary">
-            Bấm một tiết học để soạn. Kéo tay cầm để đổi thứ tự.
-          </p>
+          {showChildModules ? null : (
+            <p className="mt-0.5 text-sm text-text-secondary">
+              Bấm một tiết học để soạn. Kéo tay cầm để đổi thứ tự.
+            </p>
+          )}
         </div>
-        {canEdit ? (
+        {canEdit && !showChildModules ? (
           <button
             type="button"
             onClick={() => void createLesson()}
@@ -183,7 +225,11 @@ export function CourseLessonsPanel({
           </button>
         ) : null}
       </div>
+    </>
+  );
 
+  const lessonList = (
+    <>
       {items.length === 0 ? (
         <p className="mt-4 rounded-lg border border-dashed border-border-default p-4 text-sm text-text-secondary">
           Chuyên đề này chưa có tiết học. Thêm tiết lý thuyết hoặc tiết thực hành.
@@ -246,10 +292,10 @@ export function CourseLessonsPanel({
           </SortableOrderList>
           {canEdit ? (
             <OrderSaveBar
-              dirty={orderDirty}
+              dirty={lessonOrderDirty}
               saving={reorderMutation.isPending}
               onSave={() => {
-                if (!orderDirty || reorderMutation.isPending) return;
+                if (!lessonOrderDirty || reorderMutation.isPending) return;
                 reorderMutation.mutate(items.map((row) => row.id));
               }}
               onDiscard={discard}
@@ -257,7 +303,54 @@ export function CourseLessonsPanel({
           ) : null}
         </div>
       )}
-      {dialog}
-    </section>
+    </>
+  );
+
+  const cardClass =
+    "rounded-xl border border-border-default bg-bg-surface p-3 shadow-sm sm:p-5";
+
+  if (!showChildModules) {
+    return (
+      <section className={cardClass}>
+        {header}
+        {lessonList}
+        {dialog}
+      </section>
+    );
+  }
+
+  // Chuyên đề gốc (JP): tiêu đề → chuyên đề con → tiết học nằm thẳng trong chuyên đề.
+  return (
+    <div className="flex flex-col gap-4">
+      <section className={cardClass}>{header}</section>
+      <CourseModulesPanel
+        courseId={courseId}
+        canEdit={canEdit}
+        parentId={moduleId}
+        onOpenModule={(id) => void openChildModule(id)}
+        onOrderDirtyChange={setChildOrderDirty}
+      />
+      <section className={cardClass}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-text-primary">Tiết học</h3>
+            <p className="mt-0.5 text-sm text-text-secondary">
+              Tiết nằm thẳng trong chuyên đề này. Bấm để soạn, kéo tay cầm để đổi thứ tự.
+            </p>
+          </div>
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={() => void createLesson()}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-text-inverse hover:bg-primary-hover sm:min-h-10"
+            >
+              Thêm tiết học
+            </button>
+          ) : null}
+        </div>
+        {lessonList}
+        {dialog}
+      </section>
+    </div>
   );
 }

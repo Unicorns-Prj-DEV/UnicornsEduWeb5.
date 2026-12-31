@@ -10,6 +10,7 @@ import {
   getStaffAchievementGap,
   type StaffAchievementGap,
 } from "@/lib/staff-achievement-requirement";
+import { isMissingRequiredUniojMentorLink } from "@/lib/staff-unioj-mentor-requirement";
 
 const STAFF_ACHIEVEMENT_GAP_MESSAGES: Record<
   NonNullable<StaffAchievementGap>,
@@ -54,6 +55,7 @@ export type ProfileFormValues = Record<string, string>;
 export const AVATAR_FIELD_KEY = "avatar";
 export const DATA_CONSENT_FIELD_KEY = "dataConsent";
 export const ACHIEVEMENTS_FIELD_KEY = "achievements";
+export const UNIOJ_MENTOR_FIELD_KEY = "uniojMentorLink";
 
 export type ProfileFieldError = { kind: "missing" | "invalid"; message: string };
 
@@ -161,6 +163,7 @@ export function getProfileFieldDomId(key: string): string {
   if (key === AVATAR_FIELD_KEY) return "profile-avatar-upload";
   if (key === DATA_CONSENT_FIELD_KEY) return "profile-data-consent";
   if (key === ACHIEVEMENTS_FIELD_KEY) return "profile-staff-achievements";
+  if (key === UNIOJ_MENTOR_FIELD_KEY) return "profile-staff-unioj-mentor";
   return `profile-field-${key.replace(".", "-")}`;
 }
 
@@ -301,6 +304,13 @@ export function validateProfileForm(
       add(ACHIEVEMENTS_FIELD_KEY, {
         kind: "missing",
         message: STAFF_ACHIEVEMENT_GAP_MESSAGES[achievementGap],
+      });
+    }
+    if (isMissingRequiredUniojMentorLink(profile.staffInfo)) {
+      add(UNIOJ_MENTOR_FIELD_KEY, {
+        kind: "missing",
+        message:
+          "Cần liên kết tài khoản mentor OJ và xác nhận trên OJ (trạng thái «Đã liên kết»).",
       });
     }
     if (!hasAcceptedDataConsent(profile)) {

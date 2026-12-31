@@ -81,6 +81,47 @@ export interface UniojLinkStudentData {
   created?: boolean;
 }
 
+/** Body `POST /api/partner-mentors/<external_id>/link/`. */
+export interface UniojLinkMentorInput {
+  username: string;
+  full_name: string;
+  /** Chỉ hiện trên trang xác nhận để chủ tài khoản nhận ra mình. */
+  email: string | null;
+}
+
+export type UniojMentorLinkStatusValue =
+  | 'pending'
+  | 'linked'
+  | 'declined'
+  | 'cancelled';
+
+/**
+ * `GET /api/partner-mentors/<external_id>/` và response `link` (`202 pending` / `200 linked`).
+ * Response `link` có thể chỉ có `status` — mọi trường khác tuỳ chọn.
+ */
+export interface UniojMentorData {
+  external_id?: string;
+  username?: string;
+  status: UniojMentorLinkStatusValue;
+  role_active?: boolean;
+  organization_ids?: number[];
+  requested_at?: string | null;
+  decided_at?: string | null;
+  last_event_at?: string | null;
+  /** Trang xác nhận trên OJ (`https://oj.uniedu.vn/accounts/lms-mentor-link/`) — dùng nguyên. */
+  confirm_url?: string | null;
+}
+
+export type UniojMentorRoleAction = 'deactivate' | 'activate';
+
+export interface UniojMentorRoleEventData {
+  external_id?: string;
+  role_active?: boolean;
+  /** Chỉ với `deactivate`: các lớp vừa rời. */
+  left_organization_ids?: number[];
+  ignored?: boolean;
+}
+
 /**
  * Lỗi gọi UNIOJ. `code` = `error.code` của UNIOJ (USERNAME_TAKEN, STUDENT_NOT_FOUND…),
  * null khi lỗi mạng hoặc body không phải JSON (nginx 405/5xx trả HTML).
@@ -182,6 +223,43 @@ export class UniojStudentSyncClient {
     return this.request<UniojAccessEventData>(
       'PUT',
       `/api/partner-students/${encodeURIComponent(externalId)}/access/`,
+      { data: input, timeout: WRITE_TIMEOUT_MS },
+    );
+  }
+
+  /**
+   * Xin liên kết mentor `externalId` (`staff_info.id`) với tài khoản OJ `username`. UNIOJ gửi
+   * thông báo cho chủ tài khoản; chỉ khi họ bấm Xác nhận mới có hiệu lực. Gửi lại cùng username
+   * không gửi thêm thông báo; username khác khi còn chờ / bị từ chối thì chuyển yêu cầu.
+   */
+  linkMentor(
+    externalId: string,
+    input: UniojLinkMentorInput,
+  ): Promise<UniojMentorData> {
+    return this.request<UniojMentorData>(
+      'POST',
+      `/api/partner-mentors/${encodeURIComponent(externalId)}/link/`,
+      { data: input, timeout: WRITE_TIMEOUT_MS },
+    );
+  }
+
+  getMentor(externalId: string): Promise<UniojMentorData> {
+    return this.request<UniojMentorData>(
+      'GET',
+      `/api/partner-mentors/${encodeURIComponent(externalId)}/`,
+      { timeout: CHECK_TIMEOUT_MS },
+    );
+  }
+
+  /** Gỡ role mentor + rời mọi lớp / trả lại role mentor (không trả lớp). Idempotent theo `event_id`. */
+  setMentorRole(
+    externalId: string,
+    action: UniojMentorRoleAction,
+    input: UniojRoleEventInput,
+  ): Promise<UniojMentorRoleEventData> {
+    return this.request<UniojMentorRoleEventData>(
+      'POST',
+      `/api/partner-mentors/${encodeURIComponent(externalId)}/${action}/`,
       { data: input, timeout: WRITE_TIMEOUT_MS },
     );
   }

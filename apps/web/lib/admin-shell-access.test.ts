@@ -212,6 +212,22 @@ describe("Quyền thao tác theo role trên trang dùng chung (#267)", () => {
     const cskh = resolveStudentAdminCapabilities(staffProfile(["customer_care"]), "/staff");
     expect(cskh.canCreateStudent).toBe(true);
     expect(cskh.createStudentVariant).toBe("customerCare");
+    // 01/01/2027: chỉ Trưởng phòng kiêm CSKH được điền sẵn chính mình.
+    expect(admin.prefillCreateStudentCarerWithSelf).toBe(false);
+    expect(head.prefillCreateStudentCarerWithSelf).toBe(false);
+    expect(cskh.prefillCreateStudentCarerWithSelf).toBe(false);
+    for (const route of ["/admin", "/staff"]) {
+      const headCskh = resolveStudentAdminCapabilities(
+        staffProfile(["sale_customer_care_head", "customer_care"]),
+        route,
+      );
+      expect(headCskh.createStudentVariant).toBe("saleCsHead");
+      expect(headCskh.prefillCreateStudentCarerWithSelf).toBe(true);
+    }
+    expect(
+      resolveStudentAdminCapabilities(staffProfile(["admin", "customer_care"]))
+        .prefillCreateStudentCarerWithSelf,
+    ).toBe(false);
     for (const roles of [["accountant_income"], ["training_head"]]) {
       expect(
         resolveStudentAdminCapabilities(staffProfile(roles), "/staff").canCreateStudent,

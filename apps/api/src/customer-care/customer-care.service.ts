@@ -1,4 +1,7 @@
-import { hasSaleCsHeadAccess } from 'src/common/sale-cs-head-access';
+import {
+  hasSaleCsHeadAccess,
+  SALE_CS_HEAD_ROLE,
+} from 'src/common/sale-cs-head-access';
 import {
   BadRequestException,
   ForbiddenException,
@@ -1271,10 +1274,13 @@ export class CustomerCareService {
         'Tài khoản hiện tại không có quyền chỉnh % CSKH.',
       );
     }
+    // Quyền chỉnh % đến từ role Trưởng phòng → tự chỉnh % của mình được
+    // (01/01/2027). Đổi trạng thái thanh toán hoa hồng vẫn chặn.
     await assertActorNotEditingOwnCompensation(
       this.prisma,
       { userId, roleType },
       [staffId],
+      { selfAllowedHeadRoles: [SALE_CS_HEAD_ROLE] },
     );
 
     const accessibleStaffId = await this.resolveAccessibleStaffId(

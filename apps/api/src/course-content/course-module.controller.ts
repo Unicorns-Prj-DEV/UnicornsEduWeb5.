@@ -54,7 +54,11 @@ export class CourseModuleController {
     description: 'Chuyên đề đã được tạo.',
     type: Object,
   })
-  @ApiResponse({ status: 400, description: 'Lỗi khi tạo chuyên đề.' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Lỗi khi tạo chuyên đề (vd `parentId` không phải chuyên đề gốc cùng khoá — chỉ lồng 2 tầng).',
+  })
   @ApiResponse({ status: 403, description: COURSE_CONTENT_FORBIDDEN })
   async createModule(
     @CurrentUser() user: JwtPayload,
@@ -76,7 +80,11 @@ export class CourseModuleController {
       'Staff: teacher, lesson_plan, lesson_plan_head (cùng GET chi tiết).',
   })
   @ApiParam({ name: 'courseId', description: 'ID khoá học' })
-  @ApiResponse({ status: 200, description: 'Danh sách chuyên đề.' })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Danh sách phẳng mọi chuyên đề (gốc lẫn con) theo `sortOrder`; mỗi dòng có `parentId`, `lessonCount`, `childCount`.',
+  })
   async getModules(
     @Param('courseId') courseId: string,
   ): Promise<ModuleResponseDto[]> {
@@ -109,8 +117,9 @@ export class CourseModuleController {
   @Roles(UserRole.admin)
   @AllowStaffRolesOnAdminRoutes(...COURSE_TREE_STAFF_ROLES)
   @ApiOperation({
-    summary: 'Cập nhật chuyên đề',
-    description: 'Staff: teacher, lesson_plan, lesson_plan_head.',
+    summary: 'Cập nhật chuyên đề (đổi tên, chuyển vào/ra chuyên đề cha)',
+    description:
+      'Staff: teacher, lesson_plan, lesson_plan_head. `parentId`: id chuyên đề gốc cùng khoá = chuyển thành con; `null` = đưa về gốc. Lớp đang có tiết của chuyên đề được gom lại theo chuyên đề gốc mới.',
   })
   @ApiParam({ name: 'courseId', description: 'ID khoá học' })
   @ApiParam({ name: 'moduleId', description: 'ID chuyên đề' })
@@ -119,6 +128,11 @@ export class CourseModuleController {
     status: 200,
     description: 'Chuyên đề đã được cập nhật.',
     type: Object,
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Cha không hợp lệ: khác khoá, chính nó, cha đang là chuyên đề con, hoặc chuyên đề đang có con.',
   })
   @ApiResponse({ status: 404, description: 'Chuyên đề không tồn tại.' })
   @ApiResponse({ status: 403, description: COURSE_CONTENT_FORBIDDEN })
@@ -145,6 +159,10 @@ export class CourseModuleController {
   @ApiParam({ name: 'courseId', description: 'ID khoá học' })
   @ApiParam({ name: 'moduleId', description: 'ID chuyên đề' })
   @ApiResponse({ status: 200, description: 'Chuyên đề đã được xóa.' })
+  @ApiResponse({
+    status: 400,
+    description: 'Chuyên đề còn chuyên đề con (xoá hoặc chuyển con trước).',
+  })
   @ApiResponse({ status: 404, description: 'Chuyên đề không tồn tại.' })
   @ApiResponse({ status: 403, description: COURSE_CONTENT_FORBIDDEN })
   @ApiResponse({
@@ -168,8 +186,9 @@ export class CourseModuleController {
   @Roles(UserRole.admin)
   @AllowStaffRolesOnAdminRoutes(...COURSE_TREE_STAFF_ROLES)
   @ApiOperation({
-    summary: 'Sắp xếp lại thứ tự chuyên đề',
-    description: 'Staff: teacher, lesson_plan, lesson_plan_head.',
+    summary: 'Sắp xếp lại thứ tự chuyên đề cùng cha',
+    description:
+      'Staff: teacher, lesson_plan, lesson_plan_head. `moduleIds` phải cùng một cha (cùng là gốc, hoặc cùng là con của một chuyên đề).',
   })
   @ApiParam({ name: 'courseId', description: 'ID khoá học' })
   @ApiBody({
@@ -179,6 +198,10 @@ export class CourseModuleController {
     },
   })
   @ApiResponse({ status: 200, description: 'Đã sắp xếp lại.' })
+  @ApiResponse({
+    status: 400,
+    description: 'Danh sách lẫn chuyên đề khác cha hoặc khác khoá.',
+  })
   @ApiResponse({ status: 403, description: COURSE_CONTENT_FORBIDDEN })
   async reorderModules(
     @CurrentUser() user: JwtPayload,

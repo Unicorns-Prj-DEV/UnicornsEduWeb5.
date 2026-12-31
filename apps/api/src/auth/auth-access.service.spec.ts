@@ -144,6 +144,63 @@ describe('AuthAccessService', () => {
     },
   );
 
+  it.each([
+    // [isIt, syncOn, requiredOn, linkStatus, expectedComplete]
+    [true, true, true, 'linked', true],
+    [true, true, true, 'pending', false],
+    [true, true, true, 'declined', false],
+    [true, true, true, null, false],
+    // Bước rollout 1: đồng bộ bật, chưa bắt buộc → gia sư chưa liên kết vẫn vào được.
+    [true, true, false, null, true],
+    // Bắt buộc mà đồng bộ tắt → không áp (không thể liên kết khi đồng bộ tắt).
+    [true, false, true, null, true],
+    [true, false, false, null, true],
+    [false, true, true, null, true],
+  ] as const)(
+    'IT=%s + sync=%s + required=%s: teacher mentor link %s -> complete=%s',
+    async (isIt, syncOn, requiredOn, linkStatus, expectedComplete) => {
+      const env: Record<string, string | undefined> = {
+        UNIOJ_MENTOR_SYNC_ENABLED: syncOn ? 'true' : undefined,
+        UNIOJ_MENTOR_LINK_REQUIRED: requiredOn ? 'true' : undefined,
+      };
+      const gated = new AuthAccessService(
+        prisma as never,
+        authIdentityCacheService as never,
+        { isIt } as never,
+        { get: (key: string) => env[key] } as never,
+      );
+      prisma.user.findUnique.mockResolvedValue({
+        ...currentConsent,
+        staffInfo: {
+          ...completeStaffInfo,
+          _count: { achievements: 1 },
+          achievements: [{ id: 'ach-highlight', imagePath: 'staff/x/a.png' }],
+          uniojMentorLink: linkStatus ? { status: linkStatus } : null,
+        },
+        studentInfo: null,
+      });
+      authIdentityCacheService.getStaffRoles.mockResolvedValue([
+        StaffRole.teacher,
+      ]);
+
+      await expect(
+        gated.resolveForIdentity({
+          id: 'user-teacher',
+          email: 'teacher@example.com',
+          accountHandle: 'teacher',
+          roleType: UserRole.staff,
+          status: 'active',
+          emailVerified: true,
+          avatarPath: 'users/user-teacher/avatar',
+          requiresPasswordSetup: false,
+        }),
+      ).resolves.toMatchObject({
+        staffProfileComplete: expectedComplete,
+        access: { staff: { profileComplete: expectedComplete } },
+      });
+    },
+  );
+
   it.each([StaffRole.accountant_income, StaffRole.accountant_expense])(
     'uses staff as the login landing workspace and keeps accountant tier for %s',
     async (accountantRole) => {

@@ -24,17 +24,17 @@ describe('survey deadline block', () => {
   describe('isSurveyDeadlineBlockActive', () => {
     const endDate = utcDate('2026-10-11');
 
-    it('starts at the beginning of the day before endDate', () => {
-      expect(isSurveyDeadlineBlockActive(endDate, utcDate('2026-10-09'))).toBe(
+    it('does not block before or on endDate', () => {
+      expect(isSurveyDeadlineBlockActive(endDate, utcDate('2026-10-10'))).toBe(
         false,
       );
-      expect(isSurveyDeadlineBlockActive(endDate, utcDate('2026-10-10'))).toBe(
-        true,
+      expect(isSurveyDeadlineBlockActive(endDate, utcDate('2026-10-11'))).toBe(
+        false,
       );
     });
 
-    it('keeps blocking on and after endDate', () => {
-      expect(isSurveyDeadlineBlockActive(endDate, utcDate('2026-10-11'))).toBe(
+    it('blocks from the day after endDate and keeps blocking', () => {
+      expect(isSurveyDeadlineBlockActive(endDate, utcDate('2026-10-12'))).toBe(
         true,
       );
       expect(isSurveyDeadlineBlockActive(endDate, utcDate('2026-11-30'))).toBe(
@@ -48,12 +48,12 @@ describe('survey deadline block', () => {
       );
     });
 
-    it('blocks from 00:00 Vietnam time of the day before endDate', () => {
+    it('blocks from 00:00 Vietnam time of the day after endDate', () => {
       const lastFreeMoment = getVietnamToday(
-        new Date('2026-10-09T16:59:59.999Z'),
+        new Date('2026-10-11T16:59:59.999Z'),
       );
       const firstBlockedMoment = getVietnamToday(
-        new Date('2026-10-09T17:00:00.000Z'),
+        new Date('2026-10-11T17:00:00.000Z'),
       );
       expect(isSurveyDeadlineBlockActive(endDate, lastFreeMoment)).toBe(false);
       expect(isSurveyDeadlineBlockActive(endDate, firstBlockedMoment)).toBe(
@@ -107,7 +107,7 @@ describe('survey deadline block', () => {
       const result = await findSurveysBlockingSessionCreation(
         prisma as never,
         { classId: 'class-1', staffId: 'staff-1' },
-        new Date('2026-10-09T17:00:00.000Z'),
+        new Date('2026-10-11T17:00:00.000Z'),
       );
 
       expect(result).toEqual([
@@ -121,7 +121,7 @@ describe('survey deadline block', () => {
         expect.objectContaining({
           where: {
             name: { not: null },
-            startDate: { lte: utcDate('2026-10-09') },
+            startDate: { lte: utcDate('2026-10-11') },
             endDate: { not: null },
             excludedClasses: { none: { classId: 'class-1' } },
             classSurveys: { none: { classId: 'class-1' } },
@@ -129,6 +129,54 @@ describe('survey deadline block', () => {
         }),
       );
     });
+
+    it('lets the teacher create sessions on the deadline day itself (hạn 28 → chặn từ 29)', async () => {
+      prisma.class.findUnique.mockResolvedValue({
+        status: ClassStatus.running,
+        sessions: [{ date: utcDate('2026-12-01') }],
+        teachers: [{ createdAt: new Date('2026-12-01T03:00:00.000Z') }],
+      });
+      prisma.survey.findMany.mockResolvedValue([
+        {
+          id: 'survey-28',
+          name: 'Hạn 28/12',
+          endDate: utcDate('2026-12-28'),
+          createdAt: new Date('2026-12-15T03:00:00.000Z'),
+        },
+      ]);
+      const params = { classId: 'class-1', staffId: 'staff-1' };
+
+      // 27/12 và 28/12 (giờ VN): chưa chặn.
+      await expect(
+        findSurveysBlockingSessionCreation(
+          prisma as never,
+          params,
+          new Date('2026-12-27T02:00:00.000Z'),
+        ),
+      ).resolves.toEqual([]);
+      await expect(
+        findSurveysBlockingSessionCreation(
+          prisma as never,
+          params,
+          new Date('2026-12-28T16:59:59.999Z'),
+        ),
+      ).resolves.toEqual([]);
+      // 00:00 ngày 29/12 giờ VN: chặn.
+      await expect(
+        findSurveysBlockingSessionCreation(
+          prisma as never,
+          params,
+          new Date('2026-12-28T17:00:00.000Z'),
+        ),
+      ).resolves.toEqual([
+        {
+          surveyId: 'survey-28',
+          name: 'Hạn 28/12',
+          endDate: utcDate('2026-12-28'),
+        },
+      ]);
+    });
+
     it('approved extension (hạn riêng) pushes the class out of the block window', async () => {
       prisma.class.findUnique.mockResolvedValue({
         status: ClassStatus.running,
@@ -161,7 +209,7 @@ describe('survey deadline block', () => {
         findSurveysBlockingSessionCreation(
           prisma as never,
           { classId: 'class-1', staffId: 'staff-1' },
-          new Date('2026-10-09T17:00:00.000Z'),
+          new Date('2026-10-11T17:00:00.000Z'),
         ),
       ).resolves.toEqual([]);
     });
@@ -173,7 +221,7 @@ describe('survey deadline block', () => {
       survey: { findMany: jest.fn() },
       surveyDeadlineExtension: { findMany: jest.fn().mockResolvedValue([]) },
     };
-    const now = new Date('2026-10-09T17:00:00.000Z');
+    const now = new Date('2026-10-11T17:00:00.000Z');
 
     beforeEach(() => jest.clearAllMocks());
 
@@ -255,7 +303,7 @@ describe('survey deadline block', () => {
         expect.objectContaining({
           where: {
             name: { not: null },
-            startDate: { lte: utcDate('2026-10-09') },
+            startDate: { lte: utcDate('2026-10-11') },
             endDate: { not: null },
           },
         }),

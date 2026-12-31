@@ -17,6 +17,7 @@ import DataConsentSection, {
 } from "@/components/user-profile/DataConsentSection";
 import { StudentExamCard } from "@/components/admin/student";
 import AchievementListEditor from "@/components/shared/achievement/AchievementListEditor";
+import UniojMentorLinkCard from "@/components/staff/UniojMentorLinkCard";
 import ParentReceiptEmailSwitch from "@/components/student/ParentReceiptEmailSwitch";
 import { useRefreshAuthSession } from "@/hooks/use-refresh-auth-session";
 import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
@@ -30,6 +31,7 @@ import {
 import type { FullProfileDto } from "@/dtos/profile.dto";
 import {
   ACHIEVEMENTS_FIELD_KEY,
+  UNIOJ_MENTOR_FIELD_KEY,
   AVATAR_FIELD_KEY,
   DATA_CONSENT_FIELD_KEY,
   buildProfilePatches,
@@ -948,6 +950,21 @@ export default function UserProfileEditor({
                   message={errorFor(ACHIEVEMENTS_FIELD_KEY)}
                 />
               </div>
+              {profile.staffInfo.uniojMentorLinkRequired ? (
+                <div
+                  id={getProfileFieldDomId(UNIOJ_MENTOR_FIELD_KEY)}
+                  className="mt-6 border-t border-border-default pt-6"
+                >
+                  <UniojMentorLinkCard
+                    mode="self"
+                    unlockWhenLinked={!profile.staffInfo.uniojMentorLinked}
+                  />
+                  <FieldError
+                    id={`${getProfileFieldDomId(UNIOJ_MENTOR_FIELD_KEY)}-error`}
+                    message={errorFor(UNIOJ_MENTOR_FIELD_KEY)}
+                  />
+                </div>
+              ) : null}
             </ProfileSection>
             <hr className="border-border-default" />
             <ProfileSection

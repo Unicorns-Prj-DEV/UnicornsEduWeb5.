@@ -79,7 +79,7 @@ export interface TeacherSurveyPendingItem {
     requestedDate: string;
     rejectReason: string | null;
   } | null;
-  /** Đang trong khung chặn khảo sát sắp hạn: gia sư không tạo được buổi học cho lớp. */
+  /** Đang trong khung chặn khảo sát quá hạn: gia sư không tạo được buổi học cho lớp. */
   blocking: boolean;
 }
 

@@ -42,3 +42,75 @@ enum UniojStudentSyncStatus {
   done
   failed
 }
+
+/// Liên kết nhân sự LMS (gia sư, role `teacher`) ↔ tài khoản mentor UNIOJ
+/// (`/api/partner-mentors/<external_id>/`, `external_id` = `staff_info.id`).
+/// Mentor (hoặc admin nhập hộ) gửi username OJ, UNIOJ hỏi chủ tài khoản xác nhận trên OJ.
+/// UNIOJ không gọi ngược: các trường trạng thái là bản sao lần đọc gần nhất (`GET` khi mở trang).
+model UniojMentorLink {
+  staffId         String                @id @map("staff_id")
+  /// Username OJ đã gửi lần gần nhất (UNIOJ trả lại đúng chữ hoa/thường của tài khoản).
+  username        String                @db.VarChar(150)
+  status          UniojMentorLinkStatus
+  /// `role_active` bên UNIOJ (có role mentor / group `uni-mentor`); null = chưa đọc được.
+  roleActive      Boolean?              @map("role_active")
+  /// Các lớp OJ tài khoản đang ở — chỉ để xem.
+  organizationIds Int[]                 @default([]) @map("organization_ids")
+  requestedAt     DateTime?             @map("requested_at") @db.Timestamptz(6)
+  decidedAt       DateTime?             @map("decided_at") @db.Timestamptz(6)
+  /// Lần cuối đọc/ghi trạng thái từ UNIOJ thành công.
+  checkedAt       DateTime              @map("checked_at") @db.Timestamptz(6)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  staff           StaffInfo             @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([username])
+  @@map("unioj_mentor_links")
+}
+
+/// `pending` chờ chủ tài khoản xác nhận; `linked` đã xác nhận; `declined` bị từ chối;
+/// `cancelled` LMS gỡ role khi còn chờ, hoặc tài khoản đã xác nhận một mã khác.
+enum UniojMentorLinkStatus {
+  pending
+  linked
+  declined
+  cancelled
+}
+
+/// Lệnh gỡ/bật role mentor gửi sang UNIOJ (`/api/partner-mentors/<external_id>/deactivate|activate/`).
+/// Outbox: ghi cùng transaction với đổi trạng thái / role / xoá nhân sự, cron gửi và retry.
+/// Không FK tới `staff_info`: nhân sự bị xoá vẫn phải gửi lệnh gỡ role.
+model UniojMentorSyncEvent {
+  /// ULID, gửi sang UNIOJ làm `event_id`; giữ nguyên qua mọi lần retry.
+  id            String                @id @db.VarChar(26)
+  /// `staff_info.id` (`UNISTAFF-…`).
+  externalId    String                @map("external_id") @db.VarChar(64)
+  action        UniojMentorSyncAction
+  /// `mentor_inactive` | `mentor_deleted` | `mentor_reactivated`.
+  reason        String                @db.VarChar(32)
+  occurredAt    DateTime              @map("occurred_at") @db.Timestamptz(6)
+  status        UniojMentorSyncStatus @default(pending)
+  attempts      Int                   @default(0)
+  lastError     String?               @map("last_error") @db.VarChar(500)
+  nextAttemptAt DateTime              @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  /// Thời điểm UNIOJ nhận (2xx, kể cả `ignored: true`; hoặc activate gặp `MENTOR_NOT_LINKED`).
+  sentAt        DateTime?             @map("sent_at") @db.Timestamptz(6)
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, nextAttemptAt])
+  @@index([externalId])
+  @@map("unioj_mentor_sync_events")
+}
+
+enum UniojMentorSyncAction {
+  deactivate
+  activate
+}
+
+/// `pending` = chờ gửi / retry; `done` = UNIOJ đã nhận; `failed` = lỗi không retry (4xx), cần admin xử lý.
+enum UniojMentorSyncStatus {
+  pending
+  done
+  failed
+}

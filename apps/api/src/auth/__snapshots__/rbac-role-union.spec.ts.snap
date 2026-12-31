@@ -262,6 +262,8 @@ GET /training/tutors/:id/achievements  TrainingTutorController.achievements  →
 GET /training/tutors/:id/bonuses  TrainingTutorController.bonuses  → *nhân sự, @admin
 GET /training/tutors/:id/sessions  TrainingTutorController.sessions  → *nhân sự, @admin
 GET /training/tutors/role-candidates  TrainingTutorController.roleCandidates  → *nhân sự, @admin
+GET /unioj-mentor-sync/me  UniojMentorSyncController.getMine  → *nhân sự, @admin
+GET /unioj-mentor-sync/staff/:staffId  UniojMentorSyncController.getForStaff  → admin, @admin
 GET /unioj-student-sync/status  UniojStudentSyncController.status  → admin, customer_care, sale_customer_care_head, @admin
 GET /unioj-student-sync/username-check  UniojStudentSyncController.checkUsername  → admin, customer_care, sale_customer_care_head, @admin
 GET /unioj/classes-levels  UniojController.getClassesLevels  → *nhân sự, @admin, @student
@@ -510,6 +512,8 @@ POST /training/tutors/:id/achievements  TrainingTutorController.createAchievemen
 POST /training/tutors/:id/achievements/:achievementId/image  TrainingTutorController.uploadAchievementImage  → *nhân sự, @admin
 POST /training/tutors/:id/avatar  TrainingTutorController.uploadAvatar  → *nhân sự, @admin
 POST /training/tutors/:id/bonuses  TrainingTutorController.createBonus  → *nhân sự, @admin
+POST /unioj-mentor-sync/me/link  UniojMentorSyncController.linkMine  → *nhân sự, @admin
+POST /unioj-mentor-sync/staff/:staffId/link  UniojMentorSyncController.linkForStaff  → admin, @admin
 POST /users  UserController.createUser  → admin, @admin
 POST /users/me/achievements  MyAchievementController.create  → *nhân sự, @admin
 POST /users/me/achievements/:achievementId/image  MyAchievementController.uploadImage  → *nhân sự, @admin

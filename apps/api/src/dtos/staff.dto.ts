@@ -64,6 +64,18 @@ export class SearchCustomerCareStaffDto {
   @Min(1)
   @Max(50)
   limit?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Chỉ trả option của chính người đăng nhập (nếu họ là CSKH active) — dùng để điền sẵn Người chăm sóc khi Trưởng phòng kiêm CSKH tạo học sinh.',
+    example: true,
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  self?: boolean;
 }
 
 export class SearchStaffOptionsDto {
@@ -604,7 +616,7 @@ export interface StaffOverdueSurveyWarningItemDto {
   classNames: string[];
 }
 
-/** Bài khảo sát đang trong khung chặn khảo sát sắp hạn mà gia sư còn lớp chưa nộp. */
+/** Bài khảo sát đang trong khung chặn khảo sát quá hạn mà gia sư còn lớp chưa nộp. */
 export interface StaffSurveyDeadlineBlockWarningItemDto {
   surveyId: string;
   surveyName: string;

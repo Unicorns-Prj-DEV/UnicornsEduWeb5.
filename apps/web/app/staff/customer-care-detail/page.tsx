@@ -5,6 +5,7 @@ import CreateCustomerCareStudentPopup from "@/components/customer-care/CreateCus
 import CustomerCareDetailPanels from "@/components/customer-care/CustomerCareDetailPanels";
 import { useQuery } from "@tanstack/react-query";
 import { getFullProfile } from "@/lib/apis/auth.api";
+import { resolveStudentAdminCapabilities } from "@/lib/admin-shell-access";
 
 export default function StaffCustomerCareDetailPage() {
   const { data: profile, isLoading, isError } = useQuery({
@@ -19,6 +20,9 @@ export default function StaffCustomerCareDetailPage() {
     (profile?.roleType === "staff" || profile?.roleType === "admin") &&
     (staffInfo?.roles ?? []).includes("customer_care");
   const canOpenStaffClassDetail = isCustomerCare;
+  // 01/01/2027: Trưởng phòng kiêm CSKH dùng form Trưởng phòng (điền sẵn chính mình, sửa/bỏ được).
+  const { createStudentVariant, prefillCreateStudentCarerWithSelf } =
+    resolveStudentAdminCapabilities(profile, "/staff");
   const [createStudentOpen, setCreateStudentOpen] = useState(false);
 
   if (isLoading) {
@@ -91,6 +95,8 @@ export default function StaffCustomerCareDetailPage() {
 
       {createStudentOpen ? (
         <CreateCustomerCareStudentPopup
+          variant={createStudentVariant}
+          prefillSelfAsCarer={prefillCreateStudentCarerWithSelf}
           onClose={() => setCreateStudentOpen(false)}
         />
       ) : null}

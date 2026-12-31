@@ -59,7 +59,8 @@ export class CreateSharedMaterialDto {
   courseId: string;
 
   @ApiProperty({
-    description: 'Chuyên đề của bộ (cùng khoá). Mọi câu trong bộ cùng chuyên đề này.',
+    description:
+      'Chuyên đề của bộ (cùng khoá). Mọi câu trong bộ cùng chuyên đề này.',
   })
   @IsUUID()
   moduleId: string;
@@ -75,7 +76,7 @@ export class CreateSharedMaterialDto {
 
   @ApiProperty({
     description:
-      'Phần đầu bộ (HTML từ TipTap: đoạn văn, ảnh). Rỗng được nếu có audio — phần đầu bộ cần ít nhất một trong văn bản / ảnh / audio, thiếu cả ba → 400.',
+      'Phần đầu bộ (HTML từ TipTap: đoạn văn, ảnh). Được để rỗng (vd bộ nghe có file nghe riêng từng câu).',
   })
   @IsString()
   content: string;

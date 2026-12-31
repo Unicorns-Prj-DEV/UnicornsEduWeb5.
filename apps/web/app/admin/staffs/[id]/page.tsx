@@ -2,6 +2,7 @@
 
 import { SALE_CS_HEAD_ROLE } from "@/lib/sale-cs-head-access";
 import { useParams, usePathname, useRouter } from "next/navigation";
+import UniojMentorLinkCard from "@/components/staff/UniojMentorLinkCard";
 import {
   keepPreviousData,
   useMutation,
@@ -2054,6 +2055,10 @@ export default function AdminStaffDetailPage({
             </p>
           ) : null}
         </section>
+
+        {isAdmin && staff.roles?.includes("teacher") ? (
+          <UniojMentorLinkCard mode="admin" staffId={staff.id} />
+        ) : null}
 
         <div className="grid gap-4 lg:grid-cols-2">
           <StaffCard title="Lớp phụ trách">

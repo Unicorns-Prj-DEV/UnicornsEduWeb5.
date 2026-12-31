@@ -2505,9 +2505,23 @@ describe('StudentService', () => {
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
 
-    it('#271: chặn Trưởng phòng tự đổi % khi CSKH của học sinh là chính mình', async () => {
+    // 01/01/2027 («Role trưởng tự chỉnh mức của mình»): bỏ chặn #271 — Trưởng
+    // phòng tự chỉnh % CSKH của mình như của người khác.
+    const assertGuard = (dto: Record<string, unknown>) =>
+      (
+        service as unknown as {
+          assertCanMutateStudentProfile: (
+            studentId: string,
+            dto: Record<string, unknown>,
+            actor: unknown,
+          ) => Promise<void>;
+        }
+      ).assertCanMutateStudentProfile('student-1', dto, customerCareActor);
+
+    it('Trưởng phòng tự đổi % khi CSKH của học sinh là chính mình → được', async () => {
       mockPrisma.customerCareService.findUnique.mockResolvedValue({
         staffId: 'staff-head-1',
+        profitPercent: 0.1,
       });
       mockPrisma.staffInfo.findUnique.mockResolvedValue({
         id: 'staff-head-1',
@@ -2515,12 +2529,8 @@ describe('StudentService', () => {
       });
 
       await expect(
-        service.updateStudentById(
-          'student-1',
-          { customer_care_profit_percent: 0.3 },
-          customerCareActor,
-        ),
-      ).rejects.toBeInstanceOf(ForbiddenException);
+        assertGuard({ customer_care_profit_percent: 0.3 }),
+      ).resolves.toBeUndefined();
     });
 
     it('không chặn Trưởng phòng là CSKH của học sinh khi form gửi lại đúng % đang lưu (vd chỉ đổi trạng thái)', async () => {
@@ -2552,22 +2562,19 @@ describe('StudentService', () => {
       ).resolves.toBeUndefined();
     });
 
-    it('#271: chặn Trưởng phòng tự giao học sinh cho mình kèm %', async () => {
+    it('Trưởng phòng kiêm CSKH tự giao học sinh cho mình kèm % bất kỳ → được', async () => {
+      mockPrisma.customerCareService.findUnique.mockResolvedValue(null);
       mockPrisma.staffInfo.findUnique.mockResolvedValue({
         id: 'staff-head-1',
         roles: [StaffRole.sale_customer_care_head, StaffRole.customer_care],
       });
 
       await expect(
-        service.updateStudentById(
-          'student-1',
-          {
-            customer_care_staff_id: 'staff-head-1',
-            customer_care_profit_percent: 0.3,
-          },
-          customerCareActor,
-        ),
-      ).rejects.toBeInstanceOf(ForbiddenException);
+        assertGuard({
+          customer_care_staff_id: 'staff-head-1',
+          customer_care_profit_percent: 0.3,
+        }),
+      ).resolves.toBeUndefined();
     });
   });
 

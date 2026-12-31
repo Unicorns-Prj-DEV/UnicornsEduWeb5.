@@ -58,7 +58,10 @@ export type ClassWriteAccess = {
   canEditStudentTuition: boolean;
   /** Chỉ Admin: chọn trạng thái lúc tạo lớp, kết thúc/xoá lớp. */
   canEditAdminOnlyFields: boolean;
-  /** Staff id của người dùng (để ẩn chính mình khỏi danh sách gia sư). */
+  /**
+   * Staff id của người dùng. Không còn dùng để ẩn chính mình khỏi danh sách
+   * gia sư — Admin + Trưởng ban Đào tạo tự gán mình được (01/01/2027).
+   */
   staffId: string | null;
 };
 

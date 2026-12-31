@@ -9,6 +9,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { practiceResultsHref } from "@/lib/practice-results-routes";
+import { splitGroupBySubmodule } from "@/lib/module-tree";
 import {
   DndContext,
   KeyboardSensor,
@@ -31,6 +32,7 @@ import {
   BarChart3,
   ChevronDown,
   Eye,
+  FolderOpen,
   GripVertical,
   Layers,
   MinusCircle,
@@ -309,7 +311,8 @@ function ModuleGroupCard({
   group: ClassContentModuleGroupDto;
   dragHandle?: ReactNode;
 } & ItemActionProps) {
-  const items = [...group.theoryItems, ...group.practiceItems];
+  // Nhóm = chuyên đề gốc; tiết của chuyên đề con hiện dưới tiêu đề mục riêng.
+  const sections = splitGroupBySubmodule(group);
   return (
     <Collapsible
       defaultOpen
@@ -335,13 +338,25 @@ function ModuleGroupCard({
         </CollapsibleTrigger>
       </div>
       <CollapsibleContent className="space-y-2 px-3 pb-3">
-        {items.length === 0 ? (
+        {sections.length === 0 ? (
           <p className="py-2 text-center text-xs text-text-muted">
             Chuyên đề chưa có tiết lý thuyết hay tiết thực hành đã giao.
           </p>
         ) : (
-          items.map((item) => (
-            <ContentItemRow key={item.id} item={item} {...itemActions} />
+          sections.map((section) => (
+            <div key={section.moduleId ?? "own"} className="space-y-2">
+              {section.moduleId ? (
+                <p className="flex items-center gap-1.5 pt-1 text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                  <FolderOpen className="size-3.5" aria-hidden />
+                  {section.title}
+                </p>
+              ) : null}
+              {[...section.theoryItems, ...section.practiceItems].map(
+                (item) => (
+                  <ContentItemRow key={item.id} item={item} {...itemActions} />
+                ),
+              )}
+            </div>
           ))
         )}
       </CollapsibleContent>

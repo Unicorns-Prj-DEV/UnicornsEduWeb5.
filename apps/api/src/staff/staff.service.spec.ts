@@ -64,6 +64,13 @@ type StaffServiceTestAccess = {
 
 describe('StaffService', () => {
   const mockPrisma = {
+    uniojMentorLink: {
+      findUnique: jest.fn(),
+      update: jest.fn(),
+    },
+    uniojMentorSyncEvent: {
+      create: jest.fn(),
+    },
     user: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
@@ -458,6 +465,31 @@ describe('StaffService', () => {
     expect(rows[0]).not.toHaveProperty('customerCareDefaultProfitPercent');
   });
 
+  it('self=true chỉ trả option CSKH của chính người đăng nhập (01/01/2027)', async () => {
+    mockPrisma.staffInfo.findMany.mockResolvedValue([]);
+
+    await service.searchCustomerCareStaff({ self: true }, 'user-head');
+
+    expect(mockPrisma.staffInfo.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: 'user-head',
+          roles: { hasSome: [StaffRole.customer_care] },
+          status: StaffStatus.active,
+        }),
+      }),
+    );
+  });
+
+  it('không có self thì không lọc theo người đăng nhập', async () => {
+    mockPrisma.staffInfo.findMany.mockResolvedValue([]);
+
+    await service.searchCustomerCareStaff({ limit: 10 }, 'user-head');
+
+    const call = mockPrisma.staffInfo.findMany.mock.calls.at(-1)?.[0];
+    expect(call.where).not.toHaveProperty('userId');
+  });
+
   it('returns only active general staff options', async () => {
     mockPrisma.staffInfo.findMany.mockResolvedValue([]);
 
@@ -479,11 +511,13 @@ describe('StaffService', () => {
         id: 'staff-1',
         userId: 'user-1',
         status: StaffStatus.active,
+        roles: [StaffRole.teacher],
       })
       .mockResolvedValueOnce({
         id: 'staff-1',
         userId: 'user-1',
         status: StaffStatus.inactive,
+        roles: [StaffRole.teacher],
       });
     jest.spyOn(service, 'getStaffById').mockResolvedValue({
       id: 'staff-1',
@@ -517,11 +551,13 @@ describe('StaffService', () => {
         id: 'staff-1',
         userId: 'user-1',
         status: StaffStatus.active,
+        roles: [StaffRole.teacher],
       })
       .mockResolvedValueOnce({
         id: 'staff-1',
         userId: 'user-1',
         status: StaffStatus.inactive,
+        roles: [StaffRole.teacher],
       });
     jest.spyOn(service, 'getStaffById').mockResolvedValue({
       id: 'staff-1',

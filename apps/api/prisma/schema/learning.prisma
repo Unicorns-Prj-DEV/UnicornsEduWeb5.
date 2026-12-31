@@ -263,17 +263,24 @@ model CourseLessonPlanMember {
 model Module {
   id              String           @id @default(dbgenerated("gen_random_uuid()"))
   courseId        String           @map("course_id")
+  /// Chuyên đề cha (chỉ 2 tầng: cha phải là chuyên đề gốc, cùng khoá). null = chuyên đề gốc.
+  /// Restrict: xoá cha khi còn con → ứng dụng chặn 400 trước (ADR 2026-12-30-nested-modules).
+  parentId        String?          @map("parent_id")
   title           String
+  /// Thứ tự giữa các chuyên đề cùng cha (gốc với gốc, con với con).
   sortOrder       Int              @default(0) @map("sort_order")
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
   course          Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  parent          Module?          @relation("ModuleChildren", fields: [parentId], references: [id], onDelete: Restrict)
+  children        Module[]         @relation("ModuleChildren")
   lessons         Lesson[]
   questions       Question[] // back‑relation for question bank
   sharedMaterials SharedMaterial[]
   classModules    ClassModule[]
 
   @@index([courseId])
+  @@index([parentId])
   @@map("modules")
 }
 

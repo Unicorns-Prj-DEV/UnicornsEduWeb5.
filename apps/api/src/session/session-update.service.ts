@@ -2262,7 +2262,13 @@ export class SessionUpdateService {
       throw new NotFoundException('Session not found');
     }
 
-    assertNotEditingOwnCompensation(policyActor, [existingSession.teacherId]);
+    // Route chỉ mở cho Trưởng ban Đào tạo → tự chỉnh buổi mình dạy được
+    // (01/01/2027). Trạng thái thanh toán buổi vẫn chặn ở route riêng.
+    assertNotEditingOwnCompensation(
+      policyActor,
+      [existingSession.teacherId],
+      { selfAllowedHeadRoles: [StaffRole.training_head] },
+    );
 
     const nextCoefficient = this.sessionValidationService.normalizeCoefficient(
       data.coefficient,

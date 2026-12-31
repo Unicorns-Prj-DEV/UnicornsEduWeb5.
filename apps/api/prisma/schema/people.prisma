@@ -57,6 +57,7 @@ model StaffInfo {
   hiddenClassContentItems                ClassContentItem[]                      @relation("ClassContentHiddenBy")
   hiddenClassTimelineItems               ClassTimelineItem[]                     @relation("ClassTimelineHiddenBy")
   authoredQuestions                      Question[]                              @relation("QuestionCreatedBy")
+  uniojMentorLink                        UniojMentorLink?
 
   @@unique([userId], map: "staff_info_user_id_key")
   @@index([customerCareManagedByStaffId])

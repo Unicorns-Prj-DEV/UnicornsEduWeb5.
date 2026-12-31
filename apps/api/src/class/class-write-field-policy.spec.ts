@@ -232,17 +232,18 @@ describe('#274 assertCreateClassAllowed', () => {
     ).not.toThrow();
   });
 
-  describe('#265: không tự gán mình làm gia sư', () => {
+  describe('#265 / 01/01/2027: tự gán mình làm gia sư', () => {
     it.each([
       ['teacher_ids', { teacher_ids: [SELF_STAFF_ID] }],
       ['teachers', { teachers: [{ teacher_id: SELF_STAFF_ID }] }],
-    ])('Trưởng ban Đào tạo gửi mình trong %s → 403', (_label, payload) => {
-      expect(() =>
-        assertCreateClassAllowed(trainingHead, { ...base, ...payload }),
-      ).toThrow(
-        'Không được tự chỉnh lương, trợ cấp hoặc thanh toán của chính mình.',
-      );
-    });
+    ])(
+      'Trưởng ban Đào tạo gửi mình trong %s → được (role trưởng cấp quyền gán gia sư)',
+      (_label, payload) => {
+        expect(() =>
+          assertCreateClassAllowed(trainingHead, { ...base, ...payload }),
+        ).not.toThrow();
+      },
+    );
 
     it.each([
       ['Trưởng ban Đào tạo', trainingHead],

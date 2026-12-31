@@ -4,6 +4,7 @@ import { Role, type UserInfoDto } from "@/dtos/Auth.dto";
 import type { FullProfileDto } from "@/dtos/profile.dto";
 import { canPublishNotifications } from "@/lib/notification-publisher-access";
 import { isMissingRequiredStaffAchievement } from "@/lib/staff-achievement-requirement";
+import { isMissingRequiredUniojMentorLink } from "@/lib/staff-unioj-mentor-requirement";
 import { resolveStaffLessonWorkspace } from "@/lib/staff-lesson-workspace";
 import {
   STAFF_SELF_READ_ONLY_HOME,
@@ -151,7 +152,8 @@ function isCompleteFullProfileStaffInfo(profile: FullProfileDto): boolean {
     hasText(staffInfo.highSchool) &&
     hasText(staffInfo.bankAccount) &&
     hasText(staffInfo.bankQrLink) &&
-    !isMissingRequiredStaffAchievement(staffInfo)
+    !isMissingRequiredStaffAchievement(staffInfo) &&
+    !isMissingRequiredUniojMentorLink(staffInfo)
   );
 }
 

@@ -1,4 +1,7 @@
-import type { ClassContentModuleGroupDto } from "@/dtos/class-content.dto";
+import type {
+  ClassContentItemDto,
+  ClassContentModuleGroupDto,
+} from "@/dtos/class-content.dto";
 import type { ClassTimelineItemDto } from "@/dtos/class-timeline.dto";
 import { moduleCardKey } from "@/lib/student-module-cards";
 
@@ -39,7 +42,8 @@ export function timelineItemSearchText(item: ClassTimelineItemDto): string {
 
 /**
  * Lọc thẻ chuyên đề theo từ khoá đã chuẩn hoá: tên chuyên đề khớp thì giữ đủ tiết,
- * không thì chỉ giữ tiết có tên khớp; thẻ không còn tiết nào khớp bị bỏ.
+ * không thì chỉ giữ tiết có tên khớp hoặc thuộc chuyên đề con có tên khớp; thẻ không
+ * còn tiết nào khớp bị bỏ.
  */
 export function filterModuleGroups(
   groups: ClassContentModuleGroupDto[],
@@ -48,12 +52,12 @@ export function filterModuleGroups(
   if (!keyword) return groups;
   return groups.flatMap((group) => {
     if (matchesSearch(group.title, keyword)) return [group];
-    const theoryItems = group.theoryItems.filter((item) =>
-      matchesSearch(item.title, keyword),
-    );
-    const practiceItems = group.practiceItems.filter((item) =>
-      matchesSearch(item.title, keyword),
-    );
+    const keep = (item: ClassContentItemDto) =>
+      matchesSearch(item.title, keyword) ||
+      (Boolean(item.parentModuleId) &&
+        matchesSearch(item.moduleTitle ?? "", keyword));
+    const theoryItems = group.theoryItems.filter(keep);
+    const practiceItems = group.practiceItems.filter(keep);
     return theoryItems.length || practiceItems.length
       ? [{ ...group, theoryItems, practiceItems }]
       : [];

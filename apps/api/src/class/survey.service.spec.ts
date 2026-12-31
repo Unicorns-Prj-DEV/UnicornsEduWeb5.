@@ -70,24 +70,25 @@ describe('SurveyService', () => {
       ]);
       prisma.survey.findMany.mockResolvedValue([
         {
-          id: 'survey-soon',
+          id: 'survey-overdue',
           createdAt: new Date('2026-10-01T03:00:00.000Z'),
-          name: 'Hạn 11/10',
+          name: 'Hạn 09/10',
           startDate: new Date('2026-10-01T00:00:00.000Z'),
-          endDate: new Date('2026-10-11T00:00:00.000Z'),
+          endDate: new Date('2026-10-09T00:00:00.000Z'),
           excludedClasses: [],
         },
         {
-          id: 'survey-later',
+          id: 'survey-due-today',
           createdAt: new Date('2026-10-01T03:00:00.000Z'),
-          name: 'Hạn 12/10',
+          name: 'Hạn 10/10',
           startDate: new Date('2026-10-01T00:00:00.000Z'),
-          endDate: new Date('2026-10-12T00:00:00.000Z'),
+          endDate: new Date('2026-10-10T00:00:00.000Z'),
           excludedClasses: [],
         },
       ]);
       prisma.classSurvey.findMany.mockResolvedValue([]);
 
+      // Hôm nay 10/10 giờ VN: chỉ bài đã quá hạn mới chặn, bài hạn hôm nay chưa chặn.
       const [warning] = await service.getTeacherWarnings('teacher-1');
 
       expect(
@@ -96,8 +97,8 @@ describe('SurveyService', () => {
           blocking,
         })),
       ).toEqual([
-        { surveyId: 'survey-soon', blocking: true },
-        { surveyId: 'survey-later', blocking: false },
+        { surveyId: 'survey-overdue', blocking: true },
+        { surveyId: 'survey-due-today', blocking: false },
       ]);
     });
 

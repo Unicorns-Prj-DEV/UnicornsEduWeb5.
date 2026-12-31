@@ -3101,10 +3101,13 @@ export class ClassService {
     auditActor?: ActionHistoryActor,
   ) {
     const teacherIds = dto.teachers.map((teacher) => teacher.teacher_id);
+    // Trưởng ban Đào tạo sửa lương gia sư mọi lớp → sửa được dòng của mình
+    // (01/01/2027). Quản lý lớp (role Đào tạo) vẫn chặn.
     await assertActorNotEditingOwnCompensation(
       this.prisma,
       auditActor,
       teacherIds,
+      { selfAllowedHeadRoles: [StaffRole.training_head] },
     );
     const existing = await this.prisma.class.findUnique({
       where: { id },
@@ -3361,9 +3364,12 @@ export class ClassService {
     teacherId: string,
     auditActor?: ActionHistoryActor,
   ) {
-    await assertActorNotEditingOwnCompensation(this.prisma, auditActor, [
-      teacherId,
-    ]);
+    await assertActorNotEditingOwnCompensation(
+      this.prisma,
+      auditActor,
+      [teacherId],
+      { selfAllowedHeadRoles: [StaffRole.training_head] },
+    );
     await this.prisma.$transaction(async (tx) => {
       const beforeValue = await this.getClassAuditSnapshot(tx, classId);
       if (!beforeValue) {
