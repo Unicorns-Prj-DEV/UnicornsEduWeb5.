@@ -1444,7 +1444,7 @@ describe('SessionUpdateService', () => {
       expect(byStudent.get('student-1').create.tuitionFee).toBe(200000);
     });
 
-    it('chụp lại CSKH khi dòng cũ đổi từ vắng (không tính phí) sang vắng có phép (tính phí)', async () => {
+    it('chụp lại CSKH khi dòng cũ đổi từ học thử (không tính phí) sang vắng có phép (tính phí)', async () => {
       const upsert = extraTx();
       mockPrisma.session.findUnique.mockResolvedValue({
         id: 'session-1',
@@ -1457,7 +1457,7 @@ describe('SessionUpdateService', () => {
           {
             id: 'att-1',
             studentId: 'student-1',
-            status: AttendanceStatus.absent,
+            status: AttendanceStatus.trial,
             tuitionFee: null,
             customerCareStaffId: null,
             customerCareCoef: null,

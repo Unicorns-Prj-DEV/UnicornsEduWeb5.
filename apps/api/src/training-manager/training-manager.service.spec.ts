@@ -176,7 +176,11 @@ describe('TrainingManagerService', () => {
             attendance: expect.objectContaining({
               where: {
                 status: {
-                  in: [AttendanceStatus.present, AttendanceStatus.excused],
+                  in: [
+                    AttendanceStatus.present,
+                    AttendanceStatus.excused,
+                    AttendanceStatus.absent,
+                  ],
                 },
               },
             }),

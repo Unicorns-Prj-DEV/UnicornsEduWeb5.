@@ -9,12 +9,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from 'generated/client';
-import {
-  AttendanceStatus,
-  PaymentStatus,
-  StaffRole,
-  UserRole,
-} from 'generated/enums';
+import { PaymentStatus, StaffRole, UserRole } from 'generated/enums';
 import type {
   AssistantBulkPaymentStatusUpdateResultDto,
   AssistantCommissionScope,
@@ -32,15 +27,12 @@ import {
 import { PrismaService } from 'src/prisma/prisma.service';
 import { computeStaffSensitiveView } from 'src/common/staff-sensitive-view';
 import { assertActorNotEditingOwnCompensation } from 'src/common/staff-role-policy';
+import { CHARGEABLE_ATTENDANCE_STATUSES } from 'src/common/chargeable-attendance';
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
 const ASSISTANT_SHARE_RATE = 0.03;
-const CHARGEABLE_ATTENDANCE_STATUSES: AttendanceStatus[] = [
-  AttendanceStatus.present,
-  AttendanceStatus.excused,
-];
 
 type AssistantCommissionListQuery = {
   scope?: AssistantCommissionScope;

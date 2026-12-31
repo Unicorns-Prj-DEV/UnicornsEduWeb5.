@@ -201,17 +201,27 @@ describe('SessionValidationService', () => {
     ).toBe(175000);
   });
 
-  it('drops tuition when attendance is absent', () => {
+  it('charges tuition when attendance is absent (26/12: vắng vẫn trừ tiền)', () => {
     expect(
       service.resolveChargeableAttendanceTuitionFee(
         AttendanceStatus.absent,
         180000,
         180000,
       ),
+    ).toBe(180000);
+  });
+
+  it('drops tuition when attendance is trial', () => {
+    expect(
+      service.resolveChargeableAttendanceTuitionFee(
+        AttendanceStatus.trial,
+        180000,
+        180000,
+      ),
     ).toBeNull();
   });
 
-  it('isTuitionChargeableStatus returns true for present and excused', () => {
+  it('isTuitionChargeableStatus returns true for present, excused, absent', () => {
     expect(service.isTuitionChargeableStatus(AttendanceStatus.present)).toBe(
       true,
     );
@@ -219,6 +229,9 @@ describe('SessionValidationService', () => {
       true,
     );
     expect(service.isTuitionChargeableStatus(AttendanceStatus.absent)).toBe(
+      true,
+    );
+    expect(service.isTuitionChargeableStatus(AttendanceStatus.trial)).toBe(
       false,
     );
   });

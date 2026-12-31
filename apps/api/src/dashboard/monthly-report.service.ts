@@ -464,7 +464,7 @@ export class MonthlyReportService {
       INNER JOIN classes ON classes.id = sessions.class_id
       INNER JOIN courses ON courses.id = classes.course_id
       WHERE attendance.student_id IN (${Prisma.join(studentIds)})
-        AND attendance.status IN ('present', 'excused')
+        AND attendance.status IN ('present', 'excused', 'absent')
         AND sessions.date >= ${monthStart}
         AND sessions.date < ${monthEnd}
       GROUP BY attendance.student_id, courses.id, courses.name

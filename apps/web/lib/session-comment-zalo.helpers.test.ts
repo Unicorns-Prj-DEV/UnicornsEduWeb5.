@@ -5,6 +5,7 @@ import {
   findSessionReviewFormError,
   formatHomeworkDueAtLabel,
   formatStudentCommentBlock,
+  isChargeableAttendanceStatus,
   resolveSessionCommentDisplayContent,
   resolveStudentCommentLines,
   richTextToPlainTextPreservingStructure,
@@ -442,5 +443,16 @@ describe("Buổi không điểm danh — bỏ nhận xét từng học sinh", ()
     expect(
       resolveSessionCommentDisplayContent({ date: "2026-06-24", notes }).text,
     ).toBe(notes);
+  });
+});
+
+describe("isChargeableAttendanceStatus (26/12: vắng vẫn trừ học phí)", () => {
+  it.each([
+    ["present", true],
+    ["excused", true],
+    ["absent", true],
+    ["trial", false],
+  ] as const)("%s → %s", (status, expected) => {
+    expect(isChargeableAttendanceStatus(status)).toBe(expected);
   });
 });

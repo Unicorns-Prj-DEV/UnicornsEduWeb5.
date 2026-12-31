@@ -1176,7 +1176,7 @@ export class DashboardService {
       INNER JOIN sessions ON sessions.id = attendance.session_id
       INNER JOIN classes ON classes.id = sessions.class_id
       INNER JOIN student_info ON student_info.id = attendance.student_id
-      WHERE attendance.status IN ('present', 'excused')
+      WHERE attendance.status IN ('present', 'excused', 'absent')
         AND sessions.date >= ${params.monthStart}
         AND sessions.date < ${params.monthEnd}
       GROUP BY student_info.id, student_info.full_name
@@ -1208,7 +1208,7 @@ export class DashboardService {
         FROM attendance
         INNER JOIN sessions ON sessions.id = attendance.session_id
         INNER JOIN classes ON classes.id = sessions.class_id
-        WHERE attendance.status IN ('present', 'excused')
+        WHERE attendance.status IN ('present', 'excused', 'absent')
           AND sessions.date >= ${params.monthStart}
           AND sessions.date < ${params.monthEnd}
           AND attendance.student_id IN (SELECT student_id FROM new_students)
@@ -1360,7 +1360,7 @@ export class DashboardService {
         INNER JOIN sessions ON sessions.id = attendance.session_id
         WHERE sessions.date >= ${periodStartDate}
           AND sessions.date < ${periodEndExclusiveDate}
-          AND attendance.status IN ('present', 'excused')
+          AND attendance.status IN ('present', 'excused', 'absent')
         GROUP BY 1
       ),
       session_allowances AS (
@@ -1459,7 +1459,7 @@ export class DashboardService {
           ) AS amount
         FROM attendance
         INNER JOIN sessions ON sessions.id = attendance.session_id
-        WHERE attendance.status IN ('present', 'excused')
+        WHERE attendance.status IN ('present', 'excused', 'absent')
           AND attendance.assistant_manager_staff_id IS NOT NULL
           ${ASSISTANT_SHARE_EXCLUDE_SELF_MANAGED_SQL}
           AND sessions.date >= ${periodStartDate}
@@ -1617,7 +1617,7 @@ export class DashboardService {
             COALESCE(SUM(COALESCE(attendance.tuition_fee, 0)), 0) AS revenue
           FROM attendance
           INNER JOIN sessions ON sessions.id = attendance.session_id
-          WHERE attendance.status IN ('present', 'excused')
+          WHERE attendance.status IN ('present', 'excused', 'absent')
             AND sessions.date >= ${params.monthStart}
             AND sessions.date < ${params.monthEnd}
         ),
@@ -1701,7 +1701,7 @@ export class DashboardService {
             ) AS "assistantCost"
           FROM attendance
           INNER JOIN sessions ON sessions.id = attendance.session_id
-          WHERE attendance.status IN ('present', 'excused')
+          WHERE attendance.status IN ('present', 'excused', 'absent')
             AND attendance.assistant_manager_staff_id IS NOT NULL
             ${ASSISTANT_SHARE_EXCLUDE_SELF_MANAGED_SQL}
             AND sessions.date >= ${params.monthStart}
@@ -2079,7 +2079,7 @@ export class DashboardService {
         FROM attendance
         INNER JOIN sessions ON sessions.id = attendance.session_id
         INNER JOIN staff_base ON staff_base.id = attendance.assistant_manager_staff_id
-        WHERE attendance.status IN ('present', 'excused')
+        WHERE attendance.status IN ('present', 'excused', 'absent')
           AND COALESCE(attendance.assistant_payment_status::text, 'pending') = 'pending'
           ${ASSISTANT_SHARE_EXCLUDE_SELF_MANAGED_SQL}
           ${
@@ -2411,7 +2411,7 @@ export class DashboardService {
         FROM attendance
         INNER JOIN sessions ON sessions.id = attendance.session_id
         INNER JOIN staff_base ON staff_base.id = attendance.assistant_manager_staff_id
-        WHERE attendance.status IN ('present', 'excused')
+        WHERE attendance.status IN ('present', 'excused', 'absent')
           AND attendance.assistant_manager_staff_id IS NOT NULL
           ${ASSISTANT_SHARE_EXCLUDE_SELF_MANAGED_SQL}
           ${
@@ -2536,7 +2536,7 @@ export class DashboardService {
         INNER JOIN sessions ON sessions.id = attendance.session_id
         WHERE sessions.date >= ${params.monthStart}
           AND sessions.date < ${params.monthEnd}
-          AND attendance.status IN ('present', 'excused')
+          AND attendance.status IN ('present', 'excused', 'absent')
         GROUP BY sessions.class_id
       ),
       class_allowances AS (
@@ -3191,7 +3191,11 @@ export class DashboardService {
             in: normalizedStudentIds,
           },
           status: {
-            in: [AttendanceStatus.present, AttendanceStatus.excused],
+            in: [
+              AttendanceStatus.present,
+              AttendanceStatus.excused,
+              AttendanceStatus.absent,
+            ],
           },
           session: {
             date: {
@@ -4246,7 +4250,7 @@ export class DashboardService {
         FROM attendance
         INNER JOIN sessions ON sessions.id = attendance.session_id
         WHERE attendance.assistant_manager_staff_id IS NOT NULL
-          AND attendance.status IN ('present', 'excused')
+          AND attendance.status IN ('present', 'excused', 'absent')
           ${ASSISTANT_SHARE_EXCLUDE_SELF_MANAGED_SQL}
           AND sessions.date >= ${period.monthStart}
           AND sessions.date < ${period.monthEnd}
@@ -6530,7 +6534,7 @@ export class DashboardService {
               INNER JOIN sessions ON sessions.id = attendance.session_id
               WHERE sessions.date >= ${periodStartDate}
                 AND sessions.date < ${periodEndExclusiveDate}
-                AND attendance.status IN ('present', 'excused')
+                AND attendance.status IN ('present', 'excused', 'absent')
               GROUP BY 1
             ),
             session_allowances AS (
@@ -6629,7 +6633,7 @@ export class DashboardService {
                 ) AS amount
               FROM attendance
               INNER JOIN sessions ON sessions.id = attendance.session_id
-              WHERE attendance.status IN ('present', 'excused')
+              WHERE attendance.status IN ('present', 'excused', 'absent')
                 AND attendance.assistant_manager_staff_id IS NOT NULL
                 ${ASSISTANT_SHARE_EXCLUDE_SELF_MANAGED_SQL}
                 AND sessions.date >= ${periodStartDate}
@@ -6856,7 +6860,7 @@ export class DashboardService {
               SELECT DISTINCT attendance.student_id, sessions.class_id
               FROM attendance
               INNER JOIN sessions ON sessions.id = attendance.session_id
-              WHERE attendance.status IN ('present', 'excused')
+              WHERE attendance.status IN ('present', 'excused', 'absent')
                 ${sessionInPeriod}
             ) sc ON sc.student_id = si.id`
       : Prisma.sql`
@@ -6941,7 +6945,7 @@ export class DashboardService {
             INNER JOIN sessions ON sessions.id = attendance.session_id
             INNER JOIN classes ON classes.id = sessions.class_id
             LEFT JOIN courses ON courses.id = classes.course_id
-            WHERE attendance.status IN ('present', 'excused')
+            WHERE attendance.status IN ('present', 'excused', 'absent')
               ${sessionInPeriod}
             GROUP BY attendance.student_id, classes.course_id, courses.name
           `),
@@ -6955,7 +6959,7 @@ export class DashboardService {
               FROM attendance
               INNER JOIN sessions ON sessions.id = attendance.session_id
               INNER JOIN classes ON classes.id = sessions.class_id
-              WHERE attendance.status IN ('present', 'excused')
+              WHERE attendance.status IN ('present', 'excused', 'absent')
                 ${sessionInPeriod}
               GROUP BY classes.course_id
             ),

@@ -1768,7 +1768,7 @@ export class StaffService {
           sessions.snapshot_block_count,
           COALESCE(sessions.coefficient, 1) AS coefficient,
           COUNT(*) FILTER (
-            WHERE attendance.status IN ('present', 'excused')
+            WHERE attendance.status IN ('present', 'excused', 'absent')
           ) AS attended_student_count
         FROM attendance
         JOIN sessions ON attendance.session_id = sessions.id
@@ -1957,7 +1957,7 @@ export class StaffService {
       FROM attendance
       INNER JOIN sessions ON sessions.id = attendance.session_id
       WHERE attendance.assistant_manager_staff_id = ${params.assistantStaffId}
-        AND attendance.status IN ('present', 'excused')
+        AND attendance.status IN ('present', 'excused', 'absent')
         ${ASSISTANT_SHARE_EXCLUDE_SELF_MANAGED_SQL}
         AND sessions.date >= ${params.start}
         AND sessions.date < ${params.end}
@@ -2409,7 +2409,7 @@ export class StaffService {
     const rows = await db.attendance.findMany({
       where: this.buildAssistantShareAttendanceWhere(staffId, {
         status: {
-          in: ['present', 'excused'],
+          in: ['present', 'excused', 'absent'],
         },
         OR: [
           { saleCsHeadPaymentStatus: PaymentStatus.pending },
@@ -2819,7 +2819,7 @@ export class StaffService {
     const rows = await db.attendance.findMany({
       where: this.buildAssistantShareAttendanceWhere(params.staffId, {
         status: {
-          in: ['present', 'excused'],
+          in: ['present', 'excused', 'absent'],
         },
         session: {
           date: {
@@ -4754,7 +4754,7 @@ export class StaffService {
           ROUND((${ATTENDANCE_COMMISSION_TUITION_BASIS_SQL} * 0.03)::numeric, 0) AS gross_amount
         FROM attendance
         INNER JOIN target_staff ON target_staff.id = attendance.assistant_manager_staff_id
-        WHERE attendance.status IN ('present', 'excused')
+        WHERE attendance.status IN ('present', 'excused', 'absent')
           AND COALESCE(attendance.assistant_payment_status::text, 'pending') = 'pending'
           ${ASSISTANT_SHARE_EXCLUDE_SELF_MANAGED_SQL}
       ),
@@ -5737,7 +5737,7 @@ export class StaffService {
         SELECT COALESCE(SUM(COALESCE(attendance.tuition_fee, 0)), 0) AS revenue
         FROM attendance
         INNER JOIN sessions ON sessions.id = attendance.session_id
-        WHERE attendance.status IN ('present', 'excused')
+        WHERE attendance.status IN ('present', 'excused', 'absent')
           AND sessions.date >= ${start}
           AND sessions.date < ${end}
       `,

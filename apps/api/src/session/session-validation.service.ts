@@ -10,6 +10,7 @@ import {
 } from 'src/common/student-class-tuition.util';
 import { LmsProfileService } from '../lms-profile/lms-profile.service';
 import { SESSION_COEFFICIENT_INVALID_MESSAGE } from '../dtos/session.dto';
+import { isChargeableAttendanceStatus } from '../common/chargeable-attendance';
 
 const SESSION_REVIEW_FIELD_KEYS = [
   'progressStatus',
@@ -408,9 +409,7 @@ export class SessionValidationService {
   }
 
   isTuitionChargeableStatus(status: AttendanceStatus): boolean {
-    return (
-      status === AttendanceStatus.present || status === AttendanceStatus.excused
-    );
+    return isChargeableAttendanceStatus(status);
   }
 
   resolveChargeableAttendanceTuitionFee(
