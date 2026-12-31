@@ -975,7 +975,6 @@ export default function AdminClassDetailPage() {
           onClose={() => setTeachersPopupOpen(false)}
           classDetail={classDetail}
           variant="trainingHead"
-          actorStaffId={viewerStaffId}
         />
       ) : (
         <EditClassTeacherCompensationPopup

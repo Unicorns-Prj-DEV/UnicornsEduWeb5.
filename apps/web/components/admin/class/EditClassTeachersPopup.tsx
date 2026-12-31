@@ -48,12 +48,10 @@ type Props = {
   /**
    * `trainingHead` (trang staff): cùng form admin nhưng lưu qua route staff-ops
    * mà Trưởng ban Đào tạo được phép (#277) — `PATCH /class/:id/teachers` chỉ
-   * Admin (#267). % trợ cấp quản lý lớp chỉ đọc (#276), không thêm / sửa lương
-   * / bỏ chính mình (#265).
+   * Admin (#267). % trợ cấp quản lý lớp chỉ đọc (#276); tự thêm / sửa lương /
+   * bỏ chính mình được (01/01/2027).
    */
   variant?: "admin" | "trainingHead";
-  /** Staff id người đang mở form — chỉ dùng ở `trainingHead`. */
-  actorStaffId?: string | null;
   /** Làm mới dữ liệu sau khi lưu (mặc định: invalidate query lớp admin). */
   onSaved?: () => Promise<unknown>;
 };
@@ -124,13 +122,11 @@ function EditClassTeachersDialog({
   onClose,
   classDetail,
   variant = "admin",
-  actorStaffId,
   onSaved,
 }: Omit<Props, "open">) {
   const isTrainingHead = variant === "trainingHead";
-  // Trưởng ban không tự thêm / bỏ chính mình (backend 403); lương dòng của mình
-  // thì sửa được (đã bỏ khoá #277 — 13/12/2026).
-  const selfTeacherId = isTrainingHead ? actorStaffId || null : null;
+  // Trưởng ban tự thêm / bỏ chính mình và sửa lương dòng của mình được
+  // («Role trưởng tự chỉnh mức của mình», 01/01/2027 — BE lockedTeacherId null).
   // Lớp đã kết thúc: backend chặn thêm / bỏ gia sư → chỉ còn giao Quản lý lớp.
   const rosterLocked = isTrainingHead && classDetail.status === "ended";
   const queryClient = useQueryClient();
@@ -398,7 +394,7 @@ function EditClassTeachersDialog({
   const staffList: ReadonlyArray<{ id: string; fullName?: string | null }> =
     (isTrainingHead ? tutorSearchResult?.data : staffSearchResult?.data) ?? [];
   const availableStaff = staffList.filter(
-    (s) => s.id !== selfTeacherId && !selectedTeachers.some((t) => t.id === s.id),
+    (s) => !selectedTeachers.some((t) => t.id === s.id),
   );
   const trainingStaffOptions = (trainingManagerSearchResult ?? []).map(
     (staff) => ({
@@ -474,7 +470,7 @@ function EditClassTeachersDialog({
           </p>
           <div className="space-y-3">
             {selectedTeachers.map((t) => {
-              const canRemove = !rosterLocked && t.id !== selfTeacherId;
+              const canRemove = !rosterLocked;
               return (
               <fieldset
                 key={t.id}

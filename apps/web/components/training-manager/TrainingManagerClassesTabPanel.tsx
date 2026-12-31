@@ -510,11 +510,9 @@ export default function TrainingManagerClassesTabPanel({
   const isAdminActor =
     fullProfile?.roleType === "admin" || staffRoles.includes("admin");
   // % trợ cấp quản lý **mức lớp** (`PATCH /class/:id/training-manager`):
-  // Admin + Trưởng ban Đào tạo, trừ % của chính mình.
-  const canEditRate =
-    isAdminActor ||
-    (staffRoles.includes("training_head") &&
-      fullProfile?.staffInfo?.id !== staffId);
+  // Admin + Trưởng ban Đào tạo, kể cả % của chính mình (BE cho từ 12/2026;
+  // «Role trưởng tự chỉnh mức của mình», 01/01/2027).
+  const canEditRate = isAdminActor || staffRoles.includes("training_head");
   // % trợ cấp quản lý **từng buổi**: chỉ Admin (CONTEXT 24/12/2026, BE
   // `assertCanEditClassManagerAllowanceRate`) — Trưởng ban không còn sửa.
   const canEditSessionRate = isAdminActor;
